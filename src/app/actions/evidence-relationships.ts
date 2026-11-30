@@ -12,6 +12,9 @@ const entityTables = {
   assay_observation: "assay_results",
   screen_job: "screening_jobs",
   candidate_assessment: "candidate_assessments",
+  vaccine_candidate: "vaccine_research_records",
+  immunoinformatics_analysis: "immunoinformatics_analyses",
+  diagnostic_research: "diagnostic_research_records",
 } as const;
 
 type EntityType = keyof typeof entityTables;
