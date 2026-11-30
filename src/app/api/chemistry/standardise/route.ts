@@ -4,10 +4,10 @@ export const runtime = "nodejs";
 export const maxDuration = 30;
 
 export async function POST(request: Request) {
-  const upstream = process.env.CHEMINFORMATICS_SERVICE_URL;
-  if (!upstream) {
+  const upstream = process.env.CHEMINFORMATICS_SERVICE_URL;\n  const token = process.env.CHEMINFORMATICS_SERVICE_TOKEN;
+  if (!upstream || !token) {
     return NextResponse.json(
-      { error: "The cheminformatics engine has not been connected yet. Configure CHEMINFORMATICS_SERVICE_URL after deploying the RDKit service." },
+      { error: "The cheminformatics engine has not been connected yet. Configure CHEMINFORMATICS_SERVICE_URL and CHEMINFORMATICS_SERVICE_TOKEN after deploying the RDKit service." },
       { status: 503 }
     );
   }
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   try {
     const response = await fetch(new URL("/v1/chemistry/standardise", upstream), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
       body: JSON.stringify(body),
       cache: "no-store",
       signal: AbortSignal.timeout(25000),
