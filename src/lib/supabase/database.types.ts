@@ -1445,6 +1445,7 @@ export type Database = {
           biological_rationale: string | null
           created_at: string
           created_by: string | null
+          disease_investigation_id: string | null
           ensembl_id: string | null
           gene_symbol: string | null
           id: string
@@ -1467,6 +1468,7 @@ export type Database = {
           biological_rationale?: string | null
           created_at?: string
           created_by?: string | null
+          disease_investigation_id?: string | null
           ensembl_id?: string | null
           gene_symbol?: string | null
           id?: string
@@ -1508,6 +1510,13 @@ export type Database = {
           validation_status?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "targets_disease_investigation_same_org_fk"
+            columns: ["disease_investigation_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "disease_investigations"
+            referencedColumns: ["id", "organisation_id"]
+          },
           {
             foreignKeyName: "targets_organisation_id_fkey"
             columns: ["organisation_id"]
