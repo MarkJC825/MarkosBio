@@ -12,7 +12,7 @@ create table public.biological_records (
   organisation_id uuid not null references public.organisations(id) on delete cascade,
   disease_investigation_id uuid,
   target_id uuid,
-  record_type text not null check (record_type in ('protein_sequence','protein_structure')),
+  record_type text not null check (record_type in ('nucleotide_sequence','protein_sequence','protein_structure')),
   label text not null check (length(trim(label)) between 2 and 240),
   organism text,
   gene_symbol text,
@@ -35,7 +35,8 @@ create table public.biological_records (
     references public.targets(id, organisation_id)
     on delete set null (target_id),
   constraint biological_records_content_size_check check (
-    (record_type = 'protein_sequence' and length(content_text) between 1 and 200000)
+    (record_type = 'nucleotide_sequence' and length(content_text) between 1 and 2000000)
+    or (record_type = 'protein_sequence' and length(content_text) between 1 and 200000)
     or (record_type = 'protein_structure' and length(content_text) between 1 and 8000000)
   )
 );
