@@ -48,3 +48,10 @@ Do not use the development workspace for confidential, patient-identifiable or r
 - Vercel web deployment and independently deployed scientific compute
 
 See [the platform architecture](docs/ARCHITECTURE.md), [scientific data model](docs/SCIENTIFIC_DATA_MODEL.md), [Phase 3 research tracks and scientific limits](docs/PHASE_3_RESEARCH_TRACKS.md), [Phase 4 integration](docs/PHASE_4_INTEGRATION.md) and [development guidance](docs/DEVELOPMENT.md).
+
+
+## Phase 5 flagship demonstration
+
+The [NOVA-26 outbreak demonstration](/outbreak-demo) is a clearly labelled fictional respiratory-outbreak scenario. Case counts, admissions and biological sequences are synthetic example data. The page calls the existing nucleotide and protein validators, the authenticated RDKit cheminformatics service, and the IEDB Next-Generation Tools MHC prediction adapter. Engine outputs are returned live by those services; they are not replaced by fabricated scientific results.
+
+The demonstration supports researcher-controlled persistence of the synthetic disease investigation, validated protein input, reviewed IEDB output and RDKit analysis. It does not claim live outbreak surveillance, vaccine design, diagnostic prediction, laboratory validation, clinical efficacy or a deployable countermeasure. See [Phase 5 implementation boundaries](docs/PHASE_5_FLAGSHIP_DEMONSTRATION.md).
