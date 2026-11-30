@@ -79,9 +79,8 @@ export async function saveMolecularAnalysis(submittedSmiles: string) {
   const reusedCompound = Boolean(compoundId);
   if (!compoundId) {
     const d = result.descriptors;
-    const { data: compound, error } = await supabase
-      .from("compounds")
-      .insert({
+    const compoundsTable = supabase.from("compounds") as unknown as { insert: (values: Record<string, unknown>) => { select: (columns: string) => { single: () => Promise<{ data: unknown; error: { message: string } | null }> } } };
+    const { data: compound, error } = await compoundsTable.insert({
         organisation_id: organisationId,
         preferred_name: `${result.formula} · ${(result.inchikey ?? result.input_sha256).slice(0, 10)}`,
         submitted_smiles: result.submitted_smiles,
@@ -96,15 +95,14 @@ export async function saveMolecularAnalysis(submittedSmiles: string) {
         source_type: "manual",
         evidence_class: "computational_hypothesis",
         created_by: user.id,
-      })
-      .select("id")
-      .single();
+      }).select("id").single();
     if (error || !compound) return { ok: false as const, error: error?.message ?? "Compound could not be registered." };
     const insertedCompound = compound as unknown as { id: string };
     compoundId = insertedCompound.id;
   }
 
-  const { error: analysisError } = await supabase.from("molecular_analyses").insert({
+  const analysesTable = supabase.from("molecular_analyses") as unknown as { insert: (values: Record<string, unknown>) => Promise<{ error: unknown }> };
+  const { error: analysisError } = await analysesTable.insert({
     organisation_id: organisationId,
     compound_id: compoundId,
     submitted_smiles: result.submitted_smiles,
