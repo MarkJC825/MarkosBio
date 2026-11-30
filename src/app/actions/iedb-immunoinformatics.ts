@@ -21,7 +21,7 @@ export async function submitIedbMhcPrediction(input:{biologicalRecordId:string;a
  if(!Number.isInteger(min)||!Number.isInteger(max)||min<8||max>25||min>max||max-min>5)return{ok:false as const,message:"Choose peptide lengths from 8 to 25 with a maximum range width of 5."};
  const c=await getWorkspace();if("error"in c)return{ok:false as const,message:c.error};
  const table=c.supabase.from("biological_records" as never) as unknown as {select:(s:string)=>{eq:(k:string,v:string)=>{eq:(k:string,v:string)=>{maybeSingle:()=>Promise<{data:unknown;error:unknown}>}}}};
- const {data,error}=await table.select("id,record_type,label,content_text,organism,accession,source_name,source_version").eq("id",input.biologicalRecordId).eq("organisation_id",c.organisationId).maybeSingle();
+ const {data,error}=await table.select("id,record_type,label,content_text,organism,accession,source_name,source_version,sha256").eq("id",input.biologicalRecordId).eq("organisation_id",c.organisationId).maybeSingle();
  if(error||!data)return{ok:false as const,message:"Could not load the selected biological record."};
  const record=data as {record_type:string;label:string;content_text:string;organism:string|null;accession:string|null;source_name:string|null;source_version:string|null;sha256:string};
  if(record.record_type!=="protein_sequence")return{ok:false as const,message:"IEDB MHC prediction requires a protein sequence record."};
