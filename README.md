@@ -34,6 +34,10 @@ Disease investigations and biological records are backed by the MARKOS BIO Supab
 
 These Phase 3 workspaces persist records in dedicated Supabase tables with organisation-scoped foreign keys, row-level security, immutable record versions and audit events. The immunoinformatics workspace includes a live IEDB Next-Generation Tools adapter for MHC class I (NetMHCpan EL) and class II (NetMHCIIpan EL) binding predictions. B-cell epitope, broader T-cell analyses, conservation and population-coverage outputs can be recorded with external tool provenance, but are not directly executed by MARKOS BIO yet. Vaccine constructs and diagnostic assays are research records, not generated or validated products.
 
+Phase 4 connects the modules through shared programme references, evidence relationships, immutable record versions, audit history, consistent workspace navigation and the organisation-scoped [Research Portfolio Reporting](/research-reporting) workspace. Programme reports include linked disease and biological records where an explicit relationship exists, plus provenance completeness indicators for the three countermeasure tracks. The report counts records and metadata; it does not certify scientific validity.
+
+Programme governance, milestone and stage-gate planning screens still include browser-local prototype data. They are not server-enforced approvals or electronic signatures. See [Phase 4 integration boundaries](docs/PHASE_4_INTEGRATION.md).
+
 Do not use the development workspace for confidential, patient-identifiable or regulated research data.
 
 ## Technical foundation
@@ -43,4 +47,4 @@ Do not use the development workspace for confidential, patient-identifiable or r
 - Python scientific services, including RDKit cheminformatics
 - Vercel web deployment and independently deployed scientific compute
 
-See [the platform architecture](docs/ARCHITECTURE.md), [scientific data model](docs/SCIENTIFIC_DATA_MODEL.md), [Phase 3 research tracks and scientific limits](docs/PHASE_3_RESEARCH_TRACKS.md) and [development guidance](docs/DEVELOPMENT.md).
+See [the platform architecture](docs/ARCHITECTURE.md), [scientific data model](docs/SCIENTIFIC_DATA_MODEL.md), [Phase 3 research tracks and scientific limits](docs/PHASE_3_RESEARCH_TRACKS.md), [Phase 4 integration](docs/PHASE_4_INTEGRATION.md) and [development guidance](docs/DEVELOPMENT.md).
