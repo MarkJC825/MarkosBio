@@ -1,5 +1,5 @@
-import "./ligands.css";
 "use client";
+import "./ligands.css";
 import {useState} from "react";
 import Link from "next/link";
 import {ArrowLeft,Atom,Copy,FlaskConical,AlertTriangle} from "lucide-react";
