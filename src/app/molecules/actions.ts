@@ -72,7 +72,8 @@ export async function saveMolecularAnalysis(submittedSmiles: string) {
       .eq("inchikey", result.inchikey)
       .maybeSingle();
     if (error) return { ok: false as const, error: "Could not check the compound registry." };
-    compoundId = existing?.id ?? null;
+    const existingRecord = existing as unknown as { id: string } | null;
+    compoundId = existingRecord?.id ?? null;
   }
 
   const reusedCompound = Boolean(compoundId);
@@ -99,7 +100,8 @@ export async function saveMolecularAnalysis(submittedSmiles: string) {
       .select("id")
       .single();
     if (error || !compound) return { ok: false as const, error: error?.message ?? "Compound could not be registered." };
-    compoundId = compound.id;
+    const insertedCompound = compound as unknown as { id: string };
+    compoundId = insertedCompound.id;
   }
 
   const { error: analysisError } = await supabase.from("molecular_analyses").insert({
