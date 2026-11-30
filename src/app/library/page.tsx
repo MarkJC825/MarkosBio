@@ -1,0 +1,1 @@
+import { RegistryModule } from "@/components/workspace-modules"; export default function Library(){return <RegistryModule moduleKey="library"/>;}
