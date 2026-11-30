@@ -4,7 +4,8 @@ export const runtime = "nodejs";
 export const maxDuration = 30;
 
 export async function POST(request: Request) {
-  const upstream = process.env.CHEMINFORMATICS_SERVICE_URL;\n  const token = process.env.CHEMINFORMATICS_SERVICE_TOKEN;
+  const upstream = process.env.CHEMINFORMATICS_SERVICE_URL;
+  const token = process.env.CHEMINFORMATICS_SERVICE_TOKEN;
   if (!upstream || !token) {
     return NextResponse.json(
       { error: "The cheminformatics engine has not been connected yet. Configure CHEMINFORMATICS_SERVICE_URL and CHEMINFORMATICS_SERVICE_TOKEN after deploying the RDKit service." },
