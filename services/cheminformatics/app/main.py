@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import secrets
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
