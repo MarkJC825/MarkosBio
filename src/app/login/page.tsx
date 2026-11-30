@@ -7,6 +7,7 @@ const messages: Record<string, string> = {
   credentials: "The email or password is incorrect.",
   workspace_lookup: "You signed in, but we could not check your workspace membership. Please try again.",
   account_exists: "An account already exists for this email. Sign in instead.",
+  signup_restricted: "Initial account setup is restricted to the designated workspace owner.",
   signup_failed: "We could not create the account. Please try again.",
 };
 
