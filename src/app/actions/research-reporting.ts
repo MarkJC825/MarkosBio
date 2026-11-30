@@ -17,6 +17,10 @@ const REPORT_TABLES=[
   ["assay observations","assay_results"],
   ["screening jobs","screening_jobs"],
   ["candidate assessments","candidate_assessments"],
+  ["programme governance charters","programme_governance_charters"],
+  ["programme milestones","programme_milestones"],
+  ["programme reviews","programme_reviews"],
+  ["stage-gate decisions","stage_gate_decisions"],
 ] as const;
 
 export async function getResearchPortfolioReport(){
@@ -47,7 +51,7 @@ export async function getResearchPortfolioReport(){
    diseaseInvestigations:rows("disease_investigations").filter(r=>diseaseIds.has(String(r.id))).length,
    biologicalRecords:rows("biological_records").filter(r=>biologicalIds.has(String(r.id))).length,
    pathogenVariants:rows("pathogen_variants").filter(r=>diseaseIds.has(String(r.disease_investigation_id))).length,
-   targets:count("targets"),compounds:count("compounds"),vaccineResearch:count("vaccine_research_records"),immunoinformatics:count("immunoinformatics_analyses"),diagnosticResearch:count("diagnostic_research_records"),evidenceSources:count("evidence_sources"),evidenceRelationships:count("evidence_relationships"),experiments:count("experiments"),assayObservations:count("assay_results"),screeningJobs:count("screening_jobs"),candidateAssessments:count("candidate_assessments")
+   targets:count("targets"),compounds:count("compounds"),vaccineResearch:count("vaccine_research_records"),immunoinformatics:count("immunoinformatics_analyses"),diagnosticResearch:count("diagnostic_research_records"),evidenceSources:count("evidence_sources"),evidenceRelationships:count("evidence_relationships"),experiments:count("experiments"),assayObservations:count("assay_results"),screeningJobs:count("screening_jobs"),candidateAssessments:count("candidate_assessments"),governanceCharters:count("programme_governance_charters"),milestones:count("programme_milestones"),programmeReviews:count("programme_reviews"),stageGateDecisions:count("stage_gate_decisions")
   }};
  });
  const provenance={
