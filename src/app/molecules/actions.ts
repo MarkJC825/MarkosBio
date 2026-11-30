@@ -51,6 +51,7 @@ export async function saveMolecularAnalysis(result: MolecularResult) {
     compoundId = existing?.id ?? null;
   }
 
+  const reusedCompound = Boolean(compoundId);
   if (!compoundId) {
     const d = result.descriptors;
     const { data: compound, error } = await supabase
@@ -96,5 +97,5 @@ export async function saveMolecularAnalysis(result: MolecularResult) {
     created_by: user.id,
   });
   if (analysisError) return { ok: false as const, error: "The compound was registered, but its analysis record could not be saved." };
-  return { ok: true as const, compoundId, reusedCompound: Boolean(result.inchikey && compoundId) };
+  return { ok: true as const, compoundId, reusedCompound };
 }
