@@ -3,26 +3,38 @@ from __future__ import annotations
 import hashlib
 import os
 import secrets
-from typing import Literal
+from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 from rdkit import Chem, DataStructs, rdBase
-from rdkit.Chem import Crippen, Descriptors, Lipinski, rdMolDescriptors
-from rdkit.Chem import AllChem, Draw
+from rdkit.Chem import (
+    AllChem,
+    Crippen,
+    Descriptors,
+    Draw,
+    Lipinski,
+    rdFingerprintGenerator,
+    rdMolDescriptors,
+)
 
-APP_VERSION = "0.1.0"
-MAX_SMILES_LENGTH = 10000
-MAX_BATCH = 250
+APP_VERSION = "0.2.0"
+STANDARDISATION_PIPELINE = "rdkit-basic-v1"
+MAX_SMILES_LENGTH = 10_000
+MAX_BATCH = 500
+MAX_REGISTRY_IDENTITIES = 10_000
+DEFAULT_FINGERPRINT_RADIUS = 2
+DEFAULT_FINGERPRINT_BITS = 2048
 
 app = FastAPI(
-    title="MARKOS BIO Cheminformatics Service",
+    title="MARKOS BIO Molecular Informatics Service",
     version=APP_VERSION,
     description=(
-        "Deterministic molecular parsing, standardisation, descriptors, "
-        "depiction and similarity calculations. Outputs are computational "
-        "representations, not evidence of efficacy, safety or novelty."
+        "Single authoritative RDKit service for molecular standardisation, "
+        "descriptors, identifiers, fingerprints, similarity, batch imports "
+        "and reproducible ligand conformer generation. Computed outputs are "
+        "not evidence of efficacy, safety, novelty or experimental validation."
     ),
 )
 
@@ -43,10 +55,100 @@ if allowed_origins:
 def verify_service_token(authorization: str | None = Header(default=None)) -> None:
     configured = os.getenv("CHEMISTRY_SERVICE_TOKEN")
     if not configured:
-        raise HTTPException(status_code=503, detail="Cheminformatics service authentication is not configured")
+        raise HTTPException(
+            status_code=503,
+            detail="Molecular informatics service authentication is not configured.",
+        )
     expected = f"Bearer {configured}"
     if not authorization or not secrets.compare_digest(authorization, expected):
-        raise HTTPException(status_code=401, detail="Invalid or missing service credentials")
+        raise HTTPException(status_code=401, detail="Invalid or missing service credentials.")
+
+
+def sha256_text(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def parse_molecule(smiles: str) -> Chem.Mol:
+    value = smiles.strip() if isinstance(smiles, str) else ""
+    if not value or len(value) > MAX_SMILES_LENGTH:
+        raise HTTPException(
+            status_code=422,
+            detail="SMILES is empty or exceeds the configured length limit.",
+        )
+    molecule = Chem.MolFromSmiles(value, sanitize=True)
+    if molecule is None:
+        raise HTTPException(
+            status_code=422,
+            detail="RDKit could not parse and sanitise this SMILES representation.",
+        )
+    return molecule
+
+
+def molecular_identifiers(molecule: Chem.Mol) -> dict[str, str | None]:
+    canonical_isomeric = Chem.MolToSmiles(
+        molecule, canonical=True, isomericSmiles=True
+    )
+    canonical = Chem.MolToSmiles(
+        molecule, canonical=True, isomericSmiles=False
+    )
+    try:
+        inchi = Chem.MolToInchi(molecule) or None
+        inchikey = Chem.InchiToInchiKey(inchi) if inchi else None
+    except Exception:
+        inchi, inchikey = None, None
+    return {
+        "canonical_isomeric_smiles": canonical_isomeric,
+        "canonical_smiles": canonical,
+        "inchi": inchi,
+        "inchikey": inchikey,
+    }
+
+
+def molecular_descriptors(molecule: Chem.Mol) -> dict[str, float | int]:
+    return {
+        "molecular_weight": round(Descriptors.MolWt(molecule), 5),
+        "exact_molecular_weight": round(Descriptors.ExactMolWt(molecule), 6),
+        "heavy_atom_count": int(molecule.GetNumHeavyAtoms()),
+        "formal_charge": int(Chem.GetFormalCharge(molecule)),
+        "h_bond_donors": int(Lipinski.NumHDonors(molecule)),
+        "h_bond_acceptors": int(Lipinski.NumHAcceptors(molecule)),
+        "tpsa_angstrom2": round(rdMolDescriptors.CalcTPSA(molecule), 4),
+        "logp_wildman_crippen": round(Crippen.MolLogP(molecule), 4),
+        "rotatable_bonds": int(Lipinski.NumRotatableBonds(molecule)),
+        "fraction_csp3": round(rdMolDescriptors.CalcFractionCSP3(molecule), 4),
+        "rings": int(rdMolDescriptors.CalcNumRings(molecule)),
+    }
+
+
+def structure_record(smiles: str, include_2d: bool = False) -> dict[str, Any]:
+    submitted = smiles.strip()
+    molecule = parse_molecule(submitted)
+    identifiers = molecular_identifiers(molecule)
+    result: dict[str, Any] = {
+        "submitted_smiles": submitted,
+        **identifiers,
+        "formula": rdMolDescriptors.CalcMolFormula(molecule),
+        "descriptors": molecular_descriptors(molecule),
+        "standardisation": {
+            "method": "RDKit sanitisation and canonical SMILES serialisation",
+            "rdkit_version": rdBase.rdkitVersion,
+            "standardisation_pipeline": STANDARDISATION_PIPELINE,
+            "warning": (
+                "No salt stripping, tautomer canonicalisation, charge normalisation, "
+                "protonation-state enumeration or parent-compound selection has been applied."
+            ),
+        },
+        "input_sha256": sha256_text(submitted),
+        "evidence_class": "computational_representation_only",
+    }
+    if include_2d:
+        from rdkit.Chem import rdDepictor
+        rdDepictor.Compute2DCoords(molecule)
+        drawer = Draw.rdMolDraw2D.MolDraw2DSVG(600, 400)
+        drawer.DrawMolecule(molecule)
+        drawer.FinishDrawing()
+        result["depiction_svg"] = drawer.GetDrawingText()
+    return result
 
 
 class StructureInput(BaseModel):
@@ -58,7 +160,7 @@ class StructureInput(BaseModel):
     def trim_smiles(cls, value: str) -> str:
         value = value.strip()
         if not value:
-            raise ValueError("SMILES cannot be blank")
+            raise ValueError("SMILES cannot be blank.")
         return value
 
 
@@ -69,85 +171,79 @@ class BatchInput(BaseModel):
 class SimilarityInput(BaseModel):
     query_smiles: str = Field(min_length=1, max_length=MAX_SMILES_LENGTH)
     reference_smiles: list[str] = Field(min_length=1, max_length=MAX_BATCH)
-    radius: int = Field(default=2, ge=1, le=4)
-    n_bits: int = Field(default=2048, ge=256, le=8192)
+    radius: int = Field(default=DEFAULT_FINGERPRINT_RADIUS, ge=1, le=4)
+    n_bits: int = Field(default=DEFAULT_FINGERPRINT_BITS, ge=256, le=8192)
 
 
-def parse_molecule(smiles: str):
-    if not smiles or len(smiles) > MAX_SMILES_LENGTH:
-        raise HTTPException(status_code=422, detail="SMILES is empty or exceeds the length limit")
-    mol = Chem.MolFromSmiles(smiles, sanitize=True)
-    if mol is None:
-        raise HTTPException(status_code=422, detail="RDKit could not parse and sanitise this SMILES")
-    return mol
+class LigandAnalysisInput(BaseModel):
+    smiles: str = Field(min_length=1, max_length=MAX_SMILES_LENGTH)
+    generate_3d: bool = True
+    include_2d: bool = True
+    random_seed: int = Field(default=2026, ge=1, le=2_147_483_647)
+
+    @field_validator("smiles")
+    @classmethod
+    def trim_smiles(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("SMILES cannot be blank.")
+        return value
 
 
-def structure_record(smiles: str, include_2d: bool = False) -> dict:
-    mol = parse_molecule(smiles)
-    canonical = Chem.MolToSmiles(mol, canonical=True, isomericSmiles=True)
-    non_isomeric = Chem.MolToSmiles(mol, canonical=True, isomericSmiles=False)
-    inchi = Chem.MolToInchi(mol)
-    inchikey = Chem.InchiToInchiKey(inchi) if inchi else None
-    formula = rdMolDescriptors.CalcMolFormula(mol)
-    result = {
-        "submitted_smiles": smiles,
-        "canonical_isomeric_smiles": canonical,
-        "canonical_smiles": non_isomeric,
-        "inchi": inchi or None,
-        "inchikey": inchikey,
-        "formula": formula,
-        "descriptors": {
-            "molecular_weight": round(Descriptors.MolWt(mol), 5),
-            "exact_molecular_weight": round(Descriptors.ExactMolWt(mol), 6),
-            "heavy_atom_count": int(mol.GetNumHeavyAtoms()),
-            "formal_charge": int(Chem.GetFormalCharge(mol)),
-            "h_bond_donors": int(Lipinski.NumHDonors(mol)),
-            "h_bond_acceptors": int(Lipinski.NumHAcceptors(mol)),
-            "tpsa_angstrom2": round(rdMolDescriptors.CalcTPSA(mol), 4),
-            "logp_wildman_crippen": round(Crippen.MolLogP(mol), 4),
-            "rotatable_bonds": int(Lipinski.NumRotatableBonds(mol)),
-            "fraction_csp3": round(rdMolDescriptors.CalcFractionCSP3(mol), 4),
-            "rings": int(rdMolDescriptors.CalcNumRings(mol)),
-        },
-        "standardisation": {
-            "method": "RDKit sanitisation and canonical SMILES serialisation",
-            "rdkit_version": rdBase.rdkitVersion,
-            "standardisation_pipeline": "basic-v1",
-            "warning": (
-                "No salt stripping, tautomer canonicalisation, charge normalisation, "
-                "or parent-compound selection has been applied."
-            ),
-        },
-        "input_sha256": hashlib.sha256(smiles.encode("utf-8")).hexdigest(),
-        "evidence_class": "computational_representation_only",
-    }
-    if include_2d:
-        from rdkit.Chem import rdDepictor
-        rdDepictor.Compute2DCoords(mol)
-        drawer = Draw.rdMolDraw2D.MolDraw2DSVG(520, 360)
-        drawer.DrawMolecule(mol)
-        drawer.FinishDrawing()
-        result["depiction_svg"] = drawer.GetDrawingText()
-    return result
+class SimilarityCandidate(BaseModel):
+    id: str = Field(min_length=1, max_length=120)
+    name: str = Field(min_length=1, max_length=240)
+    smiles: str = Field(min_length=1, max_length=MAX_SMILES_LENGTH)
+
+
+class RegistrySimilarityInput(BaseModel):
+    query_smiles: str = Field(min_length=1, max_length=MAX_SMILES_LENGTH)
+    candidates: list[SimilarityCandidate] = Field(min_length=1, max_length=MAX_BATCH)
+    threshold: float = Field(default=0.0, ge=0.0, le=1.0)
+
+
+class BatchStructure(BaseModel):
+    row_id: str = Field(min_length=1, max_length=120)
+    name: str = Field(min_length=1, max_length=240)
+    smiles: str = Field(min_length=1, max_length=MAX_SMILES_LENGTH)
+
+
+class ExistingIdentity(BaseModel):
+    inchikey: str = Field(default="", max_length=64)
+    canonical_isomeric_smiles: str = Field(default="", max_length=MAX_SMILES_LENGTH)
+
+
+class BatchStandardiseInput(BaseModel):
+    structures: list[BatchStructure] = Field(min_length=1, max_length=MAX_BATCH)
+    existing: list[ExistingIdentity] = Field(
+        default_factory=list, max_length=MAX_REGISTRY_IDENTITIES
+    )
 
 
 @app.get("/health")
-def health():
+def health() -> dict[str, str]:
     return {
         "status": "ok",
-        "service": "markos-bio-cheminformatics",
+        "service": "markos-bio-molecular-informatics",
         "service_version": APP_VERSION,
         "rdkit_version": rdBase.rdkitVersion,
+        "standardisation_pipeline": STANDARDISATION_PIPELINE,
     }
 
 
 @app.post("/v1/chemistry/standardise")
-def standardise(payload: StructureInput, _: None = Depends(verify_service_token)):
+def standardise(
+    payload: StructureInput,
+    _: None = Depends(verify_service_token),
+) -> dict[str, Any]:
     return structure_record(payload.smiles, payload.include_2d)
 
 
 @app.post("/v1/chemistry/descriptors")
-def descriptors(payload: StructureInput, _: None = Depends(verify_service_token)):
+def descriptors(
+    payload: StructureInput,
+    _: None = Depends(verify_service_token),
+) -> dict[str, Any]:
     record = structure_record(payload.smiles, include_2d=False)
     return {
         "canonical_isomeric_smiles": record["canonical_isomeric_smiles"],
@@ -160,42 +256,60 @@ def descriptors(payload: StructureInput, _: None = Depends(verify_service_token)
 
 
 @app.post("/v1/chemistry/batch")
-def batch(payload: BatchInput, _: None = Depends(verify_service_token)):
+def batch(
+    payload: BatchInput,
+    _: None = Depends(verify_service_token),
+) -> dict[str, Any]:
     results = []
     for index, smiles in enumerate(payload.smiles):
         try:
-            results.append({"index": index, "ok": True, "result": structure_record(smiles)})
+            results.append({
+                "index": index,
+                "ok": True,
+                "result": structure_record(smiles),
+            })
         except HTTPException as exc:
             results.append({"index": index, "ok": False, "error": exc.detail})
-    return {"count": len(results), "results": results, "rdkit_version": rdBase.rdkitVersion}
+    return {
+        "count": len(results),
+        "results": results,
+        "rdkit_version": rdBase.rdkitVersion,
+    }
 
 
 @app.post("/v1/chemistry/similarity")
-def similarity(payload: SimilarityInput, _: None = Depends(verify_service_token)):
+def similarity(
+    payload: SimilarityInput,
+    _: None = Depends(verify_service_token),
+) -> dict[str, Any]:
     query = parse_molecule(payload.query_smiles)
-    query_fp = AllChem.GetMorganGenerator(
-        radius=payload.radius, fpSize=payload.n_bits
-    ).GetFingerprint(query)
-    generator = AllChem.GetMorganGenerator(
+    generator = rdFingerprintGenerator.GetMorganGenerator(
         radius=payload.radius, fpSize=payload.n_bits
     )
+    query_fingerprint = generator.GetFingerprint(query)
     results = []
     for index, smiles in enumerate(payload.reference_smiles):
         try:
-            mol = parse_molecule(smiles)
-            fingerprint = generator.GetFingerprint(mol)
-            score = DataStructs.TanimotoSimilarity(query_fp, fingerprint)
+            molecule = parse_molecule(smiles)
+            fingerprint = generator.GetFingerprint(molecule)
+            score = DataStructs.TanimotoSimilarity(query_fingerprint, fingerprint)
             results.append({
                 "index": index,
                 "submitted_smiles": smiles,
                 "canonical_isomeric_smiles": Chem.MolToSmiles(
-                    mol, canonical=True, isomericSmiles=True
+                    molecule, canonical=True, isomericSmiles=True
                 ),
                 "tanimoto_similarity": round(float(score), 6),
             })
         except HTTPException as exc:
-            results.append({"index": index, "submitted_smiles": smiles, "error": exc.detail})
-    results.sort(key=lambda item: item.get("tanimoto_similarity", -1), reverse=True)
+            results.append({
+                "index": index,
+                "submitted_smiles": smiles,
+                "error": exc.detail,
+            })
+    results.sort(
+        key=lambda item: item.get("tanimoto_similarity", -1), reverse=True
+    )
     return {
         "fingerprint": {
             "type": "Morgan",
@@ -208,4 +322,283 @@ def similarity(payload: SimilarityInput, _: None = Depends(verify_service_token)
             "shared biological activity, target engagement, safety or novelty."
         ),
         "results": results,
+    }
+
+
+@app.post("/v1/ligands/analyse")
+def analyse_ligand(
+    payload: LigandAnalysisInput,
+    _: None = Depends(verify_service_token),
+) -> dict[str, Any]:
+    molecule = parse_molecule(payload.smiles)
+    identifiers = molecular_identifiers(molecule)
+    fingerprint_generator = rdFingerprintGenerator.GetMorganGenerator(
+        radius=DEFAULT_FINGERPRINT_RADIUS,
+        fpSize=DEFAULT_FINGERPRINT_BITS,
+    )
+    fingerprint = fingerprint_generator.GetFingerprint(molecule)
+    descriptor_values = molecular_descriptors(molecule)
+
+    conformer_block = None
+    conformer_warning = None
+    force_field = None
+    if payload.generate_3d:
+        hydrogenated = Chem.AddHs(molecule)
+        parameters = AllChem.ETKDGv3()
+        parameters.randomSeed = payload.random_seed
+        embed_status = AllChem.EmbedMolecule(hydrogenated, parameters)
+        if embed_status == 0:
+            if AllChem.MMFFHasAllMoleculeParams(hydrogenated):
+                optimisation_status = AllChem.MMFFOptimizeMolecule(
+                    hydrogenated, mmffVariant="MMFF94"
+                )
+                force_field = "MMFF94"
+                if optimisation_status != 0:
+                    conformer_warning = (
+                        "A 3D conformer was generated, but MMFF94 optimisation "
+                        "did not converge within the configured iteration limit."
+                    )
+            else:
+                conformer_warning = (
+                    "A 3D conformer was generated, but MMFF94 parameters were "
+                    "unavailable; the geometry was not force-field optimised."
+                )
+            conformer_block = Chem.MolToMolBlock(hydrogenated)
+        else:
+            conformer_warning = "RDKit could not generate a 3D conformer for this structure."
+
+    return {
+        "status": "analysed",
+        "software": {"name": "RDKit", "version": rdBase.rdkitVersion},
+        "input": {
+            "submitted_smiles": payload.smiles,
+            "sha256": sha256_text(payload.smiles),
+        },
+        "identifiers": identifiers,
+        "descriptors": {
+            "molecular_formula": rdMolDescriptors.CalcMolFormula(molecule),
+            "molecular_weight_g_mol": round(Descriptors.MolWt(molecule), 4),
+            "exact_mass_da": round(Descriptors.ExactMolWt(molecule), 5),
+            "clogp_rdkit": round(Crippen.MolLogP(molecule), 4),
+            "tpsa_angstrom2": round(rdMolDescriptors.CalcTPSA(molecule), 3),
+            "h_bond_donors": int(Lipinski.NumHDonors(molecule)),
+            "h_bond_acceptors": int(Lipinski.NumHAcceptors(molecule)),
+            "rotatable_bonds": int(Lipinski.NumRotatableBonds(molecule)),
+            "heavy_atoms": int(molecule.GetNumHeavyAtoms()),
+            "formal_charge": int(Chem.GetFormalCharge(molecule)),
+            "fraction_csp3": round(rdMolDescriptors.CalcFractionCSP3(molecule), 4),
+            "rings": int(rdMolDescriptors.CalcNumRings(molecule)),
+        },
+        "fingerprint": {
+            "type": "Morgan",
+            "radius": DEFAULT_FINGERPRINT_RADIUS,
+            "bits": DEFAULT_FINGERPRINT_BITS,
+            "on_bits": list(fingerprint.GetOnBits()),
+            "on_bit_count": int(fingerprint.GetNumOnBits()),
+        },
+        "three_dimensional_conformer": {
+            "generated": conformer_block is not None,
+            "format": "MolBlock" if conformer_block else None,
+            "mol_block": conformer_block,
+            "random_seed": payload.random_seed if conformer_block else None,
+            "force_field": force_field,
+            "warning": conformer_warning,
+        },
+        "limitations": [
+            "Descriptors and fingerprints are calculated from the submitted molecular graph; they do not predict efficacy or safety.",
+            "No pH-dependent protonation-state enumeration, tautomer enumeration, salt stripping, stereochemical review or medicinal-chemistry curation was performed.",
+            "A generated 3D conformer is not a prepared docking ligand and is not PDBQT. Dedicated preparation and charge assignment remain necessary.",
+            "Lipinski-style descriptors are descriptive heuristics, not a drug-likeness verdict.",
+        ],
+    }
+
+
+@app.post("/v1/ligands/similarity")
+def registry_similarity(
+    payload: RegistrySimilarityInput,
+    _: None = Depends(verify_service_token),
+) -> dict[str, Any]:
+    query = parse_molecule(payload.query_smiles)
+    generator = rdFingerprintGenerator.GetMorganGenerator(
+        radius=DEFAULT_FINGERPRINT_RADIUS,
+        fpSize=DEFAULT_FINGERPRINT_BITS,
+    )
+    query_fingerprint = generator.GetFingerprint(query)
+    results: list[dict[str, Any]] = []
+    invalid: list[dict[str, str]] = []
+    seen_ids: set[str] = set()
+
+    for candidate in payload.candidates:
+        if candidate.id in seen_ids:
+            invalid.append({
+                "id": candidate.id,
+                "reason": "Duplicate candidate ID; skipped.",
+            })
+            continue
+        seen_ids.add(candidate.id)
+        try:
+            molecule = parse_molecule(candidate.smiles)
+        except HTTPException as exc:
+            invalid.append({
+                "id": candidate.id,
+                "name": candidate.name,
+                "reason": str(exc.detail),
+            })
+            continue
+
+        fingerprint = generator.GetFingerprint(molecule)
+        score = float(DataStructs.TanimotoSimilarity(
+            query_fingerprint, fingerprint
+        ))
+        if score >= payload.threshold:
+            identifiers = molecular_identifiers(molecule)
+            results.append({
+                "id": candidate.id,
+                "name": candidate.name,
+                "canonical_smiles": identifiers["canonical_isomeric_smiles"],
+                "inchikey": identifiers["inchikey"],
+                "tanimoto_similarity": round(score, 6),
+                "fingerprint": "Morgan",
+                "radius": DEFAULT_FINGERPRINT_RADIUS,
+                "bits": DEFAULT_FINGERPRINT_BITS,
+            })
+
+    results.sort(
+        key=lambda item: (-item["tanimoto_similarity"], item["name"].casefold())
+    )
+    valid_count = len(seen_ids) - len(invalid)
+    return {
+        "status": "completed",
+        "method": (
+            "Morgan fingerprint (radius 2, 2048 bits) with Tanimoto coefficient"
+        ),
+        "software": {"name": "RDKit", "version": rdBase.rdkitVersion},
+        "query": {
+            "submitted_smiles": payload.query_smiles,
+            "canonical_isomeric_smiles": Chem.MolToSmiles(
+                query, canonical=True, isomericSmiles=True
+            ),
+            "inchikey": molecular_identifiers(query)["inchikey"],
+            "sha256": sha256_text(payload.query_smiles),
+        },
+        "candidate_count": len(payload.candidates),
+        "valid_candidate_count": valid_count,
+        "invalid_candidates": invalid,
+        "threshold": payload.threshold,
+        "results": results,
+        "interpretation": [
+            "Tanimoto similarity measures overlap between selected molecular fingerprints, not binding affinity or biological activity.",
+            "Similarity is sensitive to fingerprint settings, molecular representation, stereochemistry and salt handling.",
+            "A high score does not prove shared mechanism, target engagement, safety or efficacy. Review matched structures and test experimentally.",
+            "This registry comparison is not an exhaustive virtual screen or a validated activity-cliff analysis.",
+        ],
+    }
+
+
+@app.post("/v1/ligands/batch-standardise")
+def batch_standardise(
+    payload: BatchStandardiseInput,
+    _: None = Depends(verify_service_token),
+) -> dict[str, Any]:
+    existing_keys = {
+        item.inchikey.strip()
+        for item in payload.existing
+        if item.inchikey.strip()
+    }
+    existing_smiles = {
+        item.canonical_isomeric_smiles.strip()
+        for item in payload.existing
+        if item.canonical_isomeric_smiles.strip()
+    }
+    seen_keys: dict[str, str] = {}
+    seen_smiles: dict[str, str] = {}
+    results: list[dict[str, Any]] = []
+
+    for item in payload.structures:
+        submitted = item.smiles.strip()
+        try:
+            molecule = parse_molecule(submitted)
+        except HTTPException as exc:
+            results.append({
+                "row_id": item.row_id,
+                "name": item.name,
+                "submitted_smiles": submitted,
+                "status": "invalid",
+                "error": str(exc.detail),
+            })
+            continue
+
+        identifiers = molecular_identifiers(molecule)
+        canonical = identifiers["canonical_isomeric_smiles"]
+        inchikey = identifiers["inchikey"]
+        duplicate_of = None
+        duplicate_scope = None
+
+        if inchikey and inchikey in existing_keys:
+            duplicate_scope = "existing_registry"
+        elif canonical in existing_smiles:
+            duplicate_scope = "existing_registry"
+        elif inchikey and inchikey in seen_keys:
+            duplicate_scope = "this_import"
+            duplicate_of = seen_keys[inchikey]
+        elif canonical in seen_smiles:
+            duplicate_scope = "this_import"
+            duplicate_of = seen_smiles[canonical]
+
+        if inchikey:
+            seen_keys.setdefault(inchikey, item.row_id)
+        seen_smiles.setdefault(canonical, item.row_id)
+
+        results.append({
+            "row_id": item.row_id,
+            "name": item.name,
+            "submitted_smiles": submitted,
+            **identifiers,
+            "formula": rdMolDescriptors.CalcMolFormula(molecule),
+            "descriptors": {
+                "molecular_weight_g_mol": round(Descriptors.MolWt(molecule), 4),
+                "exact_mass_da": round(Descriptors.ExactMolWt(molecule), 5),
+                "clogp_rdkit": round(Crippen.MolLogP(molecule), 4),
+                "tpsa_angstrom2": round(rdMolDescriptors.CalcTPSA(molecule), 3),
+                "h_bond_donors": int(Lipinski.NumHDonors(molecule)),
+                "h_bond_acceptors": int(Lipinski.NumHAcceptors(molecule)),
+                "rotatable_bonds": int(Lipinski.NumRotatableBonds(molecule)),
+                "heavy_atoms": int(molecule.GetNumHeavyAtoms()),
+                "formal_charge": int(Chem.GetFormalCharge(molecule)),
+                "rings": int(rdMolDescriptors.CalcNumRings(molecule)),
+            },
+            "status": "duplicate" if duplicate_scope else "valid",
+            "duplicate_scope": duplicate_scope,
+            "duplicate_of_row_id": duplicate_of,
+            "identity_warning": (
+                "InChIKey generation was unavailable; canonical SMILES was used "
+                "as the available duplicate comparison."
+                if not inchikey else None
+            ),
+        })
+
+    valid_count = sum(row["status"] in ("valid", "duplicate") for row in results)
+    invalid_count = sum(row["status"] == "invalid" for row in results)
+    duplicate_count = sum(row["status"] == "duplicate" for row in results)
+    return {
+        "status": "completed",
+        "software": {"name": "RDKit", "version": rdBase.rdkitVersion},
+        "method": (
+            "RDKit parse/sanitise, canonical isomeric SMILES, InChI/InChIKey "
+            "and molecular descriptor calculation"
+        ),
+        "policy": (
+            "No salt stripping, tautomer canonicalisation, protonation adjustment "
+            "or stereochemistry inference is applied."
+        ),
+        "submitted_count": len(payload.structures),
+        "valid_count": valid_count,
+        "invalid_count": invalid_count,
+        "duplicate_count": duplicate_count,
+        "results": results,
+        "limitations": [
+            "InChIKey matching is an identity aid, not a substitute for expert structure review.",
+            "Different salt, tautomer, protonation and stereochemical representations may require a documented project-specific standardisation policy.",
+            "No chemical source verification, purity assessment, activity prediction or safety assessment is performed.",
+        ],
     }
