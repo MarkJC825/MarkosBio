@@ -43,4 +43,4 @@ Do not use the development workspace for confidential, patient-identifiable or r
 - Python scientific services, including RDKit cheminformatics
 - Vercel web deployment and independently deployed scientific compute
 
-See [the platform architecture](docs/ARCHITECTURE.md), [scientific data model](docs/SCIENTIFIC_DATA_MODEL.md) and [development guidance](docs/DEVELOPMENT.md).
+See [the platform architecture](docs/ARCHITECTURE.md), [scientific data model](docs/SCIENTIFIC_DATA_MODEL.md), [Phase 3 research tracks and scientific limits](docs/PHASE_3_RESEARCH_TRACKS.md) and [development guidance](docs/DEVELOPMENT.md).
