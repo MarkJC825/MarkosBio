@@ -27,7 +27,12 @@ The platform is designed to support African researchers and institutions. It com
 
 The repository contains an existing therapeutic-discovery foundation, including molecular informatics, sequence validation, structure inspection, target and compound registries, evidence records, assay analysis and candidate governance. Individual capabilities have different integration and validation status.
 
-A disease-intelligence investigation workspace has been added in development mode. Its records currently reside in browser-local storage and are not yet connected to the MARKOS BIO database. Vaccine and diagnostic research are architectural tracks for subsequent implementation, not completed capabilities.
+Disease investigations and biological records are backed by the MARKOS BIO Supabase project. Phase 3 adds three separate, organisation-scoped research registers:
+- **Vaccine research:** antigen records, construct rationale, linked disease and biological records, candidate status and evidence classification.
+- **Immunoinformatics:** B-cell / T-cell epitope and MHC analysis records, named external tool and version, peptide/HLA context, binding outputs, conservation and population-coverage fields.
+- **Diagnostic research:** biomarker and assay records, specimen context, analytical-performance fields and a separate clinical-validation status.
+
+These Phase 3 workspaces persist records in dedicated Supabase tables with organisation-scoped foreign keys and row-level security. The current immunoinformatics workflow captures results produced by established external tools; direct execution adapters are not yet connected. Vaccine constructs and diagnostic assays are research records, not generated or validated products.
 
 Do not use the development workspace for confidential, patient-identifiable or regulated research data.
 
