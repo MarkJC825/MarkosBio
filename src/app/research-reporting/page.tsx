@@ -8,7 +8,7 @@ type Report={generatedAt:string;organisationRole:string;modules:{label:string;ta
 const links=[["Disease intelligence","/disease-intelligence",FolderKanban],["Biological intelligence","/biological-intelligence",FolderKanban],["Vaccine research","/vaccine-research",ShieldCheck],["Immunoinformatics","/immunoinformatics",GitBranch],["Diagnostic research","/diagnostic-research",ShieldCheck],["Therapeutic discovery","/molecules",ChartNoAxesCombined],["Evidence relationships","/evidence-relationships",GitBranch],["Record versions","/record-versioning",History],["Audit trail","/audit-trail",ShieldCheck],["Research governance","/research-governance",FolderKanban]] as const;
 export default function ResearchReporting(){
  const [report,setReport]=useState<Report|null>(null);const [loading,setLoading]=useState(true);const [error,setError]=useState("");const [selected,setSelected]=useState("all");
- async function load(){setLoading(true);setError("");const r=await getResearchPortfolioReport();if(r.ok)setReport(r as Report);else setError(r.message);setLoading(false);}
+ async function load(){setLoading(true);setError("");const r=await getResearchPortfolioReport();if(r.ok)setReport(r as Report);else setError(r.message??"The requested operation could not be completed.");setLoading(false);}
  useEffect(()=>{void load();},[]);
  const programmes=useMemo(()=>report?.programmes.filter(p=>selected==="all"||p.id===selected)??[],[report,selected]);
  const count=useMemo(()=>report?.modules.reduce((s,m)=>s+m.count,0)??0,[report]);
