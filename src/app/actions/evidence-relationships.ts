@@ -66,8 +66,8 @@ export async function listEvidenceRelationships() {
 export async function createEvidenceRelationship(input: RelationshipInput) {
   const ctx = await getContext();
   if ("error" in ctx) return {ok:false as const,message:ctx.error};
-  if(!input.sourceId||!input.targetId||!input.sourceType||!input.targetType)
-    return {ok:false as const,message:"Select both records and their types."};
+  if(!input.sourceId||!input.targetId||!Object.prototype.hasOwnProperty.call(entityTables,input.sourceType)||!Object.prototype.hasOwnProperty.call(entityTables,input.targetType))
+    return {ok:false as const,message:"Select both records and their valid types."};
   const [source,target]=await Promise.all([
     verifyEntity(ctx,input.sourceType,input.sourceId),
     verifyEntity(ctx,input.targetType,input.targetId)
@@ -117,7 +117,7 @@ export async function deleteEvidenceRelationship(id:string) {
 export async function listRecordVersions(entityType:EntityType,entityId:string) {
   const ctx=await getContext();
   if("error" in ctx)return {ok:false as const,message:ctx.error};
-  if(!entityTables[entityType]||!entityId)return {ok:false as const,message:"Choose a valid record."};
+  if(!Object.prototype.hasOwnProperty.call(entityTables,entityType)||!entityId)return {ok:false as const,message:"Choose a valid record."};
   const {data,error}=await ctx.supabase.from("record_versions").select("*")
     .eq("organisation_id",ctx.organisationId).eq("entity_type",entityTables[entityType])
     .eq("entity_id",entityId).order("version_number",{ascending:false});
