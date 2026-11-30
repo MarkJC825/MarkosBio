@@ -33,6 +33,14 @@ export async function createProgrammeMilestone(input:{programmeId:string;title:s
  const {data,error}=await c.supabase.from("programme_milestones").insert({organisation_id:c.org,programme_id:input.programmeId,title:input.title.trim(),description:input.description,owner_id:input.ownerId,due_date:input.dueDate||null,status:input.status,completion_note:input.completionNote,created_by:c.user.id}).select("*").single();
  if(error)return{ok:false as const,message:"Could not create programme milestone."};revalidatePath("/research-governance");return{ok:true as const,record:data};
 }
+export async function updateProgrammeMilestone(input:{id:string;status:"planned"|"in_progress"|"blocked"|"completed"|"cancelled";completionNote:string;dueDate:string|null}){
+ const c=await ctx();if("error"in c)return{ok:false as const,message:c.error};
+ if(!allowed(c.role,["owner","admin","principal_investigator"]))return{ok:false as const,message:"Only workspace leadership can update milestone status."};
+ if(!input.id)return{ok:false as const,message:"Choose a milestone to update."};
+ const {data,error}=await c.supabase.from("programme_milestones").update({status:input.status,completion_note:input.completionNote,due_date:input.dueDate,updated_at:new Date().toISOString()}).eq("id",input.id).eq("organisation_id",c.org).select("*").maybeSingle();
+ if(error||!data)return{ok:false as const,message:"Could not update milestone. Check your role and record access."};
+ revalidatePath("/research-governance");revalidatePath("/research-reporting");return{ok:true as const,record:data};
+}
 export async function createProgrammeReview(input:{programmeId:string;reviewDate:string;reviewType:"scheduled"|"stage_gate"|"exception";decision:"continue"|"continue_with_actions"|"hold"|"close";rationale:string;actions:string;nextReviewDate:string|null}){
  const c=await ctx();if("error"in c)return{ok:false as const,message:c.error};
  if(!allowed(c.role,["owner","admin","principal_investigator","reviewer"]))return{ok:false as const,message:"Your workspace role cannot record an independent programme review."};
@@ -43,10 +51,10 @@ export async function createProgrammeReview(input:{programmeId:string;reviewDate
 export async function submitStageGate(input:{programmeId:string;fromStage:string;toStage:string;versionReference:Record<string,unknown>}){
  const c=await ctx();if("error"in c)return{ok:false as const,message:c.error};
  if(!allowed(c.role,["owner","admin","principal_investigator","researcher"]))return{ok:false as const,message:"Your workspace role cannot submit a stage gate."};
- if(!input.programmeId||!input.fromStage||!input.toStage||input.fromStage===input.toStage)return{ok:false as const,message:"Select a valid stage transition."};
+ const stageOrder=["discovery","target_assessment","hit_identification","hit_to_lead","lead_optimisation","preclinical"];if(!input.programmeId||stageOrder.indexOf(input.toStage)!==stageOrder.indexOf(input.fromStage)+1)return{ok:false as const,message:"Stage-gate requests must follow the next sequential research stage."};
  const ids=input.versionReference?.recordVersionIds;if(!Array.isArray(ids)||ids.length<1||ids.length>50||ids.some(id=>typeof id!=="string"))return{ok:false as const,message:"Pin at least one and no more than 50 immutable record versions before submitting a stage gate."};
  const {data:pinned,error:pinnedError}=await c.supabase.from("record_versions").select("id,entity_type,entity_id,version_number,operation,changed_at,snapshot").eq("organisation_id",c.org).in("id",ids);
- if(pinnedError||!pinned||pinned.length!==new Set(ids).size)return{ok:false as const,message:"One or more pinned record versions are unavailable in this workspace."};
+ if(pinnedError||!pinned||pinned.length!==new Set(ids).size)return{ok:false as const,message:"One or more pinned record versions are unavailable in this workspace."};const programmeVersion=pinned.some((v:any)=>v.entity_type==="programmes"&&v.entity_id===input.programmeId);const linkedVersion=pinned.some((v:any)=>String((v.snapshot as Record<string,unknown>|null)?.programme_id??"")===input.programmeId);if(!programmeVersion&&!linkedVersion)return{ok:false as const,message:"Pin at least one immutable version from the selected programme or one of its linked records."};
  const unrelated=pinned.filter((v:any)=>!(v.entity_type==="programmes"&&v.entity_id===input.programmeId)&&((v.snapshot as Record<string,unknown>|null)?.programme_id!==input.programmeId));
  if(unrelated.length)return{ok:false as const,message:"Pinned snapshots must belong to the selected programme. Include the programme snapshot or a record explicitly linked to it."};
  const {data:programme,error:programmeError}=await c.supabase.from("programmes").select("id,discovery_stage").eq("id",input.programmeId).eq("organisation_id",c.org).maybeSingle();
