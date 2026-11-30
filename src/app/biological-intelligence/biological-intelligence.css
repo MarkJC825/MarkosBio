@@ -36,3 +36,10 @@
 .biology-empty{display:grid;justify-items:center;text-align:center;gap:8px;padding:32px 12px;color:#8c9ca6;font-size:12px}.biology-empty b{color:#d8e7eb}.biology-empty p{margin:0}
 .biology-footer{display:flex;align-items:flex-start;gap:8px;color:#8c9ca6;font-size:10px;line-height:1.7;padding:18px 0}
 @media(max-width:620px){.biology-header{align-items:flex-start;flex-direction:column;gap:12px}.biology-panel,.biology-results,.biology-records{padding:15px}.biology-form-grid,.biology-metrics{grid-template-columns:1fr}.biology-records-head{align-items:flex-start;flex-direction:column}.biology-record{flex-direction:column}}
+
+.biology-variant-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin:18px 0 22px;padding:16px;background:#0b1319;border:1px solid #1e2d36;border-radius:9px}
+.biology-variant-form label{display:grid;gap:6px;color:#aebbc2;font-size:11px;min-width:0}
+.biology-variant-form input,.biology-variant-form select,.biology-variant-form textarea{width:100%;min-width:0;background:#080f15;border:1px solid #2a3a45;border-radius:7px;color:#e8eef2;padding:10px;font-size:12px}
+.biology-variant-form .wide{grid-column:1/-1}
+.biology-variant-form button{justify-self:start}
+@media(max-width:620px){.biology-variant-form{grid-template-columns:1fr}.biology-variant-form .wide{grid-column:auto}}
