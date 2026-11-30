@@ -14,7 +14,7 @@ The record-version register displays immutable database snapshots. Audit events 
 
 ## Governance boundaries
 
-The authenticated database and row-level security enforce organisation membership for persisted records. The governance, programme charter, milestone and stage-gate planning screens include local prototype elements. Those planning screens must not be interpreted as server-enforced approvals or electronic sign-offs. Programme governance records require a dedicated persisted workflow before they can be used as controlled approvals.
+The authenticated database and row-level security enforce organisation membership for persisted records. The persisted Research Governance workspace stores programme charters, milestones, programme reviews and stage-gate decisions in organisation-scoped Supabase tables. Server actions enforce workspace roles; independent stage-gate decisions use a database function that prevents submitter self-approval and advances the programme stage atomically. Stage-gate submissions pin immutable record-version IDs, and the server verifies that the snapshots belong to the selected programme. Legacy `/programme-governance` and `/stage-gates` planning screens remain browser-local prototypes and are not the authoritative governance workflows.
 
 ## Integrated reporting
 
@@ -37,6 +37,6 @@ The global workspace navigation includes the scientific modules and their shared
 - Report queries are capped at 1,000 rows per dataset and audit/version views use bounded recent-event windows.
 - External IEDB processing is performed by IEDB, not by a MARKOS BIO-hosted prediction model.
 - Authentication, RLS and auditability do not by themselves establish regulatory compliance, clinical validation, GLP/GMP status or institutional ethics approval.
-- Programme governance plans, milestones and stage-gate decisions remain local prototypes until migrated to dedicated organisation-scoped tables and server-enforced reviewer workflows.
+- Legacy programme-governance and stage-gate prototype pages remain local. Use `/research-governance` for persisted governance, milestone management, independent reviews and stage-gate decisions.
 
 Phase 4 integration is therefore a connected research and reporting experience, not a claim that every prototype subsystem has become a controlled production workflow.
