@@ -68,7 +68,6 @@ export function BiologicalIntelligenceModule() {
       const payload=await response.json();
       if(!response.ok) throw new Error(payload.error||"Biological input validation failed.");
       if(kind==="nucleotide_sequence") setNucleotideResult(payload as NucleotideResult);
-      else if(kind==="nucleotide_sequence") setNucleotideResult(payload as NucleotideResult);
       else if(kind==="protein_sequence") setSequenceResult(payload as SequenceResult);
       else setStructureResult(payload as StructureResult);
       setNotice("Input checks completed. Review the limitations before saving the record.");
@@ -136,7 +135,14 @@ export function BiologicalIntelligenceModule() {
     {notice&&<div className="biology-notice" role="status">{notice}</div>}
     {activeResult&&<section className="biology-results">
       <div className="biology-result-head"><div><CheckCircle2 size={18}/><b>Input validation complete</b></div><span>SHA-256 {activeResult.sha256.slice(0,20)}…</span></div>
-      {nucleotideResult&&<><div className="biology-metrics"><div><small>Nucleotides</small><b>{nucleotideResult.length.toLocaleString()}</b></div><div><small>GC content</small><b>{nucleotideResult.gcPercent===null?"N/A":nucleotideResult.gcPercent+"%"}</b></div><div><small>Ambiguous symbols</small><b>{nucleotideResult.ambiguousSymbols}</b></div></div><p>{nucleotideResult.validation}</p></>}\n      {nucleotideResult&&<><div className="biology-metrics"><div><small>Nucleotides</small><b>{nucleotideResult.length.toLocaleString()}</b></div><div><small>GC content</small><b>{nucleotideResult.gcPercent===null?"N/A":nucleotideResult.gcPercent+"%"}</b></div><div><small>Ambiguous symbols</small><b>{nucleotideResult.ambiguousSymbols}</b></div></div><p>{nucleotideResult.validation}</p></>}\n      {nucleotideResult&&<><div className="biology-metrics"><div><small>Nucleotides</small><b>{nucleotideResult.length.toLocaleString()}</b></div><div><small>GC content</small><b>{nucleotideResult.gcPercent===null?"N/A":nucleotideResult.gcPercent+"%"}</b></div><div><small>Ambiguous symbols</small><b>{nucleotideResult.ambiguousSymbols}</b></div></div><p>{nucleotideResult.validation}</p></>}
+      {nucleotideResult&&<>
+        <div className="biology-metrics">
+          <div><small>Nucleotides</small><b>{nucleotideResult.length.toLocaleString()}</b></div>
+          <div><small>GC content</small><b>{nucleotideResult.gcPercent===null?"N/A":nucleotideResult.gcPercent+"%"}</b></div>
+          <div><small>Ambiguous symbols</small><b>{nucleotideResult.ambiguousSymbols}</b></div>
+        </div>
+        <p>{nucleotideResult.validation}</p>
+      </>}
       {sequenceResult&&<><div className="biology-metrics"><div><small>Residues</small><b>{sequenceResult.length.toLocaleString()}</b></div><div><small>Ambiguous X</small><b>{sequenceResult.ambiguousResidues}</b></div><div><small>Residue types</small><b>{Object.values(sequenceResult.composition).filter(x=>x>0).length}</b></div></div><p>{sequenceResult.validation}</p></>}
       {structureResult&&<><div className="biology-metrics"><div><small>Atoms</small><b>{structureResult.atomRecords.toLocaleString()}</b></div><div><small>Chains</small><b>{structureResult.chainCount}</b></div><div><small>Coordinate lines</small><b>{structureResult.lineCount.toLocaleString()}</b></div></div>{structureResult.warnings.map(w=><p key={w} className="biology-warning">{w}</p>)}{structureResult.limitations.map(w=><p key={w}>{w}</p>)}</>}
       <button className="biology-primary" onClick={saveRecord} disabled={busy}><Save size={15}/> {busy?"Saving…":"Save validated input to Supabase"}</button>
