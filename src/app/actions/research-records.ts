@@ -37,7 +37,7 @@ const TABLES: Record<RegistryKey, { table: string; fields: Record<string, string
     fields: { programmeId: "programme_id", name: "name", type: "experiment_type", protocol: "protocol_name", system: "biological_system", controls: "controls", conditions: "conditions", replicates: "replicate_design", status: "status", result: "result_summary", limitations: "limitations", date: "performed_on" },
     required: ["name", "type"],
     path: "/experiments",
-  },,
+  },
   screenJobs: {
     table: "screening_jobs",
     fields: { programmeId: "programme_id", targetId: "target_id", name: "name", method: "method", software: "software_name", softwareVersion: "software_version", parameters: "parameters", compoundSet: "input_dataset_name", datasetVersion: "input_dataset_version", datasetChecksum: "input_dataset_checksum", protocol: "protocol_reference", status: "status" },
