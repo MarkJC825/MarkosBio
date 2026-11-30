@@ -1,5 +1,5 @@
-import "./sequence.css";
 "use client";
+import "./sequence.css";
 
 import { useState } from "react";
 import Link from "next/link";
