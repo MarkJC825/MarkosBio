@@ -1,0 +1,1 @@
+import MolecularWorkbench from "@/components/molecular-workbench"; export default function Molecules(){return <MolecularWorkbench/>;}
