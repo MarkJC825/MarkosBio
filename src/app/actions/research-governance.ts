@@ -7,7 +7,8 @@ async function ctx(){
  const {data,error}=await supabase.from("organisation_memberships").select("organisation_id,role").eq("user_id",user.id);
  if(error||!data?.length)return{error:"No accessible research workspace." as const};
  if(data.length!==1)return{error:"Select one active research workspace." as const};
- return{supabase,user,org:data[0].organisation_id,role:data[0].role};
+ const membership=data[0] as unknown as {organisation_id:string;role:string};
+ return{supabase,user,org:membership.organisation_id,role:membership.role};
 }
 const allowed=(role:string,roles:string[])=>roles.includes(role);
 async function verifyMembers(c:{supabase:Awaited<ReturnType<typeof createClient>>;org:string},ids:(string|null)[]){
