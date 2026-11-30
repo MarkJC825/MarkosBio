@@ -1,3 +1,15 @@
+create table if not exists public.record_versions (
+ id uuid primary key default gen_random_uuid(),
+ organisation_id uuid not null references public.organisations(id) on delete cascade,
+ entity_type text not null check (entity_type in ('programmes','targets','compounds','evidence_sources','experiments','screening_jobs','candidate_assessments','assay_results')),
+ entity_id uuid not null,
+ version_number integer not null check (version_number > 0),
+ operation text not null check (operation in ('insert','update','delete')),
+ snapshot jsonb not null,
+ changed_by uuid null references auth.users(id) on delete set null,
+ changed_at timestamptz not null default now(),
+ unique (organisation_id,entity_type,entity_id,version_number)
+);
 create table if not exists public.evidence_relationships (
  id uuid primary key default gen_random_uuid(),
  organisation_id uuid not null references public.organisations(id) on delete cascade,
