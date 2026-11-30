@@ -1,0 +1,1 @@
+import { RegistryModule } from "@/components/workspace-modules"; export default function Compounds(){return <RegistryModule moduleKey="compounds"/>;}
