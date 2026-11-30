@@ -10,6 +10,11 @@ async function ctx(){
  const membership=data[0] as unknown as {organisation_id:string;role:string};
  return{supabase,user,org:membership.organisation_id,role:membership.role};
 }
+type DbClient=Awaited<ReturnType<typeof createClient>>;
+async function loadOrgRows(client:DbClient,table:string,org:string,orderColumn:string,limit:number){
+ const source=client.from(table as never) as unknown as {select:(columns:string)=>{eq:(column:string,value:string)=>{order:(column:string,options:{ascending:boolean})=>{limit:(count:number)=>Promise<{data:unknown[]|null;error:unknown}>}}}};
+ return source.select("*").eq("organisation_id",org).order(orderColumn,{ascending:false}).limit(limit);
+}
 const allowed=(role:string,roles:string[])=>roles.includes(role);
 async function verifyMembers(c:{supabase:Awaited<ReturnType<typeof createClient>>;org:string},ids:(string|null)[]){
  const wanted=[...new Set(ids.filter((id):id is string=>Boolean(id)))];
@@ -20,7 +25,7 @@ async function verifyMembers(c:{supabase:Awaited<ReturnType<typeof createClient>
 export async function getProgrammeGovernanceData(){
  const c=await ctx();if("error"in c)return{ok:false as const,message:c.error};
  const tables=[["programmes","created_at"],["programme_governance_charters","created_at"],["programme_milestones","created_at"],["programme_reviews","created_at"],["stage_gate_decisions","created_at"],["organisation_memberships","created_at"],["record_versions","changed_at"]] as const;
- const values=await Promise.all(tables.map(async([table,orderColumn])=>{const query=c.supabase.from(table as never).select("*").eq("organisation_id",c.org);const {data,error}=await query.order(orderColumn,{ascending:false}).limit(500);return{table,data:data??[],error};}));
+ const values=await Promise.all(tables.map(async([table,orderColumn])=>{const {data,error}=await loadOrgRows(c.supabase,table,c.org,orderColumn,500);return{table,data:data??[],error};}));
  const failed=values.find(x=>x.error);if(failed)return{ok:false as const,message:"Could not load complete programme governance records."};
  const result=Object.fromEntries(values.map(x=>[x.table,x.data]));
  return{ok:true as const,...result,role:c.role,userId:c.user.id};
