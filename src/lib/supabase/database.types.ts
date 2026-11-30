@@ -858,6 +858,94 @@ export type Database = {
         }
         Relationships: []
       }
+      biological_records: {
+        Row: {
+          accession: string | null
+          content_text: string
+          created_at: string
+          created_by: string | null
+          disease_investigation_id: string | null
+          gene_symbol: string | null
+          id: string
+          label: string
+          organism: string | null
+          organisation_id: string
+          record_type: string
+          retrieved_at: string | null
+          sha256: string
+          source_name: string | null
+          source_url: string | null
+          source_version: string | null
+          target_id: string | null
+          validation_method: string
+          validation_summary: Json
+        }
+        Insert: {
+          accession?: string | null
+          content_text: string
+          created_at?: string
+          created_by?: string | null
+          disease_investigation_id?: string | null
+          gene_symbol?: string | null
+          id?: string
+          label: string
+          organism?: string | null
+          organisation_id: string
+          record_type: string
+          retrieved_at?: string | null
+          sha256: string
+          source_name?: string | null
+          source_url?: string | null
+          source_version?: string | null
+          target_id?: string | null
+          validation_method: string
+          validation_summary?: Json
+        }
+        Update: {
+          accession?: string | null
+          content_text?: string
+          created_at?: string
+          created_by?: string | null
+          disease_investigation_id?: string | null
+          gene_symbol?: string | null
+          id?: string
+          label?: string
+          organism?: string | null
+          organisation_id?: string
+          record_type?: string
+          retrieved_at?: string | null
+          sha256?: string
+          source_name?: string | null
+          source_url?: string | null
+          source_version?: string | null
+          target_id?: string | null
+          validation_method?: string
+          validation_summary?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "biological_records_disease_investigation_id_organisation_id_fkey"
+            columns: ["disease_investigation_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "disease_investigations"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "biological_records_target_id_organisation_id_fkey"
+            columns: ["target_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "targets"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "biological_records_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       disease_investigations: {
         Row: {
           confidence: string
