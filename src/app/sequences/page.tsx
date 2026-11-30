@@ -1,3 +1,4 @@
+import "./sequence.css";
 "use client";
 
 import { useState } from "react";
