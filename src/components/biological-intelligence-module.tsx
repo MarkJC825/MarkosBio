@@ -89,7 +89,7 @@ export function BiologicalIntelligenceModule() {
       validationSummary:result as unknown as Record<string,unknown>
     });
     setBusy(false);
-    if(!saved.ok){setNotice(saved.message);return;}
+    if(!saved.ok){setNotice(saved.message ?? "Could not save the biological record.");return;}
     setNotice("Validated biological input saved to the MARKOS BIO database.");
     setContent("");setNucleotideResult(null);setSequenceResult(null);setStructureResult(null);setLabel("");
     await refresh();
