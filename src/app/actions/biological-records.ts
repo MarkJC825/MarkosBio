@@ -89,3 +89,61 @@ export async function deleteBiologicalRecord(id: string) {
   revalidatePath("/biological-intelligence");
   return { ok: true as const };
 }
+
+export type PathogenVariantInput = {
+  diseaseInvestigationId: string;
+  organism: string;
+  geneSymbol?: string;
+  referenceAccession: string;
+  genomeAssembly?: string;
+  variantIdentifier: string;
+  coordinateSystem?: string;
+  position: number;
+  referenceAllele: string;
+  alternateAllele: string;
+  consequence?: string;
+  evidenceClass?: string;
+  sourceReference: string;
+  notes?: string;
+};
+
+export async function listPathogenVariants() {
+  const c = await getContext();
+  if ("error" in c) return { ok: false as const, message: c.error };
+  const table = c.supabase.from("pathogen_variants" as never) as unknown as {
+    select: (columns:string) => { eq:(column:string,value:string)=>{order:(column:string,options:{ascending:boolean})=>Promise<{data:unknown[]|null;error:unknown}>} }
+  };
+  const {data,error}=await table.select("*").eq("organisation_id",c.organisationId).order("created_at",{ascending:false});
+  if(error) return {ok:false as const,message:"Could not load pathogen variant records."};
+  return {ok:true as const,records:data??[]};
+}
+
+export async function createPathogenVariant(input: PathogenVariantInput) {
+  if(!input.diseaseInvestigationId||!input.organism?.trim()||!input.referenceAccession?.trim()||
+     !input.variantIdentifier?.trim()||!Number.isSafeInteger(input.position)||input.position<1||
+     !input.referenceAllele?.trim()||!input.alternateAllele?.trim()||!input.sourceReference?.trim()) {
+    return {ok:false as const,message:"Investigation, organism, reference accession, variant identifier, positive position, alleles and source reference are required."};
+  }
+  if(input.referenceAllele.trim().toUpperCase()===input.alternateAllele.trim().toUpperCase()) {
+    return {ok:false as const,message:"Reference and alternate alleles must differ."};
+  }
+  const c=await getContext();
+  if("error" in c) return {ok:false as const,message:c.error};
+  const table=c.supabase.from("pathogen_variants" as never) as unknown as {
+    insert:(row:Record<string,unknown>)=>{select:(columns:string)=>{single:()=>Promise<{data:unknown;error:unknown}>}}
+  };
+  const {data,error}=await table.insert({
+    organisation_id:c.organisationId,created_by:c.user.id,
+    disease_investigation_id:input.diseaseInvestigationId,
+    organism:input.organism.trim(),gene_symbol:input.geneSymbol?.trim()||null,
+    reference_accession:input.referenceAccession.trim(),genome_assembly:input.genomeAssembly?.trim()||null,
+    variant_identifier:input.variantIdentifier.trim(),coordinate_system:input.coordinateSystem||"genomic_1_based",
+    position:input.position,reference_allele:input.referenceAllele.trim().toUpperCase(),
+    alternate_allele:input.alternateAllele.trim().toUpperCase(),consequence:input.consequence?.trim()||null,
+    evidence_class:input.evidenceClass||"unassessed",source_reference:input.sourceReference.trim(),
+    notes:input.notes?.trim()||null
+  }).select("*").single();
+  if(error) return {ok:false as const,message:"Could not save variant. Confirm the linked investigation belongs to this workspace and verify the reference details."};
+  revalidatePath("/biological-intelligence");
+  return {ok:true as const,record:data};
+}
