@@ -45,8 +45,10 @@ export async function submitStageGate(input:{programmeId:string;fromStage:string
  if(!allowed(c.role,["owner","admin","principal_investigator","researcher"]))return{ok:false as const,message:"Your workspace role cannot submit a stage gate."};
  if(!input.programmeId||!input.fromStage||!input.toStage||input.fromStage===input.toStage)return{ok:false as const,message:"Select a valid stage transition."};
  const ids=input.versionReference?.recordVersionIds;if(!Array.isArray(ids)||ids.length<1||ids.length>50||ids.some(id=>typeof id!=="string"))return{ok:false as const,message:"Pin at least one and no more than 50 immutable record versions before submitting a stage gate."};
- const {data:pinned,error:pinnedError}=await c.supabase.from("record_versions").select("id,entity_type,entity_id,version_number,operation,changed_at").eq("organisation_id",c.org).in("id",ids);
+ const {data:pinned,error:pinnedError}=await c.supabase.from("record_versions").select("id,entity_type,entity_id,version_number,operation,changed_at,snapshot").eq("organisation_id",c.org).in("id",ids);
  if(pinnedError||!pinned||pinned.length!==new Set(ids).size)return{ok:false as const,message:"One or more pinned record versions are unavailable in this workspace."};
+ const unrelated=pinned.filter((v:any)=>!(v.entity_type==="programmes"&&v.entity_id===input.programmeId)&&((v.snapshot as Record<string,unknown>|null)?.programme_id!==input.programmeId));
+ if(unrelated.length)return{ok:false as const,message:"Pinned snapshots must belong to the selected programme. Include the programme snapshot or a record explicitly linked to it."};
  const {data:programme,error:programmeError}=await c.supabase.from("programmes").select("id,discovery_stage").eq("id",input.programmeId).eq("organisation_id",c.org).maybeSingle();
  if(programmeError||!programme||programme.discovery_stage!==input.fromStage)return{ok:false as const,message:"The programme's current stage has changed. Refresh before submitting."};
  const {data,error}=await c.supabase.from("stage_gate_decisions").insert({organisation_id:c.org,programme_id:input.programmeId,from_stage:input.fromStage,to_stage:input.toStage,status:"pending",submitted_version_reference:{recordVersionIds:ids,pinnedVersions:pinned,submittedAt:new Date().toISOString()},created_by:c.user.id}).select("*").single();
