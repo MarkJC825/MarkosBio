@@ -19,6 +19,7 @@ fingerprints = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)
 class LigandRequest(BaseModel):
     smiles: str = Field(min_length=1, max_length=MAX_SMILES)
     generate_3d: bool = True
+    include_2d: bool = True
     random_seed: int = Field(default=2026, ge=1, le=2147483647)
 
 
@@ -131,11 +132,6 @@ def standardise(payload: LigandRequest, authorization: str | None = Header(defau
     svg = None
     if getattr(payload, "include_2d", False):
         try:
-            svg = Draw.MolToImage(mol, size=(600, 400), kekulize=True)
-            import io
-            from PIL import Image
-            buffer = io.BytesIO()
-            svg.save(buffer, format="PNG")
             # Existing UI expects SVG; generate actual SVG with RDKit drawer.
             from rdkit.Chem.Draw import rdMolDraw2D
             drawer = rdMolDraw2D.MolDraw2DSVG(600, 400)
