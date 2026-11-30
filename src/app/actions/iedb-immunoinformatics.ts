@@ -23,7 +23,7 @@ export async function submitIedbMhcPrediction(input:{biologicalRecordId:string;a
  const table=c.supabase.from("biological_records" as never) as unknown as {select:(s:string)=>{eq:(k:string,v:string)=>{eq:(k:string,v:string)=>{maybeSingle:()=>Promise<{data:unknown;error:unknown}>}}}};
  const {data,error}=await table.select("id,record_type,label,content_text,organism,accession,source_name,source_version").eq("id",input.biologicalRecordId).eq("organisation_id",c.organisationId).maybeSingle();
  if(error||!data)return{ok:false as const,message:"Could not load the selected biological record."};
- const record=data as {record_type:string;label:string;content_text:string;organism:string|null;accession:string|null;source_name:string|null;source_version:string|null};
+ const record=data as {record_type:string;label:string;content_text:string;organism:string|null;accession:string|null;source_name:string|null;source_version:string|null;sha256:string};
  if(record.record_type!=="protein_sequence")return{ok:false as const,message:"IEDB MHC prediction requires a protein sequence record."};
  const sequence=record.content_text.replace(/^>[^\n]*\n/gm,"").replace(/\s+/g,"").toUpperCase();
  if(!sequence||sequence.length>100000||/[^ACDEFGHIKLMNPQRSTVWYBXZJUO*]/.test(sequence))return{ok:false as const,message:"The selected record does not contain a supported protein sequence."};
@@ -35,7 +35,7 @@ export async function submitIedbMhcPrediction(input:{biologicalRecordId:string;a
   const payload=await response.json().catch(()=>null);
   if(!response.ok||!payload?.result_id)return{ok:false as const,message:payload?.detail||payload?.message||"IEDB did not accept the prediction request. Review the allele names and input sequence."};
   if(Array.isArray(payload.errors)&&payload.errors.length)return{ok:false as const,message:"IEDB rejected the request: "+JSON.stringify(payload.errors).slice(0,1000)};
-  return{ok:true as const,resultId:String(payload.result_id),pipelineId:String(payload.pipeline_id??""),toolName:method,toolVersion:"IEDB Next-Generation Tools API",sequenceLabel:record.label,alleles:alleles.join(","),analysisType:input.analysisType,submittedAt:new Date().toISOString(),warnings:Array.isArray(payload.warnings)?payload.warnings:[]};
+  return{ok:true as const,resultId:String(payload.result_id),pipelineId:String(payload.pipeline_id??""),toolName:method,toolVersion:"IEDB Next-Generation Tools API",sequenceLabel:record.label,alleles:alleles.join(","),analysisType:input.analysisType,submittedAt:new Date().toISOString(),warnings:Array.isArray(payload.warnings)?payload.warnings:[],inputSequenceSha256:record.sha256,toolParameters:{alleles:alleles.join(","),peptide_length_range:[min,max],predictor:method}};
  }catch(error){return{ok:false as const,message:error instanceof Error&&error.name==="TimeoutError"?"IEDB submission timed out. Check the IEDB service and retry.":"Could not reach the IEDB prediction service."};}
 }
 export async function getIedbMhcResult(resultId:string){
