@@ -79,7 +79,8 @@ export async function createEvidenceRelationship(input: RelationshipInput) {
   for(const versionId of [input.sourceVersionId,input.targetVersionId].filter(Boolean) as string[]) {
     const {data:version}=await ctx.supabase.from("record_versions").select("id,organisation_id,entity_type,entity_id")
       .eq("id",versionId).eq("organisation_id",ctx.organisationId).maybeSingle();
-    if(!version)return {ok:false as const,message:"A selected record version is not accessible in this workspace."};
+    const expected = versionId===input.sourceVersionId ? {type:entityTables[input.sourceType],id:input.sourceId} : {type:entityTables[input.targetType],id:input.targetId};
+    if(!version || version.entity_type!==expected.type || version.entity_id!==expected.id)return {ok:false as const,message:"A selected version must belong to the exact record it is pinned to."};
   }
   const {data,error}=await ctx.supabase.from("evidence_relationships").insert({
     organisation_id:ctx.organisationId,programme_id:programmeId,
