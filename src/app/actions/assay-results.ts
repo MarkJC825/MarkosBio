@@ -45,6 +45,14 @@ export async function createAssayObservation(input: AssayObservationInput) {
   if (input.controlRole === "test_sample" && !input.compoundId && !input.sampleId?.trim()) return { ok: false as const, message: "A test sample needs a compound or sample ID." };
   const { data: experiment, error: experimentError } = await ctx.supabase.from("experiments").select("id,programme_id").eq("id", input.experimentId).eq("organisation_id", ctx.organisationId).maybeSingle();
   if (experimentError || !experiment) return { ok: false as const, message: "Experiment not found in this organisation." };
+  if (input.compoundId) {
+    const { data: compound } = await ctx.supabase.from("compounds").select("id").eq("id", input.compoundId).eq("organisation_id", ctx.organisationId).maybeSingle();
+    if (!compound) return { ok: false as const, message: "Compound is not available in this research organisation." };
+  }
+  if (input.targetId) {
+    const { data: target } = await ctx.supabase.from("targets").select("id").eq("id", input.targetId).eq("organisation_id", ctx.organisationId).maybeSingle();
+    if (!target) return { ok: false as const, message: "Target is not available in this research organisation." };
+  }
   const row = {
     organisation_id: ctx.organisationId,
     experiment_id: input.experimentId,
