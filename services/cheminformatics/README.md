@@ -1,36 +1,71 @@
-# MARKOS BIO Cheminformatics Service
+# MARKOS BIO Molecular Informatics Service
 
-A separately deployable RDKit service for deterministic molecular representation and early-stage cheminformatics.
+The single authoritative RDKit service for MARKOS BIO Discovery OS. It consolidates the former cheminformatics and ligand-preparation capabilities behind one API, one authentication contract and one deployment.
 
-## Endpoints
-- `GET /health`: service and RDKit version.
-- `POST /v1/chemistry/standardise`: sanitise a SMILES and return canonical isomeric/non-isomeric SMILES, InChI, InChIKey, formula, descriptors and optional SVG depiction.
-- `POST /v1/chemistry/descriptors`: molecular descriptors only.
-- `POST /v1/chemistry/batch`: process up to 250 submitted SMILES, reporting invalid inputs individually.
-- `POST /v1/chemistry/similarity`: Morgan fingerprint Tanimoto similarity against up to 250 reference structures.
+## Deploy and configure
 
-## Authentication
+Build this directory as the service root. The container listens on port 8080.
 
-Set a high-entropy `CHEMISTRY_SERVICE_TOKEN` in the container environment. All chemistry endpoints except `/health` require `Authorization: Bearer <token>`. The Vercel proxy keeps this token server-side as `CHEMINFORMATICS_SERVICE_TOKEN`; never expose it as a `NEXT_PUBLIC_*` variable.
-
-## Run locally
 ```bash
-docker build -t markos-cheminformatics .
-docker run --rm -p 8080:8080 -e CHEMISTRY_SERVICE_TOKEN="replace-with-a-long-random-secret" markos-cheminformatics
+docker build -t markos-bio-molecular-informatics .
+docker run --rm -p 8080:8080 \
+  -e CHEMISTRY_SERVICE_TOKEN='replace-with-a-long-random-secret' \
+  markos-bio-molecular-informatics
 ```
-Open `http://localhost:8080/docs` for the interactive API reference.
 
-## Example
+Configure the Next.js application using server-only environment variables:
+
+- `CHEMINFORMATICS_SERVICE_URL`: base URL of this service.
+- `CHEMINFORMATICS_SERVICE_TOKEN`: same secret as the service's `CHEMISTRY_SERVICE_TOKEN`.
+
+Do not use a `NEXT_PUBLIC_*` variable for the token. Deploy behind TLS, rate limiting and network-level access controls. `GET /health` is unauthenticated; every computational endpoint requires a bearer token.
+
+## API
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /health` | Service, API and RDKit versions |
+| `POST /v1/chemistry/standardise` | Sanitisation, canonical SMILES, InChI/InChIKey, descriptors and optional SVG |
+| `POST /v1/chemistry/descriptors` | Molecular identifiers and descriptors |
+| `POST /v1/chemistry/batch` | Per-row standardisation for up to 500 SMILES |
+| `POST /v1/chemistry/similarity` | Configurable Morgan/Tanimoto similarity against up to 500 reference SMILES |
+| `POST /v1/ligands/analyse` | Identifiers, descriptors, Morgan fingerprint and optional reproducible ETKDGv3 conformer |
+| `POST /v1/ligands/similarity` | Similarity search against named registry candidates |
+| `POST /v1/ligands/batch-standardise` | Batch structure standardisation and duplicate screening against registry identities |
+
+### Example requests
+
+Standardise and depict a molecule:
+
 ```bash
 curl -X POST http://localhost:8080/v1/chemistry/standardise \
+  -H 'Authorization: Bearer replace-with-a-long-random-secret' \
   -H 'Content-Type: application/json' \
   -d '{"smiles":"CCO","include_2d":true}'
 ```
 
-## Scientific and operational limits
-- The initial pipeline sanitises and serialises molecules. It does not perform salt stripping, tautomer canonicalisation, charge normalisation, stereochemical resolution or parent-compound selection.
-- RDKit descriptors are calculated properties, not measured experimental values.
-- Morgan/Tanimoto similarity is a structural comparison, not proof of shared pharmacology, target activity, safety, efficacy or patent novelty.
-- No docking, pharmacophore modelling, molecular dynamics or biological prediction is performed here.
-- The service does not persist submitted structures. The calling application must preserve source provenance and versioned outputs.
-- Before production, add authentication/service-to-service credentials, request quotas, observability, pinned dependency lockfile, security scanning and integration tests.
+Generate ligand analysis and a seeded 3D conformer:
+
+```bash
+curl -X POST http://localhost:8080/v1/ligands/analyse \
+  -H 'Authorization: Bearer replace-with-a-long-random-secret' \
+  -H 'Content-Type: application/json' \
+  -d '{"smiles":"CCO","generate_3d":true,"random_seed":2026}'
+```
+
+## Reproducibility and interpretation
+
+- The input SHA-256, RDKit version, standardisation pipeline identifier, fingerprint settings and (when generated) conformer random seed are returned with relevant outputs.
+- The current standardisation policy is deliberately conservative: RDKit parsing, sanitisation and canonical serialisation only. It does not strip salts, enumerate tautomers, normalise protonation/charge, select parent compounds or infer stereochemistry.
+- Morgan/Tanimoto scores are structural similarity measures, not evidence of shared pharmacology, target engagement, efficacy, safety or patent novelty.
+- A generated ETKDGv3 conformer is not a docking-ready ligand and is not PDBQT. Dedicated ligand preparation, protonation/tautomer decisions and charge assignment are still required.
+- Descriptors are computed properties, not experimental measurements or a drug-likeness verdict.
+- The service is stateless. The application must retain source records, parameters and outputs. Persistence is intentionally handled by the application/database layer, not by this compute service.
+
+## Verification
+
+Run the standard-library test suite from this directory:
+
+```bash
+python -m unittest discover -s tests -v
+```
