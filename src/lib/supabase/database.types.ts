@@ -879,6 +879,7 @@ export type Database = {
           target_id: string | null
           validation_method: string
           validation_summary: Json
+          updated_at: string
         }
         Insert: {
           accession?: string | null
@@ -900,6 +901,7 @@ export type Database = {
           target_id?: string | null
           validation_method: string
           validation_summary?: Json
+          updated_at?: string
         }
         Update: {
           accession?: string | null
