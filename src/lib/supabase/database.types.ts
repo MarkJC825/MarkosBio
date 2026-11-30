@@ -858,6 +858,81 @@ export type Database = {
         }
         Relationships: []
       }
+      disease_investigations: {
+        Row: {
+          confidence: string
+          created_at: string
+          created_by: string | null
+          disease: string
+          evidence_summary: string | null
+          geographic_scope: string | null
+          id: string
+          name: string
+          organisation_id: string
+          pathogen: string | null
+          pathogen_type: string
+          population: string | null
+          priority: string
+          research_question: string | null
+          source_references: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          confidence?: string
+          created_at?: string
+          created_by?: string | null
+          disease: string
+          evidence_summary?: string | null
+          geographic_scope?: string | null
+          id?: string
+          name: string
+          organisation_id: string
+          pathogen?: string | null
+          pathogen_type?: string
+          population?: string | null
+          priority?: string
+          research_question?: string | null
+          source_references?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          confidence?: string
+          created_at?: string
+          created_by?: string | null
+          disease?: string
+          evidence_summary?: string | null
+          geographic_scope?: string | null
+          id?: string
+          name?: string
+          organisation_id?: string
+          pathogen?: string | null
+          pathogen_type?: string
+          population?: string | null
+          priority?: string
+          research_question?: string | null
+          source_references?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "disease_investigations_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "disease_investigations_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       programmes: {
         Row: {
           created_at: string
