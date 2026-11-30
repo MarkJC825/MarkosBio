@@ -16,9 +16,9 @@ const configs={
 } as const;
 type ModuleKey=keyof typeof configs | "programmes";
 
-type PersistedRegistryKey = "targets" | "compounds" | "library" | "experiments";
+type PersistedRegistryKey = "targets" | "compounds" | "library" | "experiments" | "screening" | "candidateAssessments";
 function isPersistedRegistryKey(key: ModuleKey): key is PersistedRegistryKey {
-  return key === "targets" || key === "compounds" || key === "library" || key === "experiments";
+  return key === "targets" || key === "compounds" || key === "library" || key === "experiments" || key === "screening" || key === "candidateAssessments";
 }
 function fromDatabase(key: ModuleKey, row: Record<string, unknown>): Record<string, string> {
   const maps: Partial<Record<ModuleKey, Record<string, string>>> = {
@@ -26,7 +26,7 @@ function fromDatabase(key: ModuleKey, row: Record<string, unknown>): Record<stri
     targets: { preferred_name: "name", gene_symbol: "gene", organism: "organism", taxon_id: "taxonId", uniprot_accession: "uniprot", target_class: "targetClass", protein_sequence: "proteinSequence", structure_accession: "structureAccession", structure_source: "structureSource", structure_version: "structureVersion", biological_rationale: "rationale", validation_status: "evidenceStatus", programme_id: "programmeId" },
     compounds: { preferred_name: "name", submitted_smiles: "smiles", inchikey: "inchiKey", molecular_formula: "formula", source_type: "source", source_reference: "reference", evidence_class: "evidenceStatus", notes: "notes", programme_id: "programmeId" },
     library: { title: "title", source_type: "type", doi: "doi", url: "url", publication_year: "year", abstract_or_summary: "summary" },
-    experiments: { name: "name", experiment_type: "type", protocol_name: "protocol", biological_system: "system", controls: "controls", conditions: "conditions", replicate_design: "replicates", status: "status", limitations: "limitations", result_summary: "result", performed_on: "date", programme_id: "programmeId" },
+    experiments: { name: "name", experiment_type: "type", protocol_name: "protocol", biological_system: "system", controls: "controls", conditions: "conditions", replicate_design: "replicates", status: "status", limitations: "limitations", performed_on: "date", programme_id: "programmeId" },\n    screening: { name: "name", method: "method", software_name: "software", software_version: "softwareVersion", parameters: "parameters", input_dataset_name: "compoundSet", input_dataset_version: "datasetVersion", input_dataset_checksum: "datasetChecksum", protocol_reference: "protocol", status: "status", programme_id: "programmeId", target_id: "targetId" },\n    candidateAssessments: { programme_id: "programmeId", compound_id: "compoundId", assessment_stage: "assessmentStage", decision: "decision", rationale: "rationale", evidence_summary: "evidenceSummary", known_liabilities: "knownLiabilities", unresolved_questions: "unresolvedQuestions" },
   };
   const result: Record<string, string> = { id: String(row.id ?? ""), createdAt: String(row.created_at ?? "") };
   for (const [source, target] of Object.entries(maps[key] ?? {})) {
