@@ -24,7 +24,8 @@ async function context() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Authentication required." as const };
-  const { data: membershipRows, error } = await supabase.from("organisation_memberships").select("organisation_id").eq("user_id", user.id);\n  const memberships = (membershipRows ?? []) as unknown as { organisation_id: string }[];
+  const { data: membershipRows, error } = await supabase.from("organisation_memberships").select("organisation_id").eq("user_id", user.id);
+  const memberships = (membershipRows ?? []) as unknown as { organisation_id: string }[];
   if (error || !memberships?.length) return { error: "No accessible research workspace." as const };
   if (memberships.length !== 1) return { error: "Select an active workspace before recording assay results." as const };
   return { supabase, user, organisationId: memberships[0].organisation_id };
