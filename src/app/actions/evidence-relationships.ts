@@ -43,10 +43,12 @@ async function getContext() {
 
 async function verifyEntity(ctx: {supabase: Awaited<ReturnType<typeof createClient>>; organisationId: string}, type: EntityType, id: string) {
   const table = entityTables[type];
+  const selection = type === "programme" ? "id,organisation_id" : "id,organisation_id,programme_id";
   const { data, error } = await ctx.supabase.from(table as never)
-    .select("id,organisation_id,programme_id").eq("id", id).eq("organisation_id", ctx.organisationId).maybeSingle();
+    .select(selection).eq("id", id).eq("organisation_id", ctx.organisationId).maybeSingle();
   if (error || !data) return null;
-  return data as unknown as {id:string;organisation_id:string;programme_id:string|null};
+  const row = data as unknown as {id:string;organisation_id:string;programme_id?:string|null};
+  return { ...row, programme_id: type === "programme" ? row.id : row.programme_id ?? null };
 }
 
 export async function listEvidenceRelationships() {
