@@ -64,7 +64,12 @@ export async function createDiseaseInvestigation(input: DiseaseInvestigationInpu
   if (!input.name?.trim() || !input.disease?.trim()) return { ok: false as const, message: "Investigation title and disease are required." };
   const c = await context();
   if ("error" in c) return { ok: false as const, message: c.error };
-  const { data, error } = await c.supabase.from("disease_investigations").insert({
+  const table = c.supabase.from("disease_investigations" as never) as unknown as {
+    insert: (row: Record<string, unknown>) => {
+      select: (columns: string) => { single: () => Promise<{ data: unknown; error: unknown }> }
+    }
+  };
+  const { data, error } = await table.insert({
     ...mapInput(input), organisation_id: c.organisationId, created_by: c.user.id,
   }).select("*").single();
   if (error) return { ok: false as const, message: "Could not save the investigation. Check your workspace permissions and field values." };
@@ -94,7 +99,10 @@ export async function importDiseaseInvestigations(inputs: DiseaseInvestigationIn
   const rows = inputs.map(input => ({
     ...mapInput(input), organisation_id: c.organisationId, created_by: c.user.id,
   }));
-  const { error } = await c.supabase.from("disease_investigations").upsert(rows, { onConflict: "id", ignoreDuplicates: true });
+  const table = c.supabase.from("disease_investigations" as never) as unknown as {
+    upsert: (values: Record<string, unknown>[], options: { onConflict: string; ignoreDuplicates: boolean }) => Promise<{ error: unknown }>
+  };
+  const { error } = await table.upsert(rows, { onConflict: "id", ignoreDuplicates: true });
   if (error) return { ok: false as const, message: "The transfer did not complete. Your browser copy has been retained." };
   const { count, error: verifyError } = await c.supabase.from("disease_investigations").select("id", { count: "exact", head: true })
     .eq("organisation_id", c.organisationId).in("id", inputs.map(x => x.id!));
