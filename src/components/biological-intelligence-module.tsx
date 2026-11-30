@@ -115,7 +115,7 @@ export function BiologicalIntelligenceModule() {
       </div>
       <form onSubmit={validate}>
         <label className="biology-input-label">{kind==="protein_structure"?"PDB coordinate text":kind==="protein_sequence"?"FASTA / amino-acid sequence":"FASTA / DNA or RNA nucleotide sequence"}
-          <textarea required value={content} onChange={e=>{setContent(e.target.value);setSequenceResult(null);setStructureResult(null);}} spellCheck={false}
+          <textarea required value={content} onChange={e=>{setContent(e.target.value);setNucleotideResult(null);setSequenceResult(null);setStructureResult(null);}} spellCheck={false}
             placeholder={kind==="protein_sequence"?">Protein name | organism | accession\nMKK...":"HEADER    EXAMPLE\nATOM      1  N   ALA A   1      11.104  13.207   9.123  1.00 20.00           N\nEND"}/>
         </label>
         <div className="biology-form-grid">
