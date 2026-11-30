@@ -13,7 +13,24 @@ import {
   type DiseaseInvestigationInput,
 } from "@/app/actions/disease-investigations";
 
-type RemoteRecord = DiseaseInvestigation & { organisation_id: string; created_by: string | null };
+type RemoteRecord = {
+  id: string;
+  name: string;
+  disease: string;
+  pathogen: string | null;
+  pathogen_type: string;
+  geographic_scope: string | null;
+  population: string | null;
+  research_question: string | null;
+  evidence_summary: string | null;
+  source_references: string | null;
+  confidence: string;
+  priority: string;
+  status: string;
+  created_at: string;
+  organisation_id: string;
+  created_by: string | null;
+};
 
 const initialForm = {
   name: "", disease: "", pathogen: "", pathogenType: "unknown",
