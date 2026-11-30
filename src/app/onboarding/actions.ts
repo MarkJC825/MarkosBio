@@ -19,7 +19,8 @@ export async function createWorkspace(formData: FormData) {
     .slice(0, 48) || "research-workspace";
   const workspaceSlug = `${baseSlug}-${user.id.replaceAll("-", "").slice(0, 8)}`;
 
-  const { error } = await supabase.rpc("create_workspace", {
+  const workspaceRpc = supabase as unknown as { rpc: (name: "create_workspace", args: { workspace_name: string; workspace_slug: string }) => Promise<{ error: { message: string } | null }> };
+  const { error } = await workspaceRpc.rpc("create_workspace", {
     workspace_name: name,
     workspace_slug: workspaceSlug,
   });
