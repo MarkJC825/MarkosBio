@@ -56,24 +56,7 @@ export async function decideStageGate(input:{decisionId:string;status:"approved"
  const c=await ctx();if("error"in c)return{ok:false as const,message:c.error};
  if(!allowed(c.role,["owner","admin","principal_investigator","reviewer"]))return{ok:false as const,message:"Only an authorised reviewer can decide a stage gate."};
  if(!input.decisionId||input.rationale.trim().length<5)return{ok:false as const,message:"A review decision and written rationale are required."};
- const {data:gate,error:gateError}=await c.supabase.from("stage_gate_decisions").select("*").eq("id",input.decisionId).eq("organisation_id",c.org).maybeSingle();
- if(gateError||!gate||gate.status!=="pending")return{ok:false as const,message:"This stage-gate request is no longer pending."};
- if(gate.created_by===c.user.id)return{ok:false as const,message:"The submitter cannot approve or decide their own stage gate."};
- const {data:programme,error:programmeError}=await c.supabase.from("programmes").select("id,discovery_stage").eq("id",gate.programme_id).eq("organisation_id",c.org).maybeSingle();
- if(programmeError||!programme||programme.discovery_stage!==gate.from_stage)return{ok:false as const,message:"Programme stage has changed since submission. The request cannot advance it."};
- const {data,error}=await c.supabase.from("stage_gate_decisions").update({status:input.status,reviewer_id:c.user.id,decision_rationale:input.rationale.trim(),conditions:input.conditions,decided_at:new Date().toISOString()}).eq("id",input.decisionId).eq("organisation_id",c.org).eq("status","pending").select("*").maybeSingle();
- if(error||!data)return{ok:false as const,message:"Could not record the stage-gate decision."};
- if(input.status==="approved"){
-  const {data:updated,error:updateError}=await c.supabase.from("programmes").update({discovery_stage:gate.to_stage}).eq("id",gate.programme_id).eq("organisation_id",c.org).eq("discovery_stage",gate.from_stage).select("id").maybeSingle();
-  if(updateError||!updated)return{ok:false as const,message:"Decision recorded, but programme stage did not advance because its current stage changed. Reconcile the gate before proceeding."};
- }
- revalidatePath("/research-governance");revalidatePath("/research-reporting");return{ok:true as const,record:data};
-}
-
-export async function updateProgrammeMilestone(input:{id:string;status:"planned"|"in_progress"|"blocked"|"completed"|"cancelled";completionNote:string;dueDate:string|null}){
- const c=await ctx();if("error"in c)return{ok:false as const,message:c.error};
- if(!allowed(c.role,["owner","admin","principal_investigator","researcher"]))return{ok:false as const,message:"Your workspace role cannot update milestones."};
- if(!input.id)return{ok:false as const,message:"Select a milestone to update."};
- const {data,error}=await c.supabase.from("programme_milestones").update({status:input.status,completion_note:input.completionNote,due_date:input.dueDate||null,updated_at:new Date().toISOString()}).eq("id",input.id).eq("organisation_id",c.org).select("*").maybeSingle();
- if(error||!data)return{ok:false as const,message:"Could not update this milestone."};revalidatePath("/research-governance");revalidatePath("/research-reporting");return{ok:true as const,record:data};
+ const {error}=await c.supabase.rpc("decide_stage_gate",{p_decision_id:input.decisionId,p_status:input.status,p_rationale:input.rationale.trim(),p_conditions:input.conditions});
+ if(error)return{ok:false as const,message:error.message||"Could not record the independent stage-gate decision."};
+ revalidatePath("/research-governance");revalidatePath("/research-reporting");revalidatePath("/stage-gates");return{ok:true as const};
 }
