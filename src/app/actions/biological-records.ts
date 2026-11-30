@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 
 type BiologicalRecordInput = {
-  recordType: "protein_sequence" | "protein_structure";
+  recordType: "nucleotide_sequence" | "protein_sequence" | "protein_structure";
   label: string;
   organism?: string;
   geneSymbol?: string;
@@ -47,7 +47,7 @@ export async function createBiologicalRecord(input: BiologicalRecordInput) {
   if (!input.label?.trim() || !input.contentText || !/^[0-9a-f]{64}$/.test(input.sha256)) {
     return { ok: false as const, message: "A label, validated content and SHA-256 fingerprint are required." };
   }
-  const max = input.recordType === "protein_sequence" ? 200000 : 8000000;
+  const max = input.recordType === "nucleotide_sequence" ? 2000000 : input.recordType === "protein_sequence" ? 200000 : 8000000;
   if (input.contentText.length > max) return { ok: false as const, message: "Record exceeds the supported content limit." };
   const c = await getContext();
   if ("error" in c) return { ok: false as const, message: c.error };
