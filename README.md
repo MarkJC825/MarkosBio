@@ -32,7 +32,7 @@ Disease investigations and biological records are backed by the MARKOS BIO Supab
 - **Immunoinformatics:** B-cell / T-cell epitope and MHC analysis records, named external tool and version, peptide/HLA context, binding outputs, conservation and population-coverage fields.
 - **Diagnostic research:** biomarker and assay records, specimen context, analytical-performance fields and a separate clinical-validation status.
 
-These Phase 3 workspaces persist records in dedicated Supabase tables with organisation-scoped foreign keys and row-level security. The current immunoinformatics workflow captures results produced by established external tools; direct execution adapters are not yet connected. Vaccine constructs and diagnostic assays are research records, not generated or validated products.
+These Phase 3 workspaces persist records in dedicated Supabase tables with organisation-scoped foreign keys, row-level security, immutable record versions and audit events. The immunoinformatics workspace includes a live IEDB Next-Generation Tools adapter for MHC class I (NetMHCpan EL) and class II (NetMHCIIpan EL) binding predictions. B-cell epitope, broader T-cell analyses, conservation and population-coverage outputs can be recorded with external tool provenance, but are not directly executed by MARKOS BIO yet. Vaccine constructs and diagnostic assays are research records, not generated or validated products.
 
 Do not use the development workspace for confidential, patient-identifiable or regulated research data.
 
