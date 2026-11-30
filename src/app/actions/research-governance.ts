@@ -12,7 +12,7 @@ async function ctx(){
 const allowed=(role:string,roles:string[])=>roles.includes(role);
 export async function getProgrammeGovernanceData(){
  const c=await ctx();if("error"in c)return{ok:false as const,message:c.error};
- const tables=["programmes","programme_governance_charters","programme_milestones","programme_reviews","stage_gate_decisions","organisation_memberships"] as const;
+ const tables=["programmes","programme_governance_charters","programme_milestones","programme_reviews","stage_gate_decisions","organisation_memberships","record_versions"] as const;
  const values=await Promise.all(tables.map(async table=>{const query=c.supabase.from(table as never).select("*").eq("organisation_id",c.org);const {data,error}=table==="organisation_memberships"?await query.order("created_at",{ascending:false}).limit(500):await query.order("created_at",{ascending:false}).limit(500);return{table,data:data??[],error};}));
  const failed=values.find(x=>x.error);if(failed)return{ok:false as const,message:"Could not load complete programme governance records."};
  const result=Object.fromEntries(values.map(x=>[x.table,x.data]));
@@ -44,9 +44,12 @@ export async function submitStageGate(input:{programmeId:string;fromStage:string
  const c=await ctx();if("error"in c)return{ok:false as const,message:c.error};
  if(!allowed(c.role,["owner","admin","principal_investigator","researcher"]))return{ok:false as const,message:"Your workspace role cannot submit a stage gate."};
  if(!input.programmeId||!input.fromStage||!input.toStage||input.fromStage===input.toStage)return{ok:false as const,message:"Select a valid stage transition."};
+ const ids=input.versionReference?.recordVersionIds;if(!Array.isArray(ids)||ids.length<1||ids.length>50||ids.some(id=>typeof id!=="string"))return{ok:false as const,message:"Pin at least one and no more than 50 immutable record versions before submitting a stage gate."};
+ const {data:pinned,error:pinnedError}=await c.supabase.from("record_versions").select("id,entity_type,entity_id,version_number,operation,changed_at").eq("organisation_id",c.org).in("id",ids);
+ if(pinnedError||!pinned||pinned.length!==new Set(ids).size)return{ok:false as const,message:"One or more pinned record versions are unavailable in this workspace."};
  const {data:programme,error:programmeError}=await c.supabase.from("programmes").select("id,discovery_stage").eq("id",input.programmeId).eq("organisation_id",c.org).maybeSingle();
  if(programmeError||!programme||programme.discovery_stage!==input.fromStage)return{ok:false as const,message:"The programme's current stage has changed. Refresh before submitting."};
- const {data,error}=await c.supabase.from("stage_gate_decisions").insert({organisation_id:c.org,programme_id:input.programmeId,from_stage:input.fromStage,to_stage:input.toStage,status:"pending",submitted_version_reference:input.versionReference,created_by:c.user.id}).select("*").single();
+ const {data,error}=await c.supabase.from("stage_gate_decisions").insert({organisation_id:c.org,programme_id:input.programmeId,from_stage:input.fromStage,to_stage:input.toStage,status:"pending",submitted_version_reference:{recordVersionIds:ids,pinnedVersions:pinned,submittedAt:new Date().toISOString()},created_by:c.user.id}).select("*").single();
  if(error)return{ok:false as const,message:"Could not submit stage-gate review."};revalidatePath("/research-governance");return{ok:true as const,record:data};
 }
 export async function decideStageGate(input:{decisionId:string;status:"approved"|"held"|"rejected";rationale:string;conditions:string}){
@@ -65,4 +68,12 @@ export async function decideStageGate(input:{decisionId:string;status:"approved"
   if(updateError||!updated)return{ok:false as const,message:"Decision recorded, but programme stage did not advance because its current stage changed. Reconcile the gate before proceeding."};
  }
  revalidatePath("/research-governance");revalidatePath("/research-reporting");return{ok:true as const,record:data};
+}
+
+export async function updateProgrammeMilestone(input:{id:string;status:"planned"|"in_progress"|"blocked"|"completed"|"cancelled";completionNote:string;dueDate:string|null}){
+ const c=await ctx();if("error"in c)return{ok:false as const,message:c.error};
+ if(!allowed(c.role,["owner","admin","principal_investigator","researcher"]))return{ok:false as const,message:"Your workspace role cannot update milestones."};
+ if(!input.id)return{ok:false as const,message:"Select a milestone to update."};
+ const {data,error}=await c.supabase.from("programme_milestones").update({status:input.status,completion_note:input.completionNote,due_date:input.dueDate||null,updated_at:new Date().toISOString()}).eq("id",input.id).eq("organisation_id",c.org).select("*").maybeSingle();
+ if(error||!data)return{ok:false as const,message:"Could not update this milestone."};revalidatePath("/research-governance");revalidatePath("/research-reporting");return{ok:true as const,record:data};
 }
