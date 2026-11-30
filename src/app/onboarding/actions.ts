@@ -10,5 +10,5 @@ export async function createWorkspace(formData: FormData) {
   if (!user) redirect("/login");
   const { error } = await supabase.rpc("create_organisation_for_current_user", { organisation_name: name });
   if (error) redirect("/onboarding?error=workspace_failed");
-  redirect("/");
+  redirect("/programmes");
 }
