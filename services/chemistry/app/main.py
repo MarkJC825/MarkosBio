@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
-from rdkit import Chem, rdBase
+from rdkit import Chem, rdBase, DataStructs
 from rdkit.Chem import Crippen, Descriptors, Lipinski, rdFingerprintGenerator, rdMolDescriptors
 from rdkit.Chem import AllChem, Draw
 
@@ -155,4 +155,75 @@ def standardise(payload: LigandRequest, authorization: str | None = Header(defau
         },
         "evidence_class": "computed_structure_descriptors",
         "depiction_svg": svg,
+    }
+
+class SimilarityCandidate(BaseModel):
+    id: str = Field(min_length=1, max_length=120)
+    name: str = Field(min_length=1, max_length=240)
+    smiles: str = Field(min_length=1, max_length=MAX_SMILES)
+
+
+class SimilarityRequest(BaseModel):
+    query_smiles: str = Field(min_length=1, max_length=MAX_SMILES)
+    candidates: list[SimilarityCandidate] = Field(min_length=1, max_length=500)
+    threshold: float = Field(default=0.0, ge=0.0, le=1.0)
+
+
+@app.post("/v1/ligands/similarity")
+def similarity_search(payload: SimilarityRequest, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    if not TOKEN:
+        raise HTTPException(503, "Chemistry service is not configured with an access token.")
+    if authorization != f"Bearer {TOKEN}":
+        raise HTTPException(401, "Unauthorised.")
+    query = Chem.MolFromSmiles(payload.query_smiles)
+    if query is None:
+        raise HTTPException(422, "RDKit could not parse the reference SMILES.")
+    query_fp = fingerprints.GetFingerprint(query)
+    results = []
+    invalid = []
+    seen_ids = set()
+    for candidate in payload.candidates:
+        if candidate.id in seen_ids:
+            invalid.append({"id": candidate.id, "reason": "Duplicate candidate ID; skipped."})
+            continue
+        seen_ids.add(candidate.id)
+        mol = Chem.MolFromSmiles(candidate.smiles)
+        if mol is None:
+            invalid.append({"id": candidate.id, "name": candidate.name, "reason": "Invalid SMILES; skipped."})
+            continue
+        fp = fingerprints.GetFingerprint(mol)
+        score = float(DataStructs.TanimotoSimilarity(query_fp, fp))
+        if score >= payload.threshold:
+            results.append({
+                "id": candidate.id,
+                "name": candidate.name,
+                "canonical_smiles": Chem.MolToSmiles(mol, canonical=True, isomericSmiles=True),
+                "inchikey": Chem.MolToInchiKey(mol),
+                "tanimoto_similarity": round(score, 6),
+                "fingerprint": "Morgan",
+                "radius": 2,
+                "bits": 2048,
+            })
+    results.sort(key=lambda item: (-item["tanimoto_similarity"], item["name"].casefold()))
+    return {
+        "status": "completed",
+        "method": "Morgan fingerprint (radius 2, 2048 bits) with Tanimoto coefficient",
+        "software": {"name": "RDKit", "version": rdBase.rdkitVersion},
+        "query": {
+            "submitted_smiles": payload.query_smiles,
+            "canonical_isomeric_smiles": Chem.MolToSmiles(query, canonical=True, isomericSmiles=True),
+            "inchikey": Chem.MolToInchiKey(query),
+            "sha256": digest(payload.query_smiles),
+        },
+        "candidate_count": len(payload.candidates),
+        "valid_candidate_count": len(results) + sum(1 for c in payload.candidates if c.id not in {x["id"] for x in invalid}),
+        "invalid_candidates": invalid,
+        "threshold": payload.threshold,
+        "results": results,
+        "interpretation": [
+            "Tanimoto similarity measures overlap between the selected molecular fingerprints, not binding affinity or biological activity.",
+            "Similarity is sensitive to fingerprint settings, molecular representation, stereochemistry and salt handling.",
+            "A high score does not prove shared mechanism, target engagement, safety or efficacy. Review matched structures and test experimentally.",
+            "This is a small-registry similarity search, not an exhaustive virtual screen or validated activity-cliff analysis."
+        ]
     }
