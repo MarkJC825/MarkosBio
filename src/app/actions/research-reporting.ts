@@ -36,7 +36,7 @@ export async function getResearchPortfolioReport(){
  const {data:memberships,error:membershipError}=await supabase.from("organisation_memberships").select("organisation_id,role").eq("user_id",user.id);
  if(membershipError||!memberships?.length)return{ok:false as const,message:"No accessible MARKOS BIO research workspace."};
  if(memberships.length!==1)return{ok:false as const,message:"Select one active research workspace before reporting."};
- const org=memberships[0].organisation_id;
+ const membership=memberships[0] as unknown as {organisation_id:string;role:string};const org=membership.organisation_id;
  const results=await Promise.all(REPORT_TABLES.map(async([label,table])=>{
   const {data,error}=await loadOrgRows(supabase,table,org,1000);
   return{label,table,rows:(data??[]) as Record<string,unknown>[],error:Boolean(error)};
@@ -65,5 +65,5 @@ export async function getResearchPortfolioReport(){
   immunoinformatics:{total:rows("immunoinformatics_analyses").length,withToolVersion:rows("immunoinformatics_analyses").filter(r=>Boolean(r.tool_version)).length,withExternalRunIds:rows("immunoinformatics_analyses").filter(r=>Boolean(r.external_pipeline_id)&&Boolean(r.external_result_id)).length,withSequenceFingerprint:rows("immunoinformatics_analyses").filter(r=>Boolean(r.input_sequence_sha256)).length},
   diagnostics:{total:rows("diagnostic_research_records").length,withSources:rows("diagnostic_research_records").filter(r=>Boolean(r.source_references)).length,withStudyDesign:rows("diagnostic_research_records").filter(r=>Boolean(r.analytical_study_design)).length,withReferenceMethod:rows("diagnostic_research_records").filter(r=>Boolean(r.reference_method)).length}
  };
- return{ok:true as const,generatedAt:new Date().toISOString(),organisationRole:memberships[0].role,modules,programmes:programmeReports,provenance,audit:audit??[],versions:versions??[],warnings:[...results.filter(x=>x.error).map(x=>x.label+" could not be queried."),...(auditError?["Audit events could not be queried."]:[]),...(versionError?["Record versions could not be queried."]:[]),...modules.filter(x=>x.limited).map(x=>x.label+" is capped at 1,000 records in this report.")],scope:"Organisation-scoped report of persisted research records. Counts indicate records, not validated scientific findings or completed experiments."};
+ return{ok:true as const,generatedAt:new Date().toISOString(),organisationRole:membership.role,modules,programmes:programmeReports,provenance,audit:audit??[],versions:versions??[],warnings:[...results.filter(x=>x.error).map(x=>x.label+" could not be queried."),...(auditError?["Audit events could not be queried."]:[]),...(versionError?["Record versions could not be queried."]:[]),...modules.filter(x=>x.limited).map(x=>x.label+" is capped at 1,000 records in this report.")],scope:"Organisation-scoped report of persisted research records. Counts indicate records, not validated scientific findings or completed experiments."};
 }
