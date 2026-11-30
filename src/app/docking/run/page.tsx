@@ -1,5 +1,5 @@
-import "./run.css";
 "use client";
+import "./run.css";
 import {useState} from "react";
 import Link from "next/link";
 import {ArrowLeft,Play,AlertTriangle,Copy} from "lucide-react";
