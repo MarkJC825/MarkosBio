@@ -10,6 +10,12 @@ async function ctx(){
  return{supabase,user,org:data[0].organisation_id,role:data[0].role};
 }
 const allowed=(role:string,roles:string[])=>roles.includes(role);
+async function verifyMembers(c:{supabase:Awaited<ReturnType<typeof createClient>>;org:string},ids:(string|null)[]){
+ const wanted=[...new Set(ids.filter((id):id is string=>Boolean(id)))];
+ if(!wanted.length)return true;
+ const {data,error}=await c.supabase.from("organisation_memberships").select("user_id").eq("organisation_id",c.org).in("user_id",wanted);
+ return !error&&(data?.length??0)===wanted.length;
+}
 export async function getProgrammeGovernanceData(){
  const c=await ctx();if("error"in c)return{ok:false as const,message:c.error};
  const tables=[["programmes","created_at"],["programme_governance_charters","created_at"],["programme_milestones","created_at"],["programme_reviews","created_at"],["stage_gate_decisions","created_at"],["organisation_memberships","created_at"],["record_versions","changed_at"]] as const;
@@ -21,7 +27,7 @@ export async function getProgrammeGovernanceData(){
 export async function saveProgrammeCharter(input:{programmeId:string;programmeLeadId:string|null;supervisorId:string|null;reviewCadenceDays:number;nextReviewDate:string|null;charter:string;successCriteria:string;gateCriteria:string}){
  const c=await ctx();if("error"in c)return{ok:false as const,message:c.error};
  if(!allowed(c.role,["owner","admin","principal_investigator"]))return{ok:false as const,message:"Only workspace leadership can change a programme governance charter."};
- if(!input.programmeId||!Number.isInteger(input.reviewCadenceDays)||input.reviewCadenceDays<1||input.reviewCadenceDays>3650)return{ok:false as const,message:"Choose a programme and a review cadence between 1 and 3,650 days."};
+ if(!input.programmeId||!Number.isInteger(input.reviewCadenceDays)||input.reviewCadenceDays<1||input.reviewCadenceDays>3650)return{ok:false as const,message:"Choose a programme and a review cadence between 1 and 3,650 days."};if(!(await verifyMembers(c,[input.programmeLeadId,input.supervisorId])))return{ok:false as const,message:"Programme lead and supervisor must be members of this research organisation."};
  const {data,error}=await c.supabase.from("programme_governance_charters").upsert({organisation_id:c.org,programme_id:input.programmeId,programme_lead_id:input.programmeLeadId,supervisor_id:input.supervisorId,review_cadence_days:input.reviewCadenceDays,next_review_date:input.nextReviewDate||null,charter:input.charter,success_criteria:input.successCriteria,gate_criteria:input.gateCriteria,created_by:c.user.id},{onConflict:"programme_id"}).select("*").single();
  if(error)return{ok:false as const,message:"Could not save programme charter. Check programme and member references."};
  revalidatePath("/research-governance");return{ok:true as const,record:data};
@@ -29,7 +35,7 @@ export async function saveProgrammeCharter(input:{programmeId:string;programmeLe
 export async function createProgrammeMilestone(input:{programmeId:string;title:string;description:string;ownerId:string|null;dueDate:string|null;status:"planned"|"in_progress"|"blocked"|"completed"|"cancelled";completionNote:string}){
  const c=await ctx();if("error"in c)return{ok:false as const,message:c.error};
  if(!allowed(c.role,["owner","admin","principal_investigator","researcher"]))return{ok:false as const,message:"Your workspace role cannot create milestones."};
- if(!input.programmeId||input.title.trim().length<2)return{ok:false as const,message:"Programme and milestone title are required."};
+ if(!input.programmeId||input.title.trim().length<2)return{ok:false as const,message:"Programme and milestone title are required."};if(!(await verifyMembers(c,[input.ownerId])))return{ok:false as const,message:"Milestone owner must be a member of this research organisation."};
  const {data,error}=await c.supabase.from("programme_milestones").insert({organisation_id:c.org,programme_id:input.programmeId,title:input.title.trim(),description:input.description,owner_id:input.ownerId,due_date:input.dueDate||null,status:input.status,completion_note:input.completionNote,created_by:c.user.id}).select("*").single();
  if(error)return{ok:false as const,message:"Could not create programme milestone."};revalidatePath("/research-governance");return{ok:true as const,record:data};
 }
