@@ -1,17 +1,26 @@
 # Molecular intelligence module
 
-## Implemented RDKit service
-The FastAPI service under `services/cheminformatics` provides deterministic SMILES parsing and sanitisation, canonical isomeric/non-isomeric SMILES, InChI/InChIKey, formula, molecular weight, exact mass, heavy atoms, formal charge, H-bond donors/acceptors, TPSA, calculated cLogP, rotatable bonds, fraction Csp3, ring count, optional 2D SVG depiction, batch processing and Morgan/Tanimoto structural similarity.
+## Authoritative RDKit service
+The single service under `services/cheminformatics` provides SMILES parsing/sanitisation, canonical isomeric and non-isomeric SMILES, InChI/InChIKey, formula, molecular descriptors, 2D depictions, batch standardisation, Morgan/Tanimoto similarity, registry duplicate screening, and seeded ETKDGv3 conformer generation with MMFF94 optimisation when parameters are available.
 
-## Web workbench
-The `/molecules` route submits a SMILES string through a same-origin Next.js API proxy. The proxy requires server-side `CHEMINFORMATICS_SERVICE_URL` pointing to the deployed service. Until configured, the interface reports that the engine is not connected; it does not fabricate a result.
+The service returns its software version, RDKit version, standardisation pipeline, and submitted-input SHA-256. The container runs as a non-root user and includes a health check. Every computational endpoint requires a bearer token; `GET /health` exposes service/version metadata only.
 
-## Deployment
-Deploy the container from `services/cheminformatics/Dockerfile` to a container host. Configure `CHEMINFORMATICS_SERVICE_URL` in Vercel to the service base URL. Restrict service network access and add service authentication before production. The service intentionally does not persist molecule data.
+## Application integration
+The `/molecules` workbench calls same-origin Next.js API routes. The routes proxy requests server-to-server using `CHEMINFORMATICS_SERVICE_URL` and `CHEMINFORMATICS_SERVICE_TOKEN`. Neither the service token nor the Supabase service-role key is exposed to the browser.
 
-## Data provenance
-Migration `0003_molecular_analysis_provenance.sql` stores the submitted and canonical structures, identifiers, descriptors, pipeline and RDKit versions, input hash, warnings and creator. It is not yet applied to Supabase.
+Saving a molecular analysis uses an authenticated server action. The action sends the submitted SMILES to RDKit again, rather than trusting descriptors or identifiers supplied by the browser. It then resolves the user's workspace membership, reuses an existing compound by InChIKey where possible, and writes the compound and immutable analysis provenance into the dedicated MARKOS BIO Supabase project under RLS.
 
-## Known limitations
-The first pipeline does not perform salt/solvent removal, tautomer canonicalisation, charge normalisation, parent selection, stereochemical curation or duplicate resolution beyond the reported InChIKey. RDKit values are computational descriptors. Tanimoto similarity is not biological activity or novelty evidence.
-\n## Service authentication\nAll analysis endpoints require a bearer token. Set `CHEMISTRY_SERVICE_TOKEN` on the container and the matching `CHEMINFORMATICS_SERVICE_TOKEN` in Vercel. The Next.js proxy does not expose this secret to the browser. The health endpoint is intentionally unauthenticated and returns version/health metadata only.\n
+## Persistent provenance
+Migration `0003_molecular_analysis_provenance.sql` is applied to the MARKOS BIO database. The `molecular_analyses` table records organisation and compound IDs, submitted and canonical structures, identifiers, descriptors, standardisation pipeline, RDKit and service versions, input SHA-256, status, warnings, creator and timestamp.
+
+The compound registry is separate from ExcipiHub. No ExcipiHub database, credential, user, or organisation is reused.
+
+## Deployment state
+The RDKit container is ready for deployment from `services/cheminformatics` on a container host. The linked Vercel project already has its dedicated Supabase URL and publishable key. The RDKit service URL and matching service token have not yet been configured because the container-host connection is pending. Until that is done, the application correctly returns a service-unavailable response instead of fabricating molecular results.
+
+## Scientific interpretation and limits
+- RDKit descriptors are computed molecular properties, not experimental measurements or a drug-likeness verdict.
+- Morgan/Tanimoto scores describe fingerprint similarity; they do not establish shared pharmacology, target engagement, efficacy, safety or patent novelty.
+- The current standardisation pipeline does not strip salts/solvents, canonicalise tautomers, normalise charge/protonation, choose parent compounds or resolve stereochemistry.
+- ETKDGv3 conformers are not docking-ready ligands or PDBQT. Dedicated ligand preparation, protonation/tautomer decisions and charge assignment are required before docking.
+- No docking, biological activity, ADMET, efficacy, safety or novelty result is claimed by this module.
