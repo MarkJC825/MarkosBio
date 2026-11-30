@@ -44,7 +44,7 @@ async function getContext() {
   if (authError || !user) throw new Error("Authentication required.");
   const { data: memberships, error } = await supabase.from("organisation_memberships").select("organisation_id,role").eq("user_id", user.id).order("created_at", { ascending: true }).limit(1);
   if (error) throw new Error("Could not load organisation membership.");
-  const membership = memberships?.[0];
+  const membership = memberships?.[0] as unknown as { organisation_id: string; role: string } | undefined;
   if (!membership) throw new Error("Create or join a MARKOS BIO workspace before using persistent registries.");
   return { supabase, user, organisationId: membership.organisation_id };
 }
