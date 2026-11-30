@@ -72,6 +72,18 @@ async function getWorkspaceContext() {
   return { supabase, user, organisationId: memberships[0].organisation_id };
 }
 
+async function writeAudit(context: { supabase: Awaited<ReturnType<typeof createClient>>; user: { id: string }; organisationId: string }, action: string, entityType: string, entityId: string, summary: Record<string, unknown>) {
+  const { error } = await context.supabase.from("audit_events").insert({
+    organisation_id: context.organisationId,
+    actor_id: context.user.id,
+    action,
+    entity_type: entityType,
+    entity_id: entityId,
+    change_summary: summary,
+  });
+  return !error;
+}
+
 export async function listResearchRecords(key: RegistryKey) {
   const config = TABLES[key];
   if (!config) return { ok: false as const, message: "Unsupported registry." };
