@@ -44,14 +44,14 @@ Canonical service: `services/cheminformatics`.
 - Service responses now include the service version. The Docker container runs as a non-root UID.
 - RDKit dependencies are pinned; regression tests and CI are present. The latest recorded RDKit run passed 12 tests.
 - Duplicate implementation under `services/chemistry` is retired. Do not recreate it.
-- The service is not yet deployed to an external compute host. No service URL/token is configured. Do not claim computational service availability or successful live analysis.
+- Railway service `rdkit-cheminformatics` is deployed successfully in the dedicated MARKOS BIO Railway project. Successful deployment commit: `7700315b8572c40d8f3b28de0b8dd9ba52d1ed23`. Railway health-check logs show `GET /health` returned HTTP 200. Public service domain: `https://rdkit-cheminformatics-production.up.railway.app`.
 - A 3D conformer is not a docking-ready ligand or PDBQT. Similarity is not evidence of activity, safety or novelty. Current standardisation does not perform salt/tautomer/protonation/charge normalisation or stereochemical curation.
 
 ## Stage 1 completion gate (not yet passed)
-- Verify the latest Next.js production build workflow after the onboarding RPC and persistent save changes. The latest run at checkpoint time is still in progress; the RDKit test job has passed.
-- Connect a container host (Railway was suggested) to deploy the canonical RDKit container. Configure `CHEMISTRY_SERVICE_TOKEN` on the host and the matching `CHEMINFORMATICS_SERVICE_URL` / `CHEMINFORMATICS_SERVICE_TOKEN` in Vercel, then verify `/health` plus authenticated analysis through the Next.js proxy.
-- Verify authenticated molecular persistence end to end after sign-in and workspace bootstrap.
-- Verify workbench request/response contracts.
+- Server-side RDKit URL and matching bearer token have been configured in the dedicated Railway service and Vercel project for Production, Preview and Development. The token is stored as a Vercel sensitive variable and is not exposed to browser code.
+- Chemistry API routes now require a valid Supabase user session before proxying to RDKit. A shared guard lives at `src/lib/supabase/require-user.ts`. The updated routes are committed, but Vercel's deployment API has reached its free daily deployment quota; it returned HTTP 402 and a 24-hour retry window. Do not claim these route changes are live until a successful Vercel deployment.
+- Verify authenticated molecular persistence end to end after a successful Vercel deployment, sign-in and workspace bootstrap.
+- Verify workbench request/response contracts and run authenticated standardisation, similarity, batch and ligand-analysis smoke tests.
 - Only then may target intelligence be considered complete enough to advance.
 
 ## Latest implementation commits
@@ -77,8 +77,12 @@ Canonical service: `services/cheminformatics`.
 - `1031a76` — added service-version regression assertion.
 - `3277608` — updated molecular intelligence implementation and deployment documentation.
 
-## Latest CI state
-The latest workflow triggered by `1031a76` is running. The RDKit regression test job completed successfully; the Next.js production build is still running. Do not report the full workflow as green until it completes.
+## Deployment and CI state
+- Railway RDKit deployment `cddf0c71-8bf6-4b8f-b769-432935c27611` reports `SUCCESS`; its `/health` check returned HTTP 200.
+- Railway generated domain: `rdkit-cheminformatics-production.up.railway.app`, target port 8080.
+- Vercel environment variables `CHEMINFORMATICS_SERVICE_URL` and sensitive `CHEMINFORMATICS_SERVICE_TOKEN` were created for all three standard environments.
+- Vercel deployment API rejected the next production deployment with HTTP 402 because the free daily API deployment quota was exceeded; retry-after is 86400 seconds. Source changes remain committed to GitHub, but production app changes are not live until a deployment succeeds.
+- RDKit regression test job previously passed 12 tests. Recheck current GitHub Actions status before declaring CI green.
 
 ## Continuation instruction
-Continue from stage 1. First verify the latest GitHub Actions build state and Supabase/Vercel configuration. Do not claim auth is fully live until redirect configuration, email delivery, sign-in, and workspace bootstrap have been exercised. Keep MARKOS BIO completely separate from ExcipiHub.
+Continue completing stage 1 without waiting idly for Vercel's daily deployment quota. Railway RDKit service and Vercel environment variables are configured. Finish source-level integration and test coverage, audit target intelligence in parallel without claiming stage 1 complete, and retry Vercel deployment when quota permits. Do not claim auth is fully live until redirect configuration, email delivery, sign-in, and workspace bootstrap have been exercised. Keep MARKOS BIO completely separate from ExcipiHub.
