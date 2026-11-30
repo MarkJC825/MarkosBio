@@ -59,6 +59,8 @@ export function DiseaseIntelligenceModule() {
   async function refreshRemote() {
     const result = await listDiseaseInvestigations();
     if (!result.ok) {
+      setRemoteRecords([]);
+      setRemoteIds(new Set());
       setNotice(result.message);
       return false;
     }
