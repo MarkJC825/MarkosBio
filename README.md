@@ -1,14 +1,41 @@
-# MARKOS BIO Discovery OS
+# MARKOS BIO
 
-A research operating system for therapeutic discovery programmes, scientific data, computational workflows, and experimental evidence.
+**Africa's Disease Preparedness and Medical Countermeasure Research Platform**
 
-## Product principles
+MARKOS BIO is being developed as an integrated research and development environment connecting disease investigations, biological intelligence, countermeasure discovery, experimental evidence and product-translation planning.
 
-- Evidence-first: computational predictions are hypotheses, never experimental validation.
-- Provenance by default: record source, method, version, operator, and timestamp for scientific data.
-- Confidential by design: isolate programme and customer data through explicit access controls.
-- Modular scientific compute: cheminformatics and docking workloads run outside the web request lifecycle.
+The platform is designed to support African researchers and institutions. It complements public-health surveillance, national research systems, regulators, clinical trial institutions and manufacturers. It does not replace them.
 
-## Status
+## Research architecture
 
-Foundation implementation in progress. See `docs/` for architecture and development guidance.
+- **Disease intelligence:** structured disease and pathogen investigations, research questions, geographic and population context, sourced evidence and uncertainty.
+- **Biological intelligence:** sequence and structure records, organism context, protein and gene evidence, and target hypotheses.
+- **Countermeasure research:** distinct therapeutic discovery, vaccine research and diagnostic research tracks.
+- **Experimental research:** protocols, assays, controls, replicates, quality checks, dose-response analysis and experimental evidence.
+- **Translation:** candidate assessment, formulation and process development records, analytical evidence, manufacturing capability mapping and regulatory planning.
+- **Governance:** programmes, institutional workspaces, permissions, supervision, provenance, audit history, stage gates and evidence dossiers.
+
+## Scientific and product principles
+
+- Computational predictions, literature findings and experimental observations remain clearly distinguished.
+- Scientific outputs retain source, method, version, parameters and limitations where applicable.
+- Separate scientific tracks use methods appropriate to their discipline.
+- Negative findings and uncertainty are preserved.
+- The platform does not claim clinical efficacy, regulatory approval, GMP readiness or live outbreak surveillance.
+
+## Current development status
+
+The repository contains an existing therapeutic-discovery foundation, including molecular informatics, sequence validation, structure inspection, target and compound registries, evidence records, assay analysis and candidate governance. Individual capabilities have different integration and validation status.
+
+A disease-intelligence investigation workspace has been added in development mode. Its records currently reside in browser-local storage and are not yet connected to the MARKOS BIO database. Vaccine and diagnostic research are architectural tracks for subsequent implementation, not completed capabilities.
+
+Do not use the development workspace for confidential, patient-identifiable or regulated research data.
+
+## Technical foundation
+
+- Next.js App Router and TypeScript
+- Supabase Auth and PostgreSQL for organisation-scoped identity and persistence
+- Python scientific services, including RDKit cheminformatics
+- Vercel web deployment and independently deployed scientific compute
+
+See [the platform architecture](docs/ARCHITECTURE.md), [scientific data model](docs/SCIENTIFIC_DATA_MODEL.md) and [development guidance](docs/DEVELOPMENT.md).
