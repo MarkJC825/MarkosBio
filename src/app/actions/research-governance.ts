@@ -12,8 +12,8 @@ async function ctx(){
 const allowed=(role:string,roles:string[])=>roles.includes(role);
 export async function getProgrammeGovernanceData(){
  const c=await ctx();if("error"in c)return{ok:false as const,message:c.error};
- const tables=["programmes","programme_governance_charters","programme_milestones","programme_reviews","stage_gate_decisions","organisation_memberships","record_versions"] as const;
- const values=await Promise.all(tables.map(async table=>{const query=c.supabase.from(table as never).select("*").eq("organisation_id",c.org);const {data,error}=table==="organisation_memberships"?await query.order("created_at",{ascending:false}).limit(500):await query.order("created_at",{ascending:false}).limit(500);return{table,data:data??[],error};}));
+ const tables=[["programmes","created_at"],["programme_governance_charters","created_at"],["programme_milestones","created_at"],["programme_reviews","created_at"],["stage_gate_decisions","created_at"],["organisation_memberships","created_at"],["record_versions","changed_at"]] as const;
+ const values=await Promise.all(tables.map(async([table,orderColumn])=>{const query=c.supabase.from(table as never).select("*").eq("organisation_id",c.org);const {data,error}=await query.order(orderColumn,{ascending:false}).limit(500);return{table,data:data??[],error};}));
  const failed=values.find(x=>x.error);if(failed)return{ok:false as const,message:"Could not load complete programme governance records."};
  const result=Object.fromEntries(values.map(x=>[x.table,x.data]));
  return{ok:true as const,...result,role:c.role,userId:c.user.id};
