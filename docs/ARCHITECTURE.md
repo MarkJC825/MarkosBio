@@ -1,38 +1,69 @@
-# MARKOS BIO Discovery OS architecture
+# MARKOS BIO platform architecture
 
-## Product scope
-The platform supports internal therapeutic discovery programmes first, then controlled external research workspaces and commercial scientific services. It is not a clinical decision system and does not claim to establish efficacy, safety, novelty, or clinical readiness.
+## Product direction
 
-## Application layers
-- Web application: Next.js App Router, TypeScript, server-rendered routes and progressively enhanced client components.
-- Identity and tenancy: Supabase Auth plus organisation memberships and role-based authorisation.
-- System of record: PostgreSQL on Supabase. Scientific entities are organisation-scoped and carry provenance.
-- Object storage: private buckets for protocols, source documents, structures and experiment files; signed URLs only after authorisation.
-- Scientific services: separate Python services for RDKit standardisation, molecular descriptors and later docking/screening. Long-running jobs must not run inside request/response serverless functions.
-- Search: begin with PostgreSQL full-text and indexed identifiers; introduce a dedicated search engine only when query volume and relevance needs justify it.
-- Operations: Vercel for the web application; background job execution and scientific compute deployed independently.
+MARKOS BIO is an African disease-preparedness and medical-countermeasure research and development platform. It connects disease investigations to biological research, countermeasure discovery, experimental evidence and product-translation planning.
 
-## Core domain model
-Organisation -> memberships -> programmes -> targets, compounds, evidence sources and experiment runs. All tenant-owned rows include organisation_id. Composite foreign keys prevent cross-organisation references. RLS is mandatory; server-side service credentials must never reach the browser.
+The platform is a research and development layer. It does not replace national public-health institutes, Africa CDC, disease surveillance systems, clinical trial institutions, regulators, laboratories or GMP manufacturers. It does not claim to diagnose patients, issue outbreak alerts or establish clinical efficacy.
 
-## Scientific provenance
-Every imported or calculated datum should preserve its source, accession/DOI, retrieval time, software and version, input identifiers, parameters, operator and limitations. Derived outputs must be reproducible from recorded inputs where practical. Never present docking scores or model predictions as measured binding, efficacy or validated hits.
+## Platform layers
 
-## Security baseline
+1. **Disease intelligence** — structured disease and pathogen investigations, geographic and population context, research priorities, evidence sources and explicit uncertainty. This is a research evidence workspace, not live outbreak surveillance.
+2. **Biological intelligence** — sequence and structure records, organism context, protein and gene evidence, target identification hypotheses and biological rationale.
+3. **Countermeasure research tracks** — distinct scientific workflows for therapeutic discovery, vaccine research, diagnostic research and, as specialist capability is established, antibody or host-directed approaches. Each track retains its own methods, evidence types and decision criteria.
+4. **Experimental research and validation** — protocols, study plans, samples and assay records, controls, replicates, quality checks, dose-response analysis, deviations and negative findings.
+5. **Product development and translation** — candidate assessment, formulation and process development records, analytical and stability evidence, manufacturing capability mapping, technology transfer and regulatory planning.
+6. **Research governance and collaboration** — programmes, institutional workspaces, roles, supervision, provenance, record versions, audit history, scientific review, stage gates and research dossiers.
+
+## Architecture principles
+
+- Shared programme, evidence, provenance, file, audit and governance infrastructure supports all research tracks.
+- Scientific engines remain separate where their methods differ. Small-molecule cheminformatics must not be treated as a vaccine design or diagnostic assay engine.
+- Computation, literature evidence and experimental observations are labelled distinctly.
+- Every derived output should preserve inputs, source identifiers, software and version, parameters, operator, retrieval time and limitations where applicable.
+- Negative findings and uncertainty remain visible. A prediction or docking score is not measured binding, efficacy, safety or validation.
+- External data integrations must respect source terms, provenance and data governance.
+- Patient-identifiable data is outside the initial product scope.
+
+## Technical layers
+
+- **Web application:** Next.js App Router and TypeScript.
+- **Identity and tenancy:** Supabase Auth, organisation memberships and role-based authorisation.
+- **System of record:** organisation-scoped PostgreSQL records with row-level security and tenant-aware relationships.
+- **Object storage:** private storage for protocols, source documents, structures and experiment files; access through authorised signed URLs.
+- **Scientific services:** isolated Python services for cheminformatics and other specialised analyses. Long-running workloads belong in durable background workers, not request/response serverless functions.
+- **Operations:** Vercel for the web application; scientific compute deployed independently.
+
+## Current implementation boundaries
+
+The existing therapeutic-discovery foundation includes molecular informatics, sequence validation, structure inspection, target and compound registries, evidence records, screening workflow records, assay analysis and candidate governance. The maturity of individual functions varies: some are computational services, some are structured record workflows, and some remain prototype interfaces.
+
+The disease-intelligence investigation workspace is an early development-mode capability and currently stores records in browser-local storage. It is not yet connected to the MARKOS BIO database. Vaccine and diagnostic research require their own validated workflows and are not to be represented as complete merely because their future place in the architecture is defined.
+
+The application must clearly distinguish:
+- deployed and tested capabilities;
+- implemented but not yet integrated capabilities;
+- development-mode workflows;
+- planned capabilities requiring specialist partners, datasets, facilities or funding.
+
+## Security and operational baseline
+
 - Deny by default; enforce tenant isolation in PostgreSQL RLS and server-side checks.
 - Keep secrets in environment variables; never commit environment files.
 - Use private storage, signed URLs, audit events and least-privilege roles.
-- Do not ingest identifiable patient data in the initial product.
-- Validate all external input and file uploads; quarantine files before parsing.
-- Add backups, retention rules, incident response and access reviews before production research data is onboarded.
+- Validate external inputs and quarantine files before parsing.
+- Establish backups, retention, export, deletion and incident-response procedures before confidential or regulated research data is onboarded.
+- Do not describe the platform as production-ready until authentication, persistence, tenant isolation, deployment and recovery have been tested end to end.
 
-## Delivery phases
-1. Repository, design system, tenancy schema and application shell.
-2. Supabase authentication, organisation provisioning, invitations and role checks.
-3. CRUD for programmes, targets, compounds and evidence with audit history.
-4. Private document storage and structured experiment records.
-5. RDKit-backed compound registration and reproducible compute job orchestration.
-6. Scientific workflow integrations, validation, monitoring and customer workspaces.
+## Delivery sequence
 
-## Not in the initial MVP
-Generative chemistry, automated patent conclusions, AI shelf-life predictions, autonomous CRO ordering, and claims of biological activity. These require validated data, specialist review and separate safety controls.
+1. Stabilise the current repository, build and scientific regression tests.
+2. Establish the disease-intelligence and biological-intelligence workflows while preserving the existing therapeutic-discovery foundation.
+3. Complete and validate the therapeutic research workflow, including reproducible computational jobs and experimental evidence handling.
+4. Add separate vaccine and diagnostic research tracks with appropriate specialist methods and provenance.
+5. Connect shared programmes, evidence, governance, reporting and data persistence across tracks.
+6. Prepare an end-to-end, evidence-labelled demonstration and validate it with research partners.
+
+## Explicit exclusions
+
+No fabricated outbreak feeds, generated scientific results, automated patent conclusions, autonomous clinical recommendations, unvalidated vaccine designs, claims of GMP readiness or claims of clinical efficacy. Physical laboratory validation, clinical trials, regulatory approval and manufacturing require qualified institutions, facilities, funding and oversight.
