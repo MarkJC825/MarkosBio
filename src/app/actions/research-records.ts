@@ -76,10 +76,11 @@ async function getWorkspaceContext() {
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return { error: "Authentication required." as const };
-  const { data: memberships, error } = await supabase
+  const { data: membershipRows, error } = await supabase
     .from("organisation_memberships")
     .select("organisation_id")
     .eq("user_id", user.id);
+  const memberships = (membershipRows ?? []) as unknown as { organisation_id: string }[];
   if (error) return { error: "Could not resolve your research organisation." as const };
   if (!memberships?.length) return { error: "No research workspace is linked to this account. Complete workspace onboarding first." as const };
   if (memberships.length !== 1) return { error: "This account belongs to multiple workspaces. Select an active workspace before editing records." as const };
