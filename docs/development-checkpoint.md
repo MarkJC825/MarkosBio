@@ -59,7 +59,13 @@ Canonical service: `services/cheminformatics`.
 - `3366f44` — retired duplicate service implementation.
 - `860eb63` — corrected assay QC CSV metric access.
 - `abfc0d9` — aligned record-version status typing.
-- Supabase connection commits are recorded in the repository history after this checkpoint update.
+- `b751544` — added generated Supabase database types.
+- `9855512` — typed the server-side Supabase client.
+- `66ef4d4` — typed the Supabase session middleware.
+- `eafeeb8` — recorded the dedicated database integration checkpoint.
+
+## Latest CI state
+The workflow triggered by `eafeeb8` is running. At the last check, both the RDKit regression job and the Next.js dependency-install/build job were still in progress. Do not report a pass until the workflow completes.
 
 ## Continuation instruction
 Continue from stage 1. First verify the latest GitHub Actions build state and Supabase/Vercel configuration. Do not claim auth is fully live until redirect configuration, email delivery, sign-in, and workspace bootstrap have been exercised. Keep MARKOS BIO completely separate from ExcipiHub.
