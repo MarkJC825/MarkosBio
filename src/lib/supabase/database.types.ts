@@ -17,50 +17,87 @@ export type Database = {
       assay_results: {
         Row: {
           analysis_method: string | null
+          assay_conditions: Json
+          compound_id: string | null
+          control_role: string
           created_at: string
           endpoint: string
+          evidence_class: string
           exclusion_reason: string | null
           experiment_id: string
           id: string
+          interpretation: string | null
           organisation_id: string
+          programme_id: string | null
           quality_flag: string
           raw_data_reference: string | null
           replicate_label: string | null
+          replicate_number: number | null
+          replicate_type: string | null
+          sample_id: string | null
+          target_id: string | null
           unit: string | null
           value_numeric: number | null
           value_text: string | null
         }
         Insert: {
           analysis_method?: string | null
+          assay_conditions?: Json
+          compound_id?: string | null
+          control_role?: string
           created_at?: string
           endpoint: string
+          evidence_class?: string
           exclusion_reason?: string | null
           experiment_id: string
           id?: string
+          interpretation?: string | null
           organisation_id: string
+          programme_id?: string | null
           quality_flag?: string
           raw_data_reference?: string | null
           replicate_label?: string | null
+          replicate_number?: number | null
+          replicate_type?: string | null
+          sample_id?: string | null
+          target_id?: string | null
           unit?: string | null
           value_numeric?: number | null
           value_text?: string | null
         }
         Update: {
           analysis_method?: string | null
+          assay_conditions?: Json
+          compound_id?: string | null
+          control_role?: string
           created_at?: string
           endpoint?: string
+          evidence_class?: string
           exclusion_reason?: string | null
           experiment_id?: string
           id?: string
+          interpretation?: string | null
           organisation_id?: string
+          programme_id?: string | null
           quality_flag?: string
           raw_data_reference?: string | null
           replicate_label?: string | null
+          replicate_number?: number | null
+          replicate_type?: string | null
+          sample_id?: string | null
+          target_id?: string | null
           unit?: string | null
           value_numeric?: number | null
           value_text?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "assay_results_compound_id_fkey"
+            columns: ["compound_id"]
+            isOneToOne: false
+            referencedRelation: "compounds"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "assay_results_experiment_id_fkey"
             columns: ["experiment_id"]
@@ -80,6 +117,20 @@ export type Database = {
             columns: ["organisation_id"]
             isOneToOne: false
             referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assay_results_programme_id_fkey"
+            columns: ["programme_id"]
+            isOneToOne: false
+            referencedRelation: "programmes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assay_results_target_id_fkey"
+            columns: ["target_id"]
+            isOneToOne: false
+            referencedRelation: "targets"
             referencedColumns: ["id"]
           },
         ]
@@ -384,6 +435,89 @@ export type Database = {
           },
         ]
       }
+      evidence_relationships: {
+        Row: {
+          confidence: string
+          created_at: string
+          created_by: string | null
+          id: string
+          organisation_id: string
+          programme_id: string | null
+          rationale: string
+          relationship: string
+          source_id: string
+          source_reference: string | null
+          source_type: string
+          source_version_id: string | null
+          target_id: string
+          target_type: string
+          target_version_id: string | null
+        }
+        Insert: {
+          confidence?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          organisation_id: string
+          programme_id?: string | null
+          rationale?: string
+          relationship: string
+          source_id: string
+          source_reference?: string | null
+          source_type: string
+          source_version_id?: string | null
+          target_id: string
+          target_type: string
+          target_version_id?: string | null
+        }
+        Update: {
+          confidence?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          organisation_id?: string
+          programme_id?: string | null
+          rationale?: string
+          relationship?: string
+          source_id?: string
+          source_reference?: string | null
+          source_type?: string
+          source_version_id?: string | null
+          target_id?: string
+          target_type?: string
+          target_version_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "evidence_relationships_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "evidence_relationships_programme_id_fkey"
+            columns: ["programme_id"]
+            isOneToOne: false
+            referencedRelation: "programmes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "evidence_relationships_source_version_id_fkey"
+            columns: ["source_version_id"]
+            isOneToOne: false
+            referencedRelation: "record_versions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "evidence_relationships_target_version_id_fkey"
+            columns: ["target_version_id"]
+            isOneToOne: false
+            referencedRelation: "record_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       evidence_sources: {
         Row: {
           abstract_or_summary: string | null
@@ -397,6 +531,7 @@ export type Database = {
           limitations: string | null
           organisation_id: string
           pmid: string | null
+          programme_id: string | null
           publication_year: number | null
           publisher: string | null
           source_type: string
@@ -416,6 +551,7 @@ export type Database = {
           limitations?: string | null
           organisation_id: string
           pmid?: string | null
+          programme_id?: string | null
           publication_year?: number | null
           publisher?: string | null
           source_type: string
@@ -435,6 +571,7 @@ export type Database = {
           limitations?: string | null
           organisation_id?: string
           pmid?: string | null
+          programme_id?: string | null
           publication_year?: number | null
           publisher?: string | null
           source_type?: string
@@ -448,6 +585,13 @@ export type Database = {
             columns: ["organisation_id"]
             isOneToOne: false
             referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "evidence_sources_programme_id_fkey"
+            columns: ["programme_id"]
+            isOneToOne: false
+            referencedRelation: "programmes"
             referencedColumns: ["id"]
           },
         ]
@@ -473,6 +617,7 @@ export type Database = {
           protocol_reference: string | null
           protocol_version: string | null
           replicate_design: Json
+          result_summary: string | null
           status: string
           target_id: string | null
           updated_at: string
@@ -497,6 +642,7 @@ export type Database = {
           protocol_reference?: string | null
           protocol_version?: string | null
           replicate_design?: Json
+          result_summary?: string | null
           status?: string
           target_id?: string | null
           updated_at?: string
@@ -521,6 +667,7 @@ export type Database = {
           protocol_reference?: string | null
           protocol_version?: string | null
           replicate_design?: Json
+          result_summary?: string | null
           status?: string
           target_id?: string | null
           updated_at?: string
@@ -757,6 +904,50 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "programmes_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      record_versions: {
+        Row: {
+          changed_at: string
+          changed_by: string | null
+          entity_id: string
+          entity_type: string
+          id: string
+          operation: string
+          organisation_id: string
+          snapshot: Json
+          version_number: number
+        }
+        Insert: {
+          changed_at?: string
+          changed_by?: string | null
+          entity_id: string
+          entity_type: string
+          id?: string
+          operation: string
+          organisation_id: string
+          snapshot: Json
+          version_number: number
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string | null
+          entity_id?: string
+          entity_type?: string
+          id?: string
+          operation?: string
+          organisation_id?: string
+          snapshot?: Json
+          version_number?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "record_versions_organisation_id_fkey"
             columns: ["organisation_id"]
             isOneToOne: false
             referencedRelation: "organisations"
