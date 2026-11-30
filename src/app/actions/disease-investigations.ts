@@ -26,9 +26,10 @@ async function context() {
   if (authError || !user) return { error: "Sign in before using the research database." as const };
   const { data, error } = await supabase.from("organisation_memberships").select("organisation_id").eq("user_id", user.id);
   if (error) return { error: "Could not resolve your research workspace." as const };
-  if (!data?.length) return { error: "No research workspace is linked to this account. Complete workspace onboarding first." as const };
-  if (data.length !== 1) return { error: "This account belongs to multiple workspaces. Select an active workspace before continuing." as const };
-  return { supabase, user, organisationId: data[0].organisation_id };
+  const memberships = data as unknown as { organisation_id: string }[];
+  if (!memberships.length) return { error: "No research workspace is linked to this account. Complete workspace onboarding first." as const };
+  if (memberships.length !== 1) return { error: "This account belongs to multiple workspaces. Select an active workspace before continuing." as const };
+  return { supabase, user, organisationId: memberships[0].organisation_id };
 }
 
 function mapInput(input: DiseaseInvestigationInput) {
