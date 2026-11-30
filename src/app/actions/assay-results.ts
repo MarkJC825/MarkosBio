@@ -1,0 +1,83 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+
+export type AssayObservationInput = {
+  experimentId: string;
+  programmeId?: string;
+  compoundId?: string;
+  targetId?: string;
+  sampleId?: string;
+  readout: string;
+  value: number;
+  unit: string;
+  replicate: number;
+  replicateType: "biological" | "technical";
+  controlRole: "test_sample" | "positive_control" | "negative_control" | "vehicle_control" | "blank";
+  conditions?: string;
+  rawDataReference?: string;
+  interpretation?: string;
+};
+
+async function context() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Authentication required." as const };
+  const { data: memberships, error } = await supabase.from("organisation_memberships").select("organisation_id").eq("user_id", user.id);
+  if (error || !memberships?.length) return { error: "No accessible research workspace." as const };
+  if (memberships.length !== 1) return { error: "Select an active workspace before recording assay results." as const };
+  return { supabase, user, organisationId: memberships[0].organisation_id };
+}
+
+export async function listAssayObservations() {
+  const ctx = await context();
+  if ("error" in ctx) return { ok: false as const, message: ctx.error };
+  const { data, error } = await ctx.supabase.from("assay_results").select("*").eq("organisation_id", ctx.organisationId).order("created_at", { ascending: false });
+  if (error) return { ok: false as const, message: "Could not load assay observations." };
+  return { ok: true as const, records: data ?? [] };
+}
+
+export async function createAssayObservation(input: AssayObservationInput) {
+  const ctx = await context();
+  if ("error" in ctx) return { ok: false as const, message: ctx.error };
+  if (!input.experimentId || !input.readout.trim() || !Number.isFinite(input.value) || !Number.isInteger(input.replicate) || input.replicate < 1) return { ok: false as const, message: "Provide a valid experiment, endpoint, numeric value and positive replicate number." };
+  if (input.controlRole === "test_sample" && !input.compoundId && !input.sampleId?.trim()) return { ok: false as const, message: "A test sample needs a compound or sample ID." };
+  const { data: experiment, error: experimentError } = await ctx.supabase.from("experiments").select("id,programme_id").eq("id", input.experimentId).eq("organisation_id", ctx.organisationId).maybeSingle();
+  if (experimentError || !experiment) return { ok: false as const, message: "Experiment not found in this organisation." };
+  const row = {
+    organisation_id: ctx.organisationId,
+    experiment_id: input.experimentId,
+    programme_id: experiment.programme_id,
+    compound_id: input.compoundId || null,
+    target_id: input.targetId || null,
+    sample_id: input.sampleId?.trim() || null,
+    endpoint: input.readout.trim(),
+    value_numeric: input.value,
+    unit: input.unit,
+    replicate_label: String(input.replicate),
+    replicate_number: input.replicate,
+    replicate_type: input.replicateType,
+    control_role: input.controlRole,
+    assay_conditions: input.conditions?.trim() ? { text: input.conditions.trim() } : {},
+    raw_data_reference: input.rawDataReference?.trim() || null,
+    interpretation: input.interpretation?.trim() || null,
+    quality_flag: "unreviewed",
+    evidence_class: "observed"
+  };
+  const { data, error } = await ctx.supabase.from("assay_results").insert(row).select("*").single();
+  if (error) return { ok: false as const, message: "Could not save observation. Check linked records and workspace permissions." };
+  revalidatePath("/assay-results");
+  revalidatePath("/assay-qc");
+  return { ok: true as const, record: data };
+}
+
+export async function deleteAssayObservation(id: string) {
+  const ctx = await context();
+  if ("error" in ctx) return { ok: false as const, message: ctx.error };
+  const { data, error } = await ctx.supabase.from("assay_results").delete().eq("id", id).eq("organisation_id", ctx.organisationId).select("id").maybeSingle();
+  if (error || !data) return { ok: false as const, message: "Observation not found or deletion is not permitted." };
+  revalidatePath("/assay-results");
+  revalidatePath("/assay-qc");
+  return { ok: true as const };
+}
