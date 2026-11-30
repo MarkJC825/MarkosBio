@@ -29,11 +29,11 @@ Canonical service: `services/cheminformatics`.
 ## Stage 1 completion gate (not yet passed)
 
 Still required:
-- Obtain a passing GitHub Actions result for the RDKit regression suite.
-- Verify the Next.js production build / type check after the service consolidation.
-- Inspect service/API contract compatibility end-to-end, including the workbench's expected response fields.
-- Confirm actual service deployment configuration points to the canonical service. Do not claim it is live until health and authenticated endpoint checks pass.
-- Document any remaining deployment limitation.
+- **RDKit regression suite: PASS.** GitHub Actions ran all 12 tests successfully on 2026-11-30, including seeded 3D conformer generation.
+- Next.js production build: rerun in progress after two pre-existing type blockers were corrected (assay QC CSV referenced metrics on the wrong object; stage-gate version status omitted the valid `held` state). The first build retry exposed the second blocker; do not assume the full build passes until the latest workflow is green.
+- Application contract review: the workbench's expected standardisation response fields remain present; all four chemistry proxy paths target endpoints in the canonical service.
+- Deployment is not configured yet: the linked Vercel project currently reports no environment variables, so `CHEMINFORMATICS_SERVICE_URL` and `CHEMINFORMATICS_SERVICE_TOKEN` are absent. No external container host/service URL has been identified. The last Vercel deployment failed and commit status reports the Vercel build-rate-limit link. Do not claim the RDKit service is live.
+- Remaining: green frontend build, deploy the canonical RDKit container to a suitable compute host, configure matching service/proxy token values and URL, then verify `/health` plus authenticated analysis through the Next.js proxy.
 
 Only after all gates pass may stage 2 begin.
 
@@ -45,6 +45,10 @@ Only after all gates pass may stage 2 begin.
 - `51c6144` — switched CI to canonical service tests.
 - `0323220` — corrected registry similarity valid-candidate count.
 - `3366f44` — retired duplicate service implementation (latest deletion commit).
+- `860eb63` — corrected the assay QC CSV to read calculated metrics from its QC result object.
+- `abfc0d9` — aligned record-version status typing with the stage-gate `held` decision.
+
+The current GitHub Actions run for `abfc0d9` has passed the RDKit test job (12/12); the Next.js production-build job was still running when this checkpoint was written.
 
 ## Continuation instruction
-Resume stage 1 only. Check CI and deployment status first, fix failures, verify the API contract and service deployment, then update this checkpoint with evidence. Do not start target intelligence until the stage 1 completion gate is satisfied.
+Resume stage 1 only. Check the current GitHub Actions run and deployment status first. Fix any remaining build failures, deploy the canonical RDKit service to a suitable container host, configure the missing server-side URL/token values, and verify the end-to-end workbench path. Update this checkpoint with evidence. Do not start target intelligence until the stage 1 completion gate is satisfied.
