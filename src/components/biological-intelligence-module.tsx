@@ -60,13 +60,15 @@ export function BiologicalIntelligenceModule() {
   async function validate(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();setBusy(true);setNotice("");setNucleotideResult(null);setSequenceResult(null);setStructureResult(null);
     try {
-      const endpoint=kind==="nucleotide_sequence"?"/api/biology/nucleotide/validate":kind==="protein_sequence"?"/api/biology/sequence/validate":"/api/biology/structure/validate";\n      const response=await fetch(endpoint,{
+      const endpoint=kind==="nucleotide_sequence"?"/api/biology/nucleotide/validate":kind==="protein_sequence"?"/api/biology/sequence/validate":"/api/biology/structure/validate";
+      const response=await fetch(endpoint,{
         method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify(kind==="protein_structure"?{pdb:content}:{sequence:content})
       });
       const payload=await response.json();
       if(!response.ok) throw new Error(payload.error||"Biological input validation failed.");
       if(kind==="nucleotide_sequence") setNucleotideResult(payload as NucleotideResult);
+      else if(kind==="nucleotide_sequence") setNucleotideResult(payload as NucleotideResult);
       else if(kind==="protein_sequence") setSequenceResult(payload as SequenceResult);
       else setStructureResult(payload as StructureResult);
       setNotice("Input checks completed. Review the limitations before saving the record.");
@@ -108,7 +110,8 @@ export function BiologicalIntelligenceModule() {
     </section>
     <section className="biology-panel">
       <div className="biology-tabs">
-        <button className={kind==="nucleotide_sequence"?"active":""} onClick={()=>changeKind("nucleotide_sequence")}><Dna size={15}/> Genome / nucleotide</button>\n        <button className={kind==="protein_sequence"?"active":""} onClick={()=>changeKind("protein_sequence")}><Dna size={15}/> Protein sequence</button>
+        <button className={kind==="nucleotide_sequence"?"active":""} onClick={()=>changeKind("nucleotide_sequence")}><Dna size={15}/> Genome / nucleotide</button>
+        <button className={kind==="protein_sequence"?"active":""} onClick={()=>changeKind("protein_sequence")}><Dna size={15}/> Protein sequence</button>
         <button className={kind==="protein_structure"?"active":""} onClick={()=>changeKind("protein_structure")}><FileCheck2 size={15}/> Protein structure (PDB)</button>
       </div>
       <form onSubmit={validate}>
