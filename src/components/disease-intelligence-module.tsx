@@ -61,7 +61,7 @@ export function DiseaseIntelligenceModule() {
     if (!result.ok) {
       setRemoteRecords([]);
       setRemoteIds(new Set());
-      setNotice(result.message);
+      setNotice(result.message ?? "The requested disease investigation action failed.");
       return false;
     }
     const mapped = (result.records as unknown as RemoteRecord[]).map(fromRemote);
@@ -89,7 +89,7 @@ export function DiseaseIntelligenceModule() {
     setBusy(true);
     const result = await createDiseaseInvestigation(form);
     setBusy(false);
-    if (!result.ok) { setNotice(result.message); return; }
+    if (!result.ok) { setNotice(result.message ?? "The requested disease investigation action failed."); return; }
     setForm(initialForm);
     setOpen(false);
     setNotice("Investigation saved to the MARKOS BIO research database.");
@@ -102,7 +102,7 @@ export function DiseaseIntelligenceModule() {
     setBusy(true);
     const result = await importDiseaseInvestigations(legacy.map(toInput));
     setBusy(false);
-    if (!result.ok) { setNotice(result.message); return; }
+    if (!result.ok) { setNotice(result.message ?? "The requested disease investigation action failed."); return; }
     legacy.forEach(record => remove("diseaseInvestigations", record.id));
     setNotice(`${result.count} legacy investigation(s) transferred and verified in Supabase. The browser copies have been cleared.`);
     await refreshRemote();
@@ -116,7 +116,7 @@ export function DiseaseIntelligenceModule() {
     setBusy(true);
     const result = await deleteDiseaseInvestigation(record.id);
     setBusy(false);
-    if (!result.ok) { setNotice(result.message); return; }
+    if (!result.ok) { setNotice(result.message ?? "The requested disease investigation action failed."); return; }
     setNotice("Investigation deleted from the research database.");
     await refreshRemote();
   }
