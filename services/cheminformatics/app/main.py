@@ -139,6 +139,7 @@ def structure_record(smiles: str, include_2d: bool = False) -> dict[str, Any]:
             ),
         },
         "input_sha256": sha256_text(submitted),
+        "service_version": APP_VERSION,
         "evidence_class": "computational_representation_only",
     }
     if include_2d:
