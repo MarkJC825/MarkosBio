@@ -5,6 +5,7 @@ const REPORT_TABLES=[
   ["programmes","programmes"],
   ["disease investigations","disease_investigations"],
   ["biological records","biological_records"],
+  ["pathogen variants","pathogen_variants"],
   ["targets","targets"],
   ["compounds","compounds"],
   ["vaccine research","vaccine_research_records"],
@@ -34,11 +35,25 @@ export async function getResearchPortfolioReport(){
  const {data:versions,error:versionError}=await supabase.from("record_versions").select("id,entity_type,entity_id,version_number,operation,changed_by,changed_at").eq("organisation_id",org).order("changed_at",{ascending:false}).limit(100);
  const {data:programmes}=await supabase.from("programmes").select("id,name,disease_area,discovery_stage,status,created_at").eq("organisation_id",org).order("created_at",{ascending:false});
  const modules=results.map(x=>({label:x.label,table:x.table,count:x.rows.length,limited:x.rows.length===1000,unavailable:x.error}));
+ const rows=(table:string)=>results.find(x=>x.table===table)?.rows??[];
  const programmeReports=(programmes??[]).map(p=>{
-  const count=(table:string)=>results.find(x=>x.table===table)?.rows.filter(r=>r.programme_id===p.id).length??0;
+  const programmeRows=(table:string)=>rows(table).filter(r=>r.programme_id===p.id);
+  const diseaseIds=new Set(programmeRows("vaccine_research_records").concat(programmeRows("immunoinformatics_analyses"),programmeRows("diagnostic_research_records"),programmeRows("targets")).map(r=>String(r.disease_investigation_id??"")).filter(Boolean));
+  const targetIds=new Set(programmeRows("targets").map(r=>String(r.id)));
+  const biologicalIds=new Set(programmeRows("vaccine_research_records").concat(programmeRows("immunoinformatics_analyses")).map(r=>String(r.biological_record_id??"")).filter(Boolean));
+  for(const b of rows("biological_records"))if(b.target_id&&targetIds.has(String(b.target_id)))biologicalIds.add(String(b.id));
+  const count=(table:string)=>programmeRows(table).length;
   return{id:p.id,name:p.name,diseaseArea:p.disease_area,stage:p.discovery_stage,status:p.status,counts:{
-   diseaseInvestigations:count("disease_investigations"),biologicalRecords:count("biological_records"),targets:count("targets"),compounds:count("compounds"),vaccineResearch:count("vaccine_research_records"),immunoinformatics:count("immunoinformatics_analyses"),diagnosticResearch:count("diagnostic_research_records"),evidenceSources:count("evidence_sources"),evidenceRelationships:count("evidence_relationships"),experiments:count("experiments"),assayObservations:count("assay_results"),screeningJobs:count("screening_jobs"),candidateAssessments:count("candidate_assessments")
+   diseaseInvestigations:rows("disease_investigations").filter(r=>diseaseIds.has(String(r.id))).length,
+   biologicalRecords:rows("biological_records").filter(r=>biologicalIds.has(String(r.id))).length,
+   pathogenVariants:rows("pathogen_variants").filter(r=>diseaseIds.has(String(r.disease_investigation_id))).length,
+   targets:count("targets"),compounds:count("compounds"),vaccineResearch:count("vaccine_research_records"),immunoinformatics:count("immunoinformatics_analyses"),diagnosticResearch:count("diagnostic_research_records"),evidenceSources:count("evidence_sources"),evidenceRelationships:count("evidence_relationships"),experiments:count("experiments"),assayObservations:count("assay_results"),screeningJobs:count("screening_jobs"),candidateAssessments:count("candidate_assessments")
   }};
  });
- return{ok:true as const,generatedAt:new Date().toISOString(),organisationRole:memberships[0].role,modules,programmes:programmeReports,audit:audit??[],versions:versions??[],warnings:[...results.filter(x=>x.error).map(x=>x.label+" could not be queried."),...(auditError?["Audit events could not be queried."]:[]),...(versionError?["Record versions could not be queried."]:[]),...modules.filter(x=>x.limited).map(x=>x.label+" is capped at 1,000 records in this report.")],scope:"Organisation-scoped report of persisted research records. Counts indicate records, not validated scientific findings or completed experiments."};
+ const provenance={
+  vaccine:{total:rows("vaccine_research_records").length,withSources:rows("vaccine_research_records").filter(r=>Boolean(r.source_references)).length,withSequenceFingerprint:rows("vaccine_research_records").filter(r=>Boolean(r.antigen_sequence_sha256)).length},
+  immunoinformatics:{total:rows("immunoinformatics_analyses").length,withToolVersion:rows("immunoinformatics_analyses").filter(r=>Boolean(r.tool_version)).length,withExternalRunIds:rows("immunoinformatics_analyses").filter(r=>Boolean(r.external_pipeline_id)&&Boolean(r.external_result_id)).length,withSequenceFingerprint:rows("immunoinformatics_analyses").filter(r=>Boolean(r.input_sequence_sha256)).length},
+  diagnostics:{total:rows("diagnostic_research_records").length,withSources:rows("diagnostic_research_records").filter(r=>Boolean(r.source_references)).length,withStudyDesign:rows("diagnostic_research_records").filter(r=>Boolean(r.analytical_study_design)).length,withReferenceMethod:rows("diagnostic_research_records").filter(r=>Boolean(r.reference_method)).length}
+ };
+ return{ok:true as const,generatedAt:new Date().toISOString(),organisationRole:memberships[0].role,modules,programmes:programmeReports,provenance,audit:audit??[],versions:versions??[],warnings:[...results.filter(x=>x.error).map(x=>x.label+" could not be queried."),...(auditError?["Audit events could not be queried."]:[]),...(versionError?["Record versions could not be queried."]:[]),...modules.filter(x=>x.limited).map(x=>x.label+" is capped at 1,000 records in this report.")],scope:"Organisation-scoped report of persisted research records. Counts indicate records, not validated scientific findings or completed experiments."};
 }
