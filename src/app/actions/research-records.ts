@@ -37,6 +37,18 @@ const TABLES: Record<RegistryKey, { table: string; fields: Record<string, string
     fields: { programmeId: "programme_id", name: "name", type: "experiment_type", protocol: "protocol_name", system: "biological_system", controls: "controls", conditions: "conditions", replicates: "replicate_design", status: "status", result: "result_summary", limitations: "limitations", date: "performed_on" },
     required: ["name", "type"],
     path: "/experiments",
+  },,
+  screenJobs: {
+    table: "screening_jobs",
+    fields: { programmeId: "programme_id", targetId: "target_id", name: "name", method: "method", software: "software_name", softwareVersion: "software_version", parameters: "parameters", compoundSet: "input_dataset_name", datasetVersion: "input_dataset_version", datasetChecksum: "input_dataset_checksum", protocol: "protocol_reference", status: "status" },
+    required: ["name", "method"],
+    path: "/screening",
+  },
+  candidateAssessments: {
+    table: "candidate_assessments",
+    fields: { programmeId: "programme_id", compoundId: "compound_id", assessmentStage: "assessment_stage", decision: "decision", rationale: "rationale", evidenceSummary: "evidence_summary", knownLiabilities: "known_liabilities", unresolvedQuestions: "unresolved_questions" },
+    required: ["programmeId", "compoundId", "assessmentStage", "decision", "rationale"],
+    path: "/decisions",
   },
 };
 
@@ -46,8 +58,10 @@ function toDatabase(key: RegistryKey, input: InputRecord) {
   for (const [source, target] of Object.entries(config.fields)) {
     const value = input[source];
     if (value === undefined || value === "") continue;
-    if (["controls", "conditions", "replicates"].includes(source)) {
+    if (["controls", "conditions", "replicates", "parameters", "evidenceSummary"].includes(source)) {
       output[target] = typeof value === "string" ? { text: value } : value;
+    } else if (["knownLiabilities", "unresolvedQuestions"].includes(source)) {
+      output[target] = Array.isArray(value) ? value : String(value).split("\n").map(item => item.trim()).filter(Boolean);
     } else if (source === "year" && value !== null) {
       const parsed = Number(value);
       if (Number.isFinite(parsed)) output[target] = parsed;
