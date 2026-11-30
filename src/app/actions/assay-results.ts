@@ -45,7 +45,8 @@ export async function createAssayObservation(input: AssayObservationInput) {
   if (!input.experimentId || !input.readout.trim() || !Number.isFinite(input.value) || !Number.isInteger(input.replicate) || input.replicate < 1) return { ok: false as const, message: "Provide a valid experiment, endpoint, numeric value and positive replicate number." };
   if (input.controlRole === "test_sample" && !input.compoundId && !input.sampleId?.trim()) return { ok: false as const, message: "A test sample needs a compound or sample ID." };
   const { data: experiment, error: experimentError } = await ctx.supabase.from("experiments").select("id,programme_id").eq("id", input.experimentId).eq("organisation_id", ctx.organisationId).maybeSingle();
-  if (experimentError || !experiment) return { ok: false as const, message: "Experiment not found in this organisation." };
+  const experimentRecord = experiment as unknown as { id: string; programme_id: string | null } | null;
+  if (experimentError || !experimentRecord) return { ok: false as const, message: "Experiment not found in this organisation." };
   if (input.compoundId) {
     const { data: compound } = await ctx.supabase.from("compounds").select("id").eq("id", input.compoundId).eq("organisation_id", ctx.organisationId).maybeSingle();
     if (!compound) return { ok: false as const, message: "Compound is not available in this research organisation." };
@@ -57,7 +58,7 @@ export async function createAssayObservation(input: AssayObservationInput) {
   const row = {
     organisation_id: ctx.organisationId,
     experiment_id: input.experimentId,
-    programme_id: experiment.programme_id,
+    programme_id: input.programmeId || experimentRecord.programme_id,
     compound_id: input.compoundId || null,
     target_id: input.targetId || null,
     sample_id: input.sampleId?.trim() || null,
