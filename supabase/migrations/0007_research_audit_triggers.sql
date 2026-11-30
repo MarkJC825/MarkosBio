@@ -11,7 +11,7 @@ begin
 end $$;
 revoke all on function private.capture_research_audit_event() from public,anon,authenticated;
 do $$ declare t text; begin
- foreach t in array array['programmes','targets','compounds','evidence_sources','experiments','screening_jobs','candidate_assessments','assay_results'] loop
+ foreach t in array array['programmes','targets','compounds','evidence_sources','experiments','screening_jobs','candidate_assessments','assay_results','evidence_relationships'] loop
  execute format('drop trigger if exists audit_%I_changes on public.%I',t,t);
  execute format('create trigger audit_%I_changes after insert or update or delete on public.%I for each row execute function private.capture_research_audit_event()',t,t);
  end loop;
