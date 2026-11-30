@@ -24,22 +24,22 @@ jobs:
       - name: Production build
         run: npm run build
 
-  chemistry:
-    name: RDKit batch chemistry tests
+  molecular-informatics:
+    name: Authoritative RDKit molecular informatics tests
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: services/chemistry
+        working-directory: services/cheminformatics
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: services/chemistry/requirements.txt
-      - name: Install chemistry service dependencies
+          cache-dependency-path: services/cheminformatics/requirements.txt
+      - name: Install molecular informatics dependencies
         run: pip install -r requirements.txt
-      - name: Run unit tests
+      - name: Run molecular informatics regression tests
         env:
-          MARKOS_CHEMISTRY_TOKEN: ci-test-token
+          CHEMISTRY_SERVICE_TOKEN: ci-test-token
         run: python -m unittest discover -s tests -v
