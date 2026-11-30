@@ -1,18 +1,19 @@
 "use client";
 import { useState } from "react";
-import { makeId,useDemo } from "@/components/demo-provider";
+import { saveMolecularAnalysis } from "@/app/molecules/actions";
+
 import Link from "next/link";
 import { ArrowLeft, Atom, Copy, FlaskConical, LoaderCircle, ShieldAlert } from "lucide-react";
 
 type ChemistryResult = {
  submitted_smiles:string;canonical_isomeric_smiles:string;canonical_smiles:string;inchi:string|null;inchikey:string|null;formula:string;
- descriptors:Record<string,number>;standardisation:{rdkit_version:string;standardisation_pipeline:string;warning:string};evidence_class:string;depiction_svg?:string;
+ descriptors:Record<string,number>;standardisation:{rdkit_version:string;standardisation_pipeline:string;warning:string};input_sha256:string;service_version:string;evidence_class:string;depiction_svg?:string;
 };
 const examples=[{label:"Ethanol",smiles:"CCO"},{label:"Aspirin",smiles:"CC(=O)Oc1ccccc1C(=O)O"},{label:"Caffeine",smiles:"Cn1c(=O)c2c(ncn2C)n(C)c1=O"}];
 export default function MolecularWorkbench(){
- const [smiles,setSmiles]=useState("");const [result,setResult]=useState<ChemistryResult|null>(null);const [error,setError]=useState("");const [busy,setBusy]=useState(false);const [savedMessage,setSavedMessage]=useState("");const {data,add}=useDemo();
+ const [smiles,setSmiles]=useState("");const [result,setResult]=useState<ChemistryResult|null>(null);const [error,setError]=useState("");const [busy,setBusy]=useState(false);const [savedMessage,setSavedMessage]=useState("");
  async function analyse(){setBusy(true);setError("");setResult(null);try{const response=await fetch("/api/chemistry/standardise",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({smiles,include_2d:true})});const payload=await response.json();if(!response.ok)throw new Error(payload.error||payload.detail||"Molecule processing failed.");setResult(payload);}catch(e){setError(e instanceof Error?e.message:"Unexpected processing error.");}finally{setBusy(false);}}
- function saveToWorkspace(){if(!result)return;const existing=data.compounds.find(c=>c.inchiKey&&c.inchiKey===result.inchikey);const compoundId=existing?.id||makeId();if(!existing){add("compounds",{id:compoundId,programmeId:"",name:result.formula+" · "+(result.inchikey||"molecule").slice(0,8),smiles:result.canonical_isomeric_smiles,inchiKey:result.inchikey||"",formula:result.formula,source:"manual",reference:"",evidenceStatus:"computational_hypothesis",notes:"Registered from RDKit molecular workbench. Descriptors are calculated, not experimental. "+result.standardisation.warning,createdAt:new Date().toISOString()});}add("molecularAnalyses",{id:makeId(),compoundId,submittedSmiles:result.submitted_smiles,canonicalSmiles:result.canonical_isomeric_smiles,inchikey:result.inchikey||"",inchi:result.inchi||"",formula:result.formula,descriptors:result.descriptors,rdkitVersion:result.standardisation.rdkit_version,pipeline:result.standardisation.standardisation_pipeline,createdAt:new Date().toISOString()});setSavedMessage(existing?"Analysis saved against the existing compound record.":"Compound and molecular analysis saved to this browser workspace.");}
+ async function saveToWorkspace(){if(!result)return;setSavedMessage("Saving to your research workspace…");try{const saved=await saveMolecularAnalysis(result);if(!saved.ok)throw new Error(saved.error);setSavedMessage(saved.reusedCompound?"Analysis saved against the existing compound record.":"Compound and analysis saved to the MARKOS BIO research database.");}catch(e){setSavedMessage(e instanceof Error?e.message:"Could not save the molecular analysis.");}}
  function copy(value:string){void navigator.clipboard?.writeText(value);}
  return <main className="min-h-screen bg-[#071016] text-[#e7eff0]">
   <header className="border-b border-[#203039] px-5 py-4 md:px-10"><div className="mx-auto flex max-w-6xl items-center justify-between"><Link href="/" className="flex items-center gap-3 text-sm text-[#aabcc2] hover:text-white"><ArrowLeft size={16}/> Discovery OS</Link><span className="text-[10px] tracking-[.2em] text-[#78b8b3]">MARKOS BIO · MOLECULAR INTELLIGENCE</span></div></header>
