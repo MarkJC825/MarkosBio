@@ -9,7 +9,11 @@ A separately deployable RDKit service for deterministic molecular representation
 - `POST /v1/chemistry/batch`: process up to 250 submitted SMILES, reporting invalid inputs individually.
 - `POST /v1/chemistry/similarity`: Morgan fingerprint Tanimoto similarity against up to 250 reference structures.
 
-## Authentication\n\nSet a high-entropy `CHEMISTRY_SERVICE_TOKEN` in the container environment. All chemistry endpoints except `/health` require `Authorization: Bearer <token>`. The Vercel proxy keeps this token server-side as `CHEMINFORMATICS_SERVICE_TOKEN`; never expose it as a `NEXT_PUBLIC_*` variable.\n\n## Run locally
+## Authentication
+
+Set a high-entropy `CHEMISTRY_SERVICE_TOKEN` in the container environment. All chemistry endpoints except `/health` require `Authorization: Bearer <token>`. The Vercel proxy keeps this token server-side as `CHEMINFORMATICS_SERVICE_TOKEN`; never expose it as a `NEXT_PUBLIC_*` variable.
+
+## Run locally
 ```bash
 docker build -t markos-cheminformatics .
 docker run --rm -p 8080:8080 -e CHEMISTRY_SERVICE_TOKEN="replace-with-a-long-random-secret" markos-cheminformatics
