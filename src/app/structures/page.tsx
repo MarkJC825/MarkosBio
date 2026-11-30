@@ -1,5 +1,5 @@
-import "./structure.css";
 "use client";
+import "./structure.css";
 import {useState} from "react";
 import Link from "next/link";
 import {ArrowLeft,CheckCircle2,AlertTriangle,FileCheck2} from "lucide-react";
