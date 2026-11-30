@@ -10,6 +10,7 @@ type RecordRow = {
   sha256:string; validation_method:string; created_at:string; validation_summary:Record<string,unknown>;
 };
 type VariantRow = {id:string;organism:string;reference_accession:string;variant_identifier:string;position:number;reference_allele:string;alternate_allele:string;evidence_class:string;source_reference:string;created_at:string};
+type NucleotideResult = {valid:boolean;header:string|null;sequence:string;length:number;composition:Record<string,number>;ambiguousSymbols:number;gcPercent:number|null;containsUracil:boolean;containsThymine:boolean;sha256:string;validation:string;method:string};
 type SequenceResult = {
   valid:boolean; header:string|null; sequence:string; length:number; ambiguousResidues:number;
   composition:Record<string,number>; sha256:string; validation:string; method:string;
@@ -21,7 +22,7 @@ type StructureResult = {
 };
 
 export function BiologicalIntelligenceModule() {
-  const [kind,setKind]=useState<"protein_sequence"|"protein_structure">("protein_sequence");
+  const [kind,setKind]=useState<"nucleotide_sequence"|"protein_sequence"|"protein_structure">("nucleotide_sequence");
   const [content,setContent]=useState("");
   const [label,setLabel]=useState("");
   const [organism,setOrganism]=useState("");
@@ -32,6 +33,7 @@ export function BiologicalIntelligenceModule() {
   const [sourceUrl,setSourceUrl]=useState("");
   const [investigationId,setInvestigationId]=useState("");
   const [targetId,setTargetId]=useState("");
+  const [nucleotideResult,setNucleotideResult]=useState<NucleotideResult|null>(null);
   const [sequenceResult,setSequenceResult]=useState<SequenceResult|null>(null);
   const [structureResult,setStructureResult]=useState<StructureResult|null>(null);
   const [records,setRecords]=useState<RecordRow[]>([]);
@@ -56,11 +58,11 @@ export function BiologicalIntelligenceModule() {
   }
 
   async function validate(event:FormEvent<HTMLFormElement>) {
-    event.preventDefault();setBusy(true);setNotice("");setSequenceResult(null);setStructureResult(null);
+    event.preventDefault();setBusy(true);setNotice("");setNucleotideResult(null);setSequenceResult(null);setStructureResult(null);
     try {
-      const response=await fetch(kind==="protein_sequence"?"/api/biology/sequence/validate":"/api/biology/structure/validate",{
+      const endpoint=kind==="nucleotide_sequence"?"/api/biology/nucleotide/validate":kind==="protein_sequence"?"/api/biology/sequence/validate":"/api/biology/structure/validate";\n      const response=await fetch(endpoint,{
         method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify(kind==="protein_sequence"?{sequence:content}:{pdb:content})
+        body:JSON.stringify(kind==="protein_structure"?{pdb:content}:{sequence:content})
       });
       const payload=await response.json();
       if(!response.ok) throw new Error(payload.error||"Biological input validation failed.");
@@ -73,7 +75,7 @@ export function BiologicalIntelligenceModule() {
   }
 
   async function saveRecord() {
-    const result=sequenceResult||structureResult;
+    const result=nucleotideResult||sequenceResult||structureResult;
     if(!result) return;
     setBusy(true);setNotice("");
     const saved=await createBiologicalRecord({
@@ -87,12 +89,12 @@ export function BiologicalIntelligenceModule() {
     setBusy(false);
     if(!saved.ok){setNotice(saved.message);return;}
     setNotice("Validated biological input saved to the MARKOS BIO database.");
-    setContent("");setSequenceResult(null);setStructureResult(null);setLabel("");
+    setContent("");setNucleotideResult(null);setSequenceResult(null);setStructureResult(null);setLabel("");
     await refresh();
   }
 
   const filtered=records.filter(row=>(row.label+" "+row.organism+" "+row.accession+" "+row.record_type).toLowerCase().includes(query.toLowerCase()));
-  const activeResult=sequenceResult||structureResult;
+  const activeResult=nucleotideResult||sequenceResult||structureResult;
   return <main className="biology-page">
     <header className="biology-header">
       <Link href="/disease-intelligence"><ArrowLeft size={15}/> Disease intelligence</Link>
@@ -105,11 +107,11 @@ export function BiologicalIntelligenceModule() {
     </section>
     <section className="biology-panel">
       <div className="biology-tabs">
-        <button className={kind==="protein_sequence"?"active":""} onClick={()=>changeKind("protein_sequence")}><Dna size={15}/> Protein sequence</button>
+        <button className={kind==="nucleotide_sequence"?"active":""} onClick={()=>changeKind("nucleotide_sequence")}><Dna size={15}/> Genome / nucleotide</button>\n        <button className={kind==="protein_sequence"?"active":""} onClick={()=>changeKind("protein_sequence")}><Dna size={15}/> Protein sequence</button>
         <button className={kind==="protein_structure"?"active":""} onClick={()=>changeKind("protein_structure")}><FileCheck2 size={15}/> Protein structure (PDB)</button>
       </div>
       <form onSubmit={validate}>
-        <label className="biology-input-label">{kind==="protein_sequence"?"FASTA / amino-acid sequence":"PDB coordinate text"}
+        <label className="biology-input-label">{kind==="protein_structure"?"PDB coordinate text":kind==="protein_sequence"?"FASTA / amino-acid sequence":"FASTA / DNA or RNA nucleotide sequence"}
           <textarea required value={content} onChange={e=>{setContent(e.target.value);setSequenceResult(null);setStructureResult(null);}} spellCheck={false}
             placeholder={kind==="protein_sequence"?">Protein name | organism | accession\nMKK...":"HEADER    EXAMPLE\nATOM      1  N   ALA A   1      11.104  13.207   9.123  1.00 20.00           N\nEND"}/>
         </label>
@@ -130,7 +132,7 @@ export function BiologicalIntelligenceModule() {
     {notice&&<div className="biology-notice" role="status">{notice}</div>}
     {activeResult&&<section className="biology-results">
       <div className="biology-result-head"><div><CheckCircle2 size={18}/><b>Input validation complete</b></div><span>SHA-256 {activeResult.sha256.slice(0,20)}…</span></div>
-      {sequenceResult&&<><div className="biology-metrics"><div><small>Residues</small><b>{sequenceResult.length.toLocaleString()}</b></div><div><small>Ambiguous X</small><b>{sequenceResult.ambiguousResidues}</b></div><div><small>Residue types</small><b>{Object.values(sequenceResult.composition).filter(x=>x>0).length}</b></div></div><p>{sequenceResult.validation}</p></>}
+      {nucleotideResult&&<><div className="biology-metrics"><div><small>Nucleotides</small><b>{nucleotideResult.length.toLocaleString()}</b></div><div><small>GC content</small><b>{nucleotideResult.gcPercent===null?"N/A":nucleotideResult.gcPercent+"%"}</b></div><div><small>Ambiguous symbols</small><b>{nucleotideResult.ambiguousSymbols}</b></div></div><p>{nucleotideResult.validation}</p></>}\n      {sequenceResult&&<><div className="biology-metrics"><div><small>Residues</small><b>{sequenceResult.length.toLocaleString()}</b></div><div><small>Ambiguous X</small><b>{sequenceResult.ambiguousResidues}</b></div><div><small>Residue types</small><b>{Object.values(sequenceResult.composition).filter(x=>x>0).length}</b></div></div><p>{sequenceResult.validation}</p></>}
       {structureResult&&<><div className="biology-metrics"><div><small>Atoms</small><b>{structureResult.atomRecords.toLocaleString()}</b></div><div><small>Chains</small><b>{structureResult.chainCount}</b></div><div><small>Coordinate lines</small><b>{structureResult.lineCount.toLocaleString()}</b></div></div>{structureResult.warnings.map(w=><p key={w} className="biology-warning">{w}</p>)}{structureResult.limitations.map(w=><p key={w}>{w}</p>)}</>}
       <button className="biology-primary" onClick={saveRecord} disabled={busy}><Save size={15}/> {busy?"Saving…":"Save validated input to Supabase"}</button>
     </section>}
