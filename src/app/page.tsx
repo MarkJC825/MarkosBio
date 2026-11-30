@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { Activity, ArrowUpRight, Atom, Beaker, BookOpen, Boxes, BrainCircuit, ChevronDown, CircleHelp, FlaskConical, FolderKanban, LayoutDashboard, LockKeyhole, Search, Settings2, ShieldCheck, Sparkles, Target, Workflow } from "lucide-react";
 
 const navigation = [
@@ -32,7 +33,7 @@ export default function Home() {
       <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={16}/><span><b>Evidence-first workspace</b><small>Research claims stay traceable.</small></span></div><button className="nav-item"><Settings2 size={17}/><span>Settings</span></button><button className="nav-item"><CircleHelp size={17}/><span>Help & documentation</span></button><div className="sidebar-foot">MARKOS BIO · PRIVATE WORKSPACE<br/>BUILD 0.1.0 · FOUNDATION</div></div>
     </aside>
     <section className="main-panel">
-      <header className="topbar"><div className="breadcrumbs">Workspace <span>/</span> <b>{active}</b></div><div className="top-actions"><div className="system-status"><i/> DEVELOPMENT ENVIRONMENT</div><button className="icon-button" aria-label="Activity"><Activity size={18}/></button><div className="user-avatar">MB</div></div></header>
+      <header className="topbar"><div className="breadcrumbs">Workspace <span>/</span> <b>{active}</b></div><div className="top-actions"><div className="system-status"><i/> DEVELOPMENT ENVIRONMENT</div><button className="icon-button" aria-label="Activity"><Activity size={18}/></button><Link href="/login" className="login-link">Sign in</Link><div className="user-avatar">MB</div></div></header>
       <div className="content">
         <div className="welcome-row"><div><div className="eyebrow"><Sparkles size={13}/> RESEARCH OPERATIONS PLATFORM</div><h1>{current?"Discovery, with evidence at every step.":active}</h1><p className="intro">{current?"A connected environment for turning biological questions into testable therapeutic hypotheses.":"Your "+active.toLowerCase()+" workspace. Its data model and workflows are being established in stages."}</p></div><div className="date-chip"><Activity size={15}/> DEVELOPMENT BUILD</div></div>
         <div className="notice"><div className="notice-icon"><LockKeyhole size={17}/></div><div><b>Research workspace foundation</b><p>No real screening, docking, assay or AI-generated scientific results are represented in this development environment.</p></div><span className="notice-tag">PHASE 01</span></div>
