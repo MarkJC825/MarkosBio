@@ -19,10 +19,34 @@ type MolecularResult = {
   service_version: string;
 };
 
-export async function saveMolecularAnalysis(result: MolecularResult) {
+export async function saveMolecularAnalysis(submittedSmiles: string) {
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return { ok: false as const, error: "Sign in before saving molecular analyses." };
+
+  const upstream = process.env.CHEMINFORMATICS_SERVICE_URL;
+  const token = process.env.CHEMINFORMATICS_SERVICE_TOKEN;
+  if (!upstream || !token) return { ok: false as const, error: "The authenticated molecular informatics service is not connected." };
+
+  let result: MolecularResult;
+  try {
+    const response = await fetch(new URL("/v1/chemistry/standardise", upstream), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ smiles: submittedSmiles, include_2d: false }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(25000),
+    });
+    const payload = await response.json();
+    if (!response.ok) return { ok: false as const, error: typeof payload.detail === "string" ? payload.detail : "RDKit could not verify this structure." };
+    result = payload as MolecularResult;
+  } catch {
+    return { ok: false as const, error: "RDKit could not be reached to verify this structure for saving." };
+  }
+
+  if (!result.canonical_isomeric_smiles || !result.input_sha256 || !result.standardisation?.rdkit_version || !result.service_version) {
+    return { ok: false as const, error: "The molecular service returned an incomplete provenance record." };
+  }
 
   const { data: memberships, error: membershipError } = await supabase
     .from("organisation_memberships")
