@@ -28,13 +28,13 @@ const TABLES: Record<RegistryKey, { table: string; fields: Record<string, string
   },
   evidence: {
     table: "evidence_sources",
-    fields: { title: "title", type: "source_type", doi: "doi", url: "url", year: "publication_year", summary: "abstract_or_summary" },
+    fields: { programmeId: "programme_id", title: "title", type: "source_type", doi: "doi", url: "url", year: "publication_year", summary: "abstract_or_summary" },
     required: ["title", "type"],
     path: "/library",
   },
   experiments: {
     table: "experiments",
-    fields: { programmeId: "programme_id", name: "name", type: "experiment_type", protocol: "protocol_name", system: "biological_system", controls: "controls", conditions: "conditions", replicates: "replicate_design", status: "status", limitations: "limitations", date: "performed_on" },
+    fields: { programmeId: "programme_id", name: "name", type: "experiment_type", protocol: "protocol_name", system: "biological_system", controls: "controls", conditions: "conditions", replicates: "replicate_design", status: "status", result: "result_summary", limitations: "limitations", date: "performed_on" },
     required: ["name", "type"],
     path: "/experiments",
   },
