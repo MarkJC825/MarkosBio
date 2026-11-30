@@ -123,7 +123,8 @@ export async function createResearchRecord(key: RegistryKey, input: InputRecord)
   }
   const context = await getWorkspaceContext();
   if ("error" in context) return { ok: false as const, message: context.error };
-  const row: InputRecord = { ...toDatabase(key, input), organisation_id: context.organisationId };\n  if (key !== "candidateAssessments") row.created_by = context.user.id;
+  const row: InputRecord = { ...toDatabase(key, input), organisation_id: context.organisationId };
+  if (key !== "candidateAssessments") row.created_by = context.user.id;
   const { data, error } = await context.supabase.from(config.table as never).insert(row as never).select("*").single();
   if (error) return { ok: false as const, message: `Could not save this record: ${error.message}` };
   revalidatePath(config.path);
