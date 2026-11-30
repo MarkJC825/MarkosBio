@@ -1,0 +1,1 @@
+import { RegistryModule } from "@/components/workspace-modules"; export default function Decisions(){return <RegistryModule moduleKey="candidateAssessments"/>;}
