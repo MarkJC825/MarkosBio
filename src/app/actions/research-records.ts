@@ -88,7 +88,8 @@ async function getWorkspaceContext() {
 }
 
 async function writeAudit(context: { supabase: Awaited<ReturnType<typeof createClient>>; user: { id: string }; organisationId: string }, action: string, entityType: string, entityId: string, summary: Record<string, unknown>) {
-  const { error } = await context.supabase.from("audit_events").insert({
+  const auditTable = context.supabase.from("audit_events") as unknown as { insert: (values: Record<string, unknown>) => Promise<{ error: unknown }> };
+  const { error } = await auditTable.insert({
     organisation_id: context.organisationId,
     actor_id: context.user.id,
     action,
@@ -125,7 +126,8 @@ export async function createResearchRecord(key: RegistryKey, input: InputRecord)
   if ("error" in context) return { ok: false as const, message: context.error };
   const row: InputRecord = { ...toDatabase(key, input), organisation_id: context.organisationId };
   if (key !== "candidateAssessments") row.created_by = context.user.id;
-  const { data, error } = await context.supabase.from(config.table as never).insert(row as never).select("*").single();
+  const registryTable = context.supabase.from(config.table as never) as unknown as { insert: (values: InputRecord) => { select: (columns: string) => { single: () => Promise<{ data: unknown; error: { message: string } | null }> } } };
+  const { data, error } = await registryTable.insert(row).select("*").single();
   if (error) return { ok: false as const, message: `Could not save this record: ${error.message}` };
   revalidatePath(config.path);
   return { ok: true as const, record: data };
