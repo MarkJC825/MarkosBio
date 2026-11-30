@@ -57,7 +57,7 @@ export async function saveMolecularAnalysis(submittedSmiles: string) {
   if (membershipError) return { ok: false as const, error: "Could not resolve your research workspace." };
   if (!memberships?.length) return { ok: false as const, error: "Create or join a research workspace before saving." };
   if (memberships.length > 1) return { ok: false as const, error: "Select a research workspace before saving. Multiple memberships are available." };
-  const membership = memberships[0];
+  const membership = memberships[0] as unknown as { organisation_id: string; role: string };
   if (!["owner", "admin", "principal_investigator", "researcher"].includes(membership.role)) {
     return { ok: false as const, error: "Your workspace role does not permit saving compound analyses." };
   }
