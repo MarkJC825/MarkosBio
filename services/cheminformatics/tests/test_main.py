@@ -35,6 +35,7 @@ class MolecularInformaticsTests(unittest.TestCase):
         self.assertTrue(result["inchikey"])
         self.assertIn("<svg", result["depiction_svg"])
         self.assertEqual(result["evidence_class"], "computational_representation_only")
+        self.assertTrue(result["service_version"])
 
     def test_equivalent_smiles_have_same_canonical_identity(self):
         first = main.structure_record("CCO")
