@@ -1,0 +1,7 @@
+import Link from "next/link";
+import { requestSignIn } from "./actions";
+
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ sent?: string; error?: string }> }) {
+  const params = await searchParams;
+  return <main className="auth-page"><section className="auth-card"><div className="auth-brand"><span>MB</span><div><b>MARKOS BIO</b><small>DISCOVERY OS</small></div></div><div className="auth-eyebrow">SECURE RESEARCH WORKSPACE</div><h1>Sign in to your workspace.</h1><p>Access your discovery programmes, molecular records and research evidence.</p>{params.sent ? <div className="auth-success">A secure sign-in link has been sent. Check your email to continue.</div> : <form action={requestSignIn}><label htmlFor="email">Work email</label><input id="email" name="email" type="email" placeholder="you@organisation.org" required/><button type="submit">Continue with email <span>→</span></button></form>}{params.error && <div className="auth-error">{params.error==="invalid_email"?"Enter a valid email address.":"We could not send the sign-in link. Check configuration and try again."}</div>}<div className="auth-legal">By continuing, you agree to use this workspace in accordance with your organisation's research governance and data policies.</div><Link href="/" className="back-link">← Back to platform overview</Link></section></main>;
+}
