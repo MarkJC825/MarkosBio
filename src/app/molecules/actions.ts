@@ -1,0 +1,100 @@
+"use server";
+
+import { createClient } from "@/lib/supabase/server";
+
+type MolecularResult = {
+  submitted_smiles: string;
+  canonical_smiles: string;
+  canonical_isomeric_smiles: string;
+  inchi: string | null;
+  inchikey: string | null;
+  formula: string;
+  descriptors: Record<string, number>;
+  standardisation: {
+    rdkit_version: string;
+    standardisation_pipeline: string;
+    warning: string;
+  };
+  input_sha256: string;
+  service_version: string;
+};
+
+export async function saveMolecularAnalysis(result: MolecularResult) {
+  const supabase = await createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) return { ok: false as const, error: "Sign in before saving molecular analyses." };
+
+  const { data: memberships, error: membershipError } = await supabase
+    .from("organisation_memberships")
+    .select("organisation_id, role")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: true })
+    .limit(2);
+  if (membershipError) return { ok: false as const, error: "Could not resolve your research workspace." };
+  if (!memberships?.length) return { ok: false as const, error: "Create or join a research workspace before saving." };
+  if (memberships.length > 1) return { ok: false as const, error: "Select a research workspace before saving. Multiple memberships are available." };
+  const membership = memberships[0];
+  if (!["owner", "admin", "principal_investigator", "researcher"].includes(membership.role)) {
+    return { ok: false as const, error: "Your workspace role does not permit saving compound analyses." };
+  }
+
+  const organisationId = membership.organisation_id;
+  let compoundId: string | null = null;
+  if (result.inchikey) {
+    const { data: existing, error } = await supabase
+      .from("compounds")
+      .select("id")
+      .eq("organisation_id", organisationId)
+      .eq("inchikey", result.inchikey)
+      .maybeSingle();
+    if (error) return { ok: false as const, error: "Could not check the compound registry." };
+    compoundId = existing?.id ?? null;
+  }
+
+  if (!compoundId) {
+    const d = result.descriptors;
+    const { data: compound, error } = await supabase
+      .from("compounds")
+      .insert({
+        organisation_id: organisationId,
+        preferred_name: `${result.formula} · ${(result.inchikey ?? result.input_sha256).slice(0, 10)}`,
+        submitted_smiles: result.submitted_smiles,
+        canonical_smiles: result.canonical_smiles,
+        isomeric_smiles: result.canonical_isomeric_smiles,
+        inchi: result.inchi,
+        inchikey: result.inchikey,
+        molecular_formula: result.formula,
+        molecular_weight: d.molecular_weight ?? null,
+        formal_charge: d.formal_charge ?? null,
+        structure_standardisation_version: result.standardisation.standardisation_pipeline,
+        source_type: "manual",
+        evidence_class: "computational_hypothesis",
+        created_by: user.id,
+      })
+      .select("id")
+      .single();
+    if (error || !compound) return { ok: false as const, error: error?.message ?? "Compound could not be registered." };
+    compoundId = compound.id;
+  }
+
+  const { error: analysisError } = await supabase.from("molecular_analyses").insert({
+    organisation_id: organisationId,
+    compound_id: compoundId,
+    submitted_smiles: result.submitted_smiles,
+    canonical_smiles: result.canonical_smiles,
+    canonical_isomeric_smiles: result.canonical_isomeric_smiles,
+    inchi: result.inchi,
+    inchikey: result.inchikey,
+    molecular_formula: result.formula,
+    descriptors: result.descriptors,
+    standardisation_pipeline: result.standardisation.standardisation_pipeline,
+    rdkit_version: result.standardisation.rdkit_version,
+    input_sha256: result.input_sha256,
+    service_version: result.service_version,
+    analysis_status: "completed",
+    warnings: [result.standardisation.warning],
+    created_by: user.id,
+  });
+  if (analysisError) return { ok: false as const, error: "The compound was registered, but its analysis record could not be saved." };
+  return { ok: true as const, compoundId, reusedCompound: Boolean(result.inchikey && compoundId) };
+}
