@@ -4,7 +4,7 @@ import hashlib
 import os
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 from rdkit import Chem, DataStructs, rdBase
@@ -37,6 +37,15 @@ if allowed_origins:
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type", "Authorization"],
     )
+
+
+def verify_service_token(authorization: str | None = Header(default=None)) -> None:
+    configured = os.getenv("CHEMISTRY_SERVICE_TOKEN")
+    if not configured:
+        raise HTTPException(status_code=503, detail="Cheminformatics service authentication is not configured")
+    expected = f"Bearer {configured}"
+    if not authorization or not secrets.compare_digest(authorization, expected):
+        raise HTTPException(status_code=401, detail="Invalid or missing service credentials")
 
 
 class StructureInput(BaseModel):
@@ -132,12 +141,12 @@ def health():
 
 
 @app.post("/v1/chemistry/standardise")
-def standardise(payload: StructureInput):
+def standardise(payload: StructureInput, _: None = Depends(verify_service_token)):
     return structure_record(payload.smiles, payload.include_2d)
 
 
 @app.post("/v1/chemistry/descriptors")
-def descriptors(payload: StructureInput):
+def descriptors(payload: StructureInput, _: None = Depends(verify_service_token)):
     record = structure_record(payload.smiles, include_2d=False)
     return {
         "canonical_isomeric_smiles": record["canonical_isomeric_smiles"],
@@ -150,7 +159,7 @@ def descriptors(payload: StructureInput):
 
 
 @app.post("/v1/chemistry/batch")
-def batch(payload: BatchInput):
+def batch(payload: BatchInput, _: None = Depends(verify_service_token)):
     results = []
     for index, smiles in enumerate(payload.smiles):
         try:
@@ -161,7 +170,7 @@ def batch(payload: BatchInput):
 
 
 @app.post("/v1/chemistry/similarity")
-def similarity(payload: SimilarityInput):
+def similarity(payload: SimilarityInput, _: None = Depends(verify_service_token)):
     query = parse_molecule(payload.query_smiles)
     query_fp = AllChem.GetMorganGenerator(
         radius=payload.radius, fpSize=payload.n_bits
