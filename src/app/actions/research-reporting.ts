@@ -43,10 +43,10 @@ export async function getResearchPortfolioReport(){
  }));
  const {data:audit,error:auditError}=await supabase.from("audit_events").select("id,action,entity_type,entity_id,actor_id,occurred_at,change_summary").eq("organisation_id",org).order("occurred_at",{ascending:false}).limit(100);
  const {data:versions,error:versionError}=await supabase.from("record_versions").select("id,entity_type,entity_id,version_number,operation,changed_by,changed_at").eq("organisation_id",org).order("changed_at",{ascending:false}).limit(100);
- const {data:programmes}=await supabase.from("programmes").select("id,name,disease_area,discovery_stage,status,created_at").eq("organisation_id",org).order("created_at",{ascending:false});
  const modules=results.map(x=>({label:x.label,table:x.table,count:x.rows.length,limited:x.rows.length===1000,unavailable:x.error}));
  const rows=(table:string)=>results.find(x=>x.table===table)?.rows??[];
- const programmeReports=(programmes??[]).map(p=>{
+ const programmes=rows("programmes") as unknown as {id:string;name:string;disease_area:string;discovery_stage:string;status:string}[];
+ const programmeReports=programmes.map(p=>{
   const programmeRows=(table:string)=>rows(table).filter(r=>r.programme_id===p.id);
   const diseaseIds=new Set(programmeRows("vaccine_research_records").concat(programmeRows("immunoinformatics_analyses"),programmeRows("diagnostic_research_records"),programmeRows("targets")).map(r=>String(r.disease_investigation_id??"")).filter(Boolean));
   const targetIds=new Set(programmeRows("targets").map(r=>String(r.id)));
