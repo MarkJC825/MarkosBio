@@ -1,20 +1,7 @@
-# MARKOS BIO RDKit ligand analysis service
+# Retired service path
 
-## Local container
-```bash
-docker build -t markos-rdkit .
-docker run --rm -p 8081:8081 -e MARKOS_CHEMISTRY_TOKEN='replace-with-a-long-random-secret' markos-rdkit
-```
+This directory is retired. Its ligand-analysis, registry-similarity and batch-standardisation capabilities have been consolidated into the single authoritative service at `services/cheminformatics`.
 
-- `GET /health`
-- `POST /v1/ligands/analyse` with bearer token and JSON `{"smiles":"CCO","generate_3d":true,"random_seed":2026}`
+Build and deploy only `services/cheminformatics`. Configure the service with `CHEMISTRY_SERVICE_TOKEN`; configure the Next.js server with `CHEMINFORMATICS_SERVICE_URL` and `CHEMINFORMATICS_SERVICE_TOKEN`.
 
-Returns canonical isomeric SMILES, InChI/InChIKey, molecular descriptors, Morgan fingerprint bits, optional ETKDGv3 conformer optimised with MMFF94, software version and submitted-input SHA-256.
-
-This service does not infer protonation at physiological pH, enumerate tautomers, prepare PDBQT, or produce docking results. Its output is a reproducible cheminformatics analysis, not a biological activity prediction.
-
-Configure the Next.js application with server-only environment variables:
-- `CHEMINFORMATICS_SERVICE_URL`
-- `CHEMINFORMATICS_SERVICE_TOKEN`
-
-Do not expose the token to client-side code. Deploy behind TLS, rate limiting and appropriate access controls.
+Do not deploy this directory or restore a second RDKit service. The historical service implementation has been removed to prevent endpoint and authentication drift.
