@@ -48,17 +48,21 @@ export async function createAssayObservation(input: AssayObservationInput) {
   const experimentRecord = experiment as unknown as { id: string; programme_id: string | null } | null;
   if (experimentError || !experimentRecord) return { ok: false as const, message: "Experiment not found in this organisation." };
   if (input.compoundId) {
-    const { data: compound } = await ctx.supabase.from("compounds").select("id").eq("id", input.compoundId).eq("organisation_id", ctx.organisationId).maybeSingle();
-    if (!compound) return { ok: false as const, message: "Compound is not available in this research organisation." };
+    const { data: compound } = await ctx.supabase.from("compounds").select("id,programme_id").eq("id", input.compoundId).eq("organisation_id", ctx.organisationId).maybeSingle();
+    const compoundRecord = compound as unknown as { id: string; programme_id: string | null } | null;
+    if (!compoundRecord) return { ok: false as const, message: "Compound is not available in this research organisation." };
+    if (experimentRecord.programme_id && compoundRecord.programme_id && experimentRecord.programme_id !== compoundRecord.programme_id) return { ok: false as const, message: "The selected compound belongs to a different research programme." };
   }
   if (input.targetId) {
-    const { data: target } = await ctx.supabase.from("targets").select("id").eq("id", input.targetId).eq("organisation_id", ctx.organisationId).maybeSingle();
-    if (!target) return { ok: false as const, message: "Target is not available in this research organisation." };
+    const { data: target } = await ctx.supabase.from("targets").select("id,programme_id").eq("id", input.targetId).eq("organisation_id", ctx.organisationId).maybeSingle();
+    const targetRecord = target as unknown as { id: string; programme_id: string | null } | null;
+    if (!targetRecord) return { ok: false as const, message: "Target is not available in this research organisation." };
+    if (experimentRecord.programme_id && targetRecord.programme_id && experimentRecord.programme_id !== targetRecord.programme_id) return { ok: false as const, message: "The selected target belongs to a different research programme." };
   }
   const row = {
     organisation_id: ctx.organisationId,
     experiment_id: input.experimentId,
-    programme_id: input.programmeId || experimentRecord.programme_id,
+    programme_id: experimentRecord.programme_id,
     compound_id: input.compoundId || null,
     target_id: input.targetId || null,
     sample_id: input.sampleId?.trim() || null,
