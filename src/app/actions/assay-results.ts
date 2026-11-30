@@ -75,7 +75,8 @@ export async function createAssayObservation(input: AssayObservationInput) {
     quality_flag: "unreviewed",
     evidence_class: "observed"
   };
-  const { data, error } = await ctx.supabase.from("assay_results").insert(row).select("*").single();
+  const assayTable = ctx.supabase.from("assay_results") as unknown as { insert: (values: Record<string, unknown>) => { select: (columns: string) => { single: () => Promise<{ data: unknown; error: unknown }> } } };
+  const { data, error } = await assayTable.insert(row).select("*").single();
   if (error) return { ok: false as const, message: "Could not save observation. Check linked records and workspace permissions." };
   revalidatePath("/assay-results");
   revalidatePath("/assay-qc");
