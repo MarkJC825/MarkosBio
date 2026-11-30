@@ -8,7 +8,7 @@ from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 from rdkit import Chem, rdBase
 from rdkit.Chem import Crippen, Descriptors, Lipinski, rdFingerprintGenerator, rdMolDescriptors
-from rdkit.Chem import AllChem
+from rdkit.Chem import AllChem, Draw
 
 app = FastAPI(title="MARKOS BIO Ligand Preparation", version="0.1.0")
 TOKEN = os.environ.get("MARKOS_CHEMISTRY_TOKEN", "")
@@ -96,4 +96,67 @@ def analyse(payload: LigandRequest, authorization: str | None = Header(default=N
             "A 3D conformer is not a prepared docking ligand and is not PDBQT. Dedicated preparation and charge assignment are still required.",
             "Lipinski-style descriptors are descriptive heuristics, not a drug-likeness verdict.",
         ],
+    }
+
+@app.post("/v1/chemistry/standardise")
+def standardise(payload: LigandRequest, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    if not TOKEN:
+        raise HTTPException(503, "Chemistry service is not configured with an access token.")
+    if authorization != f"Bearer {TOKEN}":
+        raise HTTPException(401, "Unauthorised.")
+    submitted = payload.smiles.strip()
+    mol = Chem.MolFromSmiles(submitted)
+    if mol is None:
+        raise HTTPException(422, "RDKit could not parse this SMILES string.")
+    canonical = Chem.MolToSmiles(mol, canonical=True, isomericSmiles=True)
+    formula = rdMolDescriptors.CalcMolFormula(mol)
+    try:
+        inchi = Chem.MolToInchi(mol)
+        inchikey = Chem.MolToInchiKey(mol)
+    except Exception:
+        inchi, inchikey = None, None
+    descriptors = {
+        "molecular_weight": round(Descriptors.MolWt(mol), 4),
+        "exact_mass": round(Descriptors.ExactMolWt(mol), 5),
+        "logp": round(Crippen.MolLogP(mol), 4),
+        "tpsa": round(rdMolDescriptors.CalcTPSA(mol), 3),
+        "h_bond_donors": int(Lipinski.NumHDonors(mol)),
+        "h_bond_acceptors": int(Lipinski.NumHAcceptors(mol)),
+        "rotatable_bonds": int(Lipinski.NumRotatableBonds(mol)),
+        "heavy_atoms": int(mol.GetNumHeavyAtoms()),
+        "formal_charge": int(Chem.GetFormalCharge(mol)),
+        "fraction_csp3": round(rdMolDescriptors.CalcFractionCSP3(mol), 4),
+        "rings": int(rdMolDescriptors.CalcNumRings(mol)),
+    }
+    svg = None
+    if getattr(payload, "include_2d", False):
+        try:
+            svg = Draw.MolToImage(mol, size=(600, 400), kekulize=True)
+            import io
+            from PIL import Image
+            buffer = io.BytesIO()
+            svg.save(buffer, format="PNG")
+            # Existing UI expects SVG; generate actual SVG with RDKit drawer.
+            from rdkit.Chem.Draw import rdMolDraw2D
+            drawer = rdMolDraw2D.MolDraw2DSVG(600, 400)
+            drawer.DrawMolecule(mol)
+            drawer.FinishDrawing()
+            svg = drawer.GetDrawingText()
+        except Exception:
+            svg = None
+    return {
+        "submitted_smiles": submitted,
+        "canonical_isomeric_smiles": canonical,
+        "canonical_smiles": Chem.MolToSmiles(mol, canonical=True, isomericSmiles=False),
+        "inchi": inchi,
+        "inchikey": inchikey,
+        "formula": formula,
+        "descriptors": descriptors,
+        "standardisation": {
+            "rdkit_version": rdBase.rdkitVersion,
+            "standardisation_pipeline": "RDKit parse, sanitise and canonicalise; no salt/tautomer/protonation transformations",
+            "warning": "Canonicalisation does not establish identity, activity, purity or stereochemical correctness."
+        },
+        "evidence_class": "computed_structure_descriptors",
+        "depiction_svg": svg,
     }
