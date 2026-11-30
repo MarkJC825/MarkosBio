@@ -16,7 +16,7 @@ const TABLES: Record<RegistryKey, { table: string; fields: Record<string, string
   },
   targets: {
     table: "targets",
-    fields: { programmeId: "programme_id", name: "preferred_name", gene: "gene_symbol", organism: "organism", taxonId: "taxon_id", uniprot: "uniprot_accession", targetClass: "target_class", proteinSequence: "protein_sequence", sequenceSource: "structure_source", structureAccession: "structure_accession", structureSource: "structure_source", structureVersion: "structure_version", rationale: "biological_rationale", evidenceStatus: "validation_status" },
+    fields: { programmeId: "programme_id", name: "preferred_name", gene: "gene_symbol", organism: "organism", taxonId: "taxon_id", uniprot: "uniprot_accession", targetClass: "target_class", proteinSequence: "protein_sequence", structureAccession: "structure_accession", structureSource: "structure_source", structureVersion: "structure_version", rationale: "biological_rationale", evidenceStatus: "validation_status" },
     required: ["name", "organism"],
     path: "/targets",
   },
@@ -34,7 +34,7 @@ const TABLES: Record<RegistryKey, { table: string; fields: Record<string, string
   },
   experiments: {
     table: "experiments",
-    fields: { programmeId: "programme_id", name: "name", type: "experiment_type", protocol: "protocol_name", system: "biological_system", controls: "controls", conditions: "conditions", replicates: "replicate_design", status: "status", result: "limitations", limitations: "limitations", date: "performed_on" },
+    fields: { programmeId: "programme_id", name: "name", type: "experiment_type", protocol: "protocol_name", system: "biological_system", controls: "controls", conditions: "conditions", replicates: "replicate_design", status: "status", limitations: "limitations", date: "performed_on" },
     required: ["name", "type"],
     path: "/experiments",
   },
