@@ -80,12 +80,15 @@ export async function createEvidenceRelationship(input: RelationshipInput) {
   if(programmeId && target.programme_id && programmeId!==target.programme_id)
     return {ok:false as const,message:"The selected programme does not match the target record."};
   for(const versionId of [input.sourceVersionId,input.targetVersionId].filter(Boolean) as string[]) {
-    const {data:version}=await ctx.supabase.from("record_versions").select("id,organisation_id,entity_type,entity_id")
+    const versionsTable = ctx.supabase.from("record_versions") as unknown as { select: (columns: string) => { eq: (column: string, value: string) => { eq: (column: string, value: string) => { maybeSingle: () => Promise<{ data: unknown; error: unknown }> } } } };
+    const {data:versionData}=await versionsTable.select("id,organisation_id,entity_type,entity_id")
       .eq("id",versionId).eq("organisation_id",ctx.organisationId).maybeSingle();
+    const version = versionData as {entity_type:string;entity_id:string} | null;
     const expected = versionId===input.sourceVersionId ? {type:entityTables[input.sourceType],id:input.sourceId} : {type:entityTables[input.targetType],id:input.targetId};
     if(!version || version.entity_type!==expected.type || version.entity_id!==expected.id)return {ok:false as const,message:"A selected version must belong to the exact record it is pinned to."};
   }
-  const {data,error}=await ctx.supabase.from("evidence_relationships").insert({
+  const relationshipTable = ctx.supabase.from("evidence_relationships") as unknown as { insert: (values: Record<string, unknown>) => { select: (columns: string) => { single: () => Promise<{data: unknown;error: unknown}> } } };
+  const {data,error}=await relationshipTable.insert({
     organisation_id:ctx.organisationId,programme_id:programmeId,
     source_type:input.sourceType,source_id:input.sourceId,source_version_id:input.sourceVersionId||null,
     target_type:input.targetType,target_id:input.targetId,target_version_id:input.targetVersionId||null,
