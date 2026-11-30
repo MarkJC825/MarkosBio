@@ -33,6 +33,8 @@ export async function signInWithPassword(formData: FormData) {
 
 export async function signUpWithPassword(formData: FormData) {
   const { email, password } = readCredentials(formData);
+  // Controlled first-owner bootstrap only. Public self-service registration stays closed.
+  if (email !== "marksserugo15@gmail.com") redirect("/login?error=signup_restricted");
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({ email, password });
   if (error) {
