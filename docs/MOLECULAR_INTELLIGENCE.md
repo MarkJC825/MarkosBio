@@ -14,3 +14,4 @@ Migration `0003_molecular_analysis_provenance.sql` stores the submitted and cano
 
 ## Known limitations
 The first pipeline does not perform salt/solvent removal, tautomer canonicalisation, charge normalisation, parent selection, stereochemical curation or duplicate resolution beyond the reported InChIKey. RDKit values are computational descriptors. Tanimoto similarity is not biological activity or novelty evidence.
+\n## Service authentication\nAll analysis endpoints require a bearer token. Set `CHEMISTRY_SERVICE_TOKEN` on the container and the matching `CHEMINFORMATICS_SERVICE_TOKEN` in Vercel. The Next.js proxy does not expose this secret to the browser. The health endpoint is intentionally unauthenticated and returns version/health metadata only.\n
