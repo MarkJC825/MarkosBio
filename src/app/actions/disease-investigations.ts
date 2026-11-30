@@ -1,0 +1,103 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+
+export type DiseaseInvestigationInput = {
+  id?: string;
+  name: string;
+  disease: string;
+  pathogen?: string;
+  pathogenType?: string;
+  geographicScope?: string;
+  population?: string;
+  researchQuestion?: string;
+  evidenceSummary?: string;
+  sourceReferences?: string;
+  confidence?: string;
+  priority?: string;
+  status?: string;
+  createdAt?: string;
+};
+
+async function context() {
+  const supabase = await createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) return { error: "Sign in before using the research database." as const };
+  const { data, error } = await supabase.from("organisation_memberships").select("organisation_id").eq("user_id", user.id);
+  if (error) return { error: "Could not resolve your research workspace." as const };
+  if (!data?.length) return { error: "No research workspace is linked to this account. Complete workspace onboarding first." as const };
+  if (data.length !== 1) return { error: "This account belongs to multiple workspaces. Select an active workspace before continuing." as const };
+  return { supabase, user, organisationId: data[0].organisation_id };
+}
+
+function mapInput(input: DiseaseInvestigationInput) {
+  return {
+    ...(input.id ? { id: input.id } : {}),
+    name: input.name.trim(),
+    disease: input.disease.trim(),
+    pathogen: input.pathogen?.trim() || null,
+    pathogen_type: input.pathogenType || "unknown",
+    geographic_scope: input.geographicScope?.trim() || null,
+    population: input.population?.trim() || null,
+    research_question: input.researchQuestion?.trim() || null,
+    evidence_summary: input.evidenceSummary?.trim() || null,
+    source_references: input.sourceReferences?.trim() || null,
+    confidence: input.confidence || "unassessed",
+    priority: input.priority || "routine",
+    status: input.status || "proposed",
+    ...(input.createdAt ? { created_at: input.createdAt } : {}),
+  };
+}
+
+export async function listDiseaseInvestigations() {
+  const c = await context();
+  if ("error" in c) return { ok: false as const, message: c.error };
+  const { data, error } = await c.supabase.from("disease_investigations").select("*")
+    .eq("organisation_id", c.organisationId).order("created_at", { ascending: false });
+  if (error) return { ok: false as const, message: "Could not load disease investigations from Supabase." };
+  return { ok: true as const, records: data ?? [] };
+}
+
+export async function createDiseaseInvestigation(input: DiseaseInvestigationInput) {
+  if (!input.name?.trim() || !input.disease?.trim()) return { ok: false as const, message: "Investigation title and disease are required." };
+  const c = await context();
+  if ("error" in c) return { ok: false as const, message: c.error };
+  const { data, error } = await c.supabase.from("disease_investigations").insert({
+    ...mapInput(input), organisation_id: c.organisationId, created_by: c.user.id,
+  }).select("*").single();
+  if (error) return { ok: false as const, message: "Could not save the investigation. Check your workspace permissions and field values." };
+  revalidatePath("/disease-intelligence");
+  return { ok: true as const, record: data };
+}
+
+export async function deleteDiseaseInvestigation(id: string) {
+  const c = await context();
+  if ("error" in c) return { ok: false as const, message: c.error };
+  const { data, error } = await c.supabase.from("disease_investigations").delete()
+    .eq("id", id).eq("organisation_id", c.organisationId).select("id").maybeSingle();
+  if (error || !data) return { ok: false as const, message: "Could not delete this record. Check your workspace role." };
+  revalidatePath("/disease-intelligence");
+  return { ok: true as const };
+}
+
+export async function importDiseaseInvestigations(inputs: DiseaseInvestigationInput[]) {
+  if (!Array.isArray(inputs) || inputs.length === 0 || inputs.length > 500) {
+    return { ok: false as const, message: "Select between 1 and 500 legacy investigations to transfer." };
+  }
+  if (inputs.some(x => !x.id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(x.id) || !x.name?.trim() || !x.disease?.trim())) {
+    return { ok: false as const, message: "A legacy record has an invalid UUID, title or disease. Nothing was transferred." };
+  }
+  const c = await context();
+  if ("error" in c) return { ok: false as const, message: c.error };
+  const rows = inputs.map(input => ({
+    ...mapInput(input), organisation_id: c.organisationId, created_by: c.user.id,
+  }));
+  const { error } = await c.supabase.from("disease_investigations").upsert(rows, { onConflict: "id", ignoreDuplicates: true });
+  if (error) return { ok: false as const, message: "The transfer did not complete. Your browser copy has been retained." };
+  const { count, error: verifyError } = await c.supabase.from("disease_investigations").select("id", { count: "exact", head: true })
+    .eq("organisation_id", c.organisationId).in("id", inputs.map(x => x.id!));
+  if (verifyError || count !== inputs.length) return { ok: false as const, message: "Transfer submitted but verification did not confirm every record. Your browser copy has been retained; retry safely." };
+  revalidatePath("/disease-intelligence");
+  return { ok: true as const, count };
+}
