@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState } from "react";\nimport { makeId,useDemo } from "@/components/demo-provider";
 import Link from "next/link";
 import { ArrowLeft, Atom, Copy, FlaskConical, LoaderCircle, ShieldAlert } from "lucide-react";
 
@@ -9,9 +9,9 @@ type ChemistryResult = {
 };
 const examples=[{label:"Ethanol",smiles:"CCO"},{label:"Aspirin",smiles:"CC(=O)Oc1ccccc1C(=O)O"},{label:"Caffeine",smiles:"Cn1c(=O)c2c(ncn2C)n(C)c1=O"}];
 export default function MolecularWorkbench(){
- const [smiles,setSmiles]=useState("");const [result,setResult]=useState<ChemistryResult|null>(null);const [error,setError]=useState("");const [busy,setBusy]=useState(false);
+ const [smiles,setSmiles]=useState("");const [result,setResult]=useState<ChemistryResult|null>(null);const [error,setError]=useState("");const [busy,setBusy]=useState(false);const [savedMessage,setSavedMessage]=useState("");const {data,add}=useDemo();
  async function analyse(){setBusy(true);setError("");setResult(null);try{const response=await fetch("/api/chemistry/standardise",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({smiles,include_2d:true})});const payload=await response.json();if(!response.ok)throw new Error(payload.error||payload.detail||"Molecule processing failed.");setResult(payload);}catch(e){setError(e instanceof Error?e.message:"Unexpected processing error.");}finally{setBusy(false);}}
- function copy(value:string){void navigator.clipboard?.writeText(value);}
+ function saveToWorkspace(){if(!result)return;const existing=data.compounds.find(c=>c.inchiKey&&c.inchiKey===result.inchikey);const compoundId=existing?.id||makeId();if(!existing){add("compounds",{id:compoundId,programmeId:"",name:result.formula+" · "+(result.inchikey||"molecule").slice(0,8),smiles:result.canonical_isomeric_smiles,inchiKey:result.inchikey||"",formula:result.formula,source:"manual",reference:"",evidenceStatus:"computational_hypothesis",notes:"Registered from RDKit molecular workbench. Descriptors are calculated, not experimental. "+result.standardisation.warning,createdAt:new Date().toISOString()});}add("molecularAnalyses",{id:makeId(),compoundId,submittedSmiles:result.submitted_smiles,canonicalSmiles:result.canonical_isomeric_smiles,inchikey:result.inchikey||"",inchi:result.inchi||"",formula:result.formula,descriptors:result.descriptors,rdkitVersion:result.standardisation.rdkit_version,pipeline:result.standardisation.standardisation_pipeline,createdAt:new Date().toISOString()});setSavedMessage(existing?"Analysis saved against the existing compound record.":"Compound and molecular analysis saved to this browser workspace.");}\n function copy(value:string){void navigator.clipboard?.writeText(value);}
  return <main className="min-h-screen bg-[#071016] text-[#e7eff0]">
   <header className="border-b border-[#203039] px-5 py-4 md:px-10"><div className="mx-auto flex max-w-6xl items-center justify-between"><Link href="/" className="flex items-center gap-3 text-sm text-[#aabcc2] hover:text-white"><ArrowLeft size={16}/> Discovery OS</Link><span className="text-[10px] tracking-[.2em] text-[#78b8b3]">MARKOS BIO · MOLECULAR INTELLIGENCE</span></div></header>
   <section className="mx-auto max-w-6xl px-5 py-10 md:px-10">
@@ -31,7 +31,7 @@ export default function MolecularWorkbench(){
       {result.depiction_svg&&<div className="rounded bg-white p-2"><img src={"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(result.depiction_svg)} alt="RDKit-generated two-dimensional molecular structure" className="mx-auto max-h-64 w-full object-contain"/></div>}
       <div className="space-y-2">{[["Canonical isomeric SMILES",result.canonical_isomeric_smiles],["InChIKey",result.inchikey||"Unavailable"],["InChI",result.inchi||"Unavailable"]].map(([label,value])=><div key={label} className="rounded border border-[#293b43] p-3"><div className="mb-1 flex items-center justify-between text-[10px] text-[#89a2aa]"><span>{label}</span><button onClick={()=>copy(value)} aria-label={"Copy "+label}><Copy size={13}/></button></div><code className="break-all text-[11px] text-[#d0dedf]">{value}</code></div>)}</div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{Object.entries(result.descriptors).map(([key,value])=><div key={key} className="rounded border border-[#293b43] p-3"><div className="text-[10px] text-[#8ba3aa]">{key.replaceAll("_"," ")}</div><div className="mt-1 font-mono text-sm text-[#d8e7e5]">{value}</div></div>)}</div>
-      <p className="text-[10px] text-[#81989e]">RDKit {result.standardisation.rdkit_version} · {result.standardisation.standardisation_pipeline}</p>
+      <p className="text-[10px] text-[#81989e]">RDKit {result.standardisation.rdkit_version} · {result.standardisation.standardisation_pipeline}</p>\n      <button onClick={saveToWorkspace} className="w-full rounded-md border border-[#6da69e] px-4 py-2.5 text-xs font-semibold text-[#a8d8ce] hover:bg-[#132b2b]">Save compound and analysis to workspace</button>{savedMessage&&<p role="status" className="text-xs text-[#9fd2b8]">{savedMessage} <Link href="/compounds" className="underline">Open compound registry</Link></p>}
      </div>}
     </section>
    </div>
