@@ -1,7 +1,7 @@
 "use client";
 import { createContext,useContext,useEffect,useMemo,useState,type ReactNode } from "react";
 export type Programme={id:string;name:string;diseaseArea:string;stage:string;status:string;question:string;rationale:string;createdAt:string};
-export type Target={id:string;programmeId:string;name:string;gene:string;organism:string;uniprot:string;targetClass:string;rationale:string;evidenceStatus:string;createdAt:string};
+export type Target={id:string;programmeId:string;name:string;gene:string;organism:string;uniprot:string;targetClass:string;taxonId?:string;proteinSequence?:string;sequenceSource?:string;structureAccession?:string;structureSource?:string;structureVersion?:string;rationale:string;evidenceStatus:string;createdAt:string};
 export type Compound={id:string;programmeId:string;name:string;smiles:string;inchiKey:string;formula:string;source:string;reference:string;evidenceStatus:string;notes:string;createdAt:string};
 export type Evidence={id:string;programmeId:string;title:string;type:string;doi:string;url:string;year:string;summary:string;createdAt:string};
 export type Experiment={id:string;programmeId:string;name:string;type:string;protocol:string;system:string;controls:string;conditions:string;replicates:string;status:string;result:string;limitations:string;date:string;createdAt:string};
