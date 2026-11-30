@@ -27,8 +27,9 @@ async function getContext() {
   const { data, error } = await supabase.from("organisation_memberships")
     .select("organisation_id").eq("user_id", user.id);
   if (error || !data?.length) return { error: "A MARKOS BIO research workspace is required." as const };
-  if (data.length !== 1) return { error: "Select one active research workspace before saving records." as const };
-  return { supabase, user, organisationId: data[0].organisation_id };
+  const memberships = data as unknown as { organisation_id: string }[];
+  if (memberships.length !== 1) return { error: "Select one active research workspace before saving records." as const };
+  return { supabase, user, organisationId: memberships[0].organisation_id };
 }
 
 export async function listBiologicalRecords() {
