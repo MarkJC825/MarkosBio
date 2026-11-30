@@ -1,5 +1,5 @@
-import "./similarity.css";
 "use client";
+import "./similarity.css";
 import {useMemo,useState} from "react";
 import Link from "next/link";
 import {ArrowLeft,Search,AlertTriangle,Copy,SlidersHorizontal} from "lucide-react";
