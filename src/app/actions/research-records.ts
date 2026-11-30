@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 
-type RegistryKey = "programmes" | "targets" | "compounds" | "evidence" | "experiments";
+type RegistryKey = "programmes" | "targets" | "compounds" | "evidence" | "experiments" | "screenJobs" | "candidateAssessments";
 
 type InputRecord = Record<string, unknown>;
 
