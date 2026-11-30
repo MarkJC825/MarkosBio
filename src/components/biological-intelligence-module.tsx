@@ -46,10 +46,10 @@ export function BiologicalIntelligenceModule() {
   async function refresh() {
     const result=await listBiologicalRecords();
     if(result.ok) setRecords(result.records as RecordRow[]);
-    else setNotice(result.message);
+    else setNotice(result.message ?? "Could not load biological records.");
     const variantResult=await listPathogenVariants();
     if(variantResult.ok) setVariants(variantResult.records as VariantRow[]);
-    else setNotice(variantResult.message);
+    else setNotice(variantResult.message ?? "Could not load pathogen variant records.");
   }
   useEffect(()=>{void refresh();},[]);
 
