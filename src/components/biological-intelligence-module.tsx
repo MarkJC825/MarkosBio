@@ -159,7 +159,7 @@ export function BiologicalIntelligenceModule() {
         event.preventDefault();setBusy(true);setNotice("");
         const result=await createPathogenVariant({...variantForm,position:Number(variantForm.position)});
         setBusy(false);
-        if(!result.ok){setNotice(result.message);return;}
+        if(!result.ok){setNotice(result.message ?? "Could not save the pathogen variant.");return;}
         setVariantForm({diseaseInvestigationId:"",organism:"",geneSymbol:"",referenceAccession:"",genomeAssembly:"",variantIdentifier:"",position:"",referenceAllele:"",alternateAllele:"",consequence:"",evidenceClass:"unassessed",sourceReference:"",notes:""});
         setNotice("Source-backed pathogen variant saved.");await refresh();
       }}>
