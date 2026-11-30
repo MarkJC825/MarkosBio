@@ -23,6 +23,12 @@ const REPORT_TABLES=[
   ["stage-gate decisions","stage_gate_decisions"],
 ] as const;
 
+type DbClient=Awaited<ReturnType<typeof createClient>>;
+async function loadOrgRows(client:DbClient,table:string,org:string,limit:number){
+ const source=client.from(table as never) as unknown as {select:(columns:string)=>{eq:(column:string,value:string)=>{order:(column:string,options:{ascending:boolean})=>{limit:(count:number)=>Promise<{data:unknown[]|null;error:unknown}>}}}};
+ return source.select("*").eq("organisation_id",org).order("created_at",{ascending:false}).limit(limit);
+}
+
 export async function getResearchPortfolioReport(){
  const supabase=await createClient();
  const {data:{user},error:authError}=await supabase.auth.getUser();
@@ -32,7 +38,7 @@ export async function getResearchPortfolioReport(){
  if(memberships.length!==1)return{ok:false as const,message:"Select one active research workspace before reporting."};
  const org=memberships[0].organisation_id;
  const results=await Promise.all(REPORT_TABLES.map(async([label,table])=>{
-  const {data,error}=await supabase.from(table as never).select("*").eq("organisation_id",org).order("created_at",{ascending:false}).limit(1000);
+  const {data,error}=await loadOrgRows(supabase,table,org,1000);
   return{label,table,rows:(data??[]) as Record<string,unknown>[],error:Boolean(error)};
  }));
  const {data:audit,error:auditError}=await supabase.from("audit_events").select("id,action,entity_type,entity_id,actor_id,occurred_at,change_summary").eq("organisation_id",org).order("occurred_at",{ascending:false}).limit(100);
