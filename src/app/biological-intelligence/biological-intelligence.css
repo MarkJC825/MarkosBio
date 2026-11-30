@@ -1,0 +1,38 @@
+.biology-page{min-height:100vh;background:#080d12;color:#e8eef2;padding:32px max(20px,calc((100vw - 1040px)/2));font-family:'DM Sans',sans-serif}
+.biology-header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #20303a;padding-bottom:18px}
+.biology-header>a{display:flex;align-items:center;gap:8px;color:#9aabb5;text-decoration:none;font-size:12px}
+.biology-header>div{display:flex;align-items:center;gap:8px;color:#67c6d0;font:700 12px Manrope,sans-serif;letter-spacing:1px}
+.biology-header span{color:#80919b;font:10px 'DM Mono',monospace}
+.biology-hero{max-width:780px;padding:54px 0 26px}
+.biology-hero small{color:#67c6d0;font:10px 'DM Mono',monospace;letter-spacing:1.5px}
+.biology-hero h1{font:700 clamp(30px,5vw,44px) Manrope,sans-serif;letter-spacing:-1.3px;margin:12px 0}
+.biology-hero p{color:#9aaab4;font-size:14px;line-height:1.8}
+.biology-panel,.biology-results,.biology-records{background:#101820;border:1px solid #23323c;border-radius:12px;padding:22px;margin:14px 0}
+.biology-tabs{display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap}
+.biology-tabs button{display:flex;align-items:center;gap:8px;background:#0b1319;color:#9aabb5;border:1px solid #2a3a45;border-radius:7px;padding:10px 13px;font-size:12px}
+.biology-tabs button.active{background:#17343a;border-color:#67c6d0;color:#b8eef0}
+.biology-input-label{display:grid;gap:10px;font-size:13px;font-weight:700}
+.biology-input-label textarea{width:100%;min-height:190px;background:#080f15;border:1px solid #2a3a45;border-radius:8px;color:#d8e7eb;padding:14px;font:12px/1.8 'DM Mono',monospace;resize:vertical}
+.biology-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0}
+.biology-form-grid label{display:grid;gap:6px;color:#aebbc2;font-size:11px}
+.biology-form-grid input,.biology-search input{width:100%;background:#080f15;border:1px solid #2a3a45;border-radius:7px;color:#e8eef2;padding:10px;font-size:12px;min-width:0}
+.biology-form-grid .wide{grid-column:1/-1}
+.biology-primary{display:inline-flex;align-items:center;gap:8px;background:#67c6d0;color:#071116;border:0;border-radius:7px;padding:11px 15px;font-size:12px;font-weight:700;margin-top:8px}
+.biology-primary:disabled{opacity:.45;cursor:not-allowed}
+.biology-notice{margin:12px 0;padding:12px 14px;border:1px solid #34515a;background:#102128;color:#b8d9dc;border-radius:8px;font-size:12px}
+.biology-result-head,.biology-result-head>div{display:flex;align-items:center;gap:10px}
+.biology-result-head{justify-content:space-between;flex-wrap:wrap}
+.biology-result-head>div{color:#8bc8a7}.biology-result-head>span{font:10px 'DM Mono',monospace;color:#9aabb5;overflow-wrap:anywhere}
+.biology-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0}
+.biology-metrics div{background:#0b1319;border:1px solid #1e2d36;border-radius:8px;padding:13px}
+.biology-metrics small{display:block;color:#8c9ca6;font-size:10px;margin-bottom:7px}.biology-metrics b{font:700 20px Manrope,sans-serif}
+.biology-results p{color:#b1bdc4;font-size:11px;line-height:1.65}.biology-results .biology-warning{color:#e5c78b}
+.biology-records-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.biology-records-head h2{font:600 17px Manrope;margin:0 0 5px}.biology-records-head p{font-size:11px;color:#8c9ca6;margin:0}
+.biology-records-head>span{display:flex;align-items:center;gap:7px;color:#a9c9ce;font-size:11px}
+.biology-search{display:flex;align-items:center;gap:8px;margin:18px 0;color:#8c9ca6}
+.biology-record{display:flex;justify-content:space-between;gap:14px;padding:14px 0;border-top:1px solid #23323c}
+.biology-record>div{display:grid;gap:5px;min-width:0}.biology-record small{color:#67c6d0;font:9px 'DM Mono',monospace;text-transform:uppercase}.biology-record b{font-size:13px}.biology-record span,.biology-record time{color:#8c9ca6;font-size:10px;overflow-wrap:anywhere}
+.biology-empty{display:grid;justify-items:center;text-align:center;gap:8px;padding:32px 12px;color:#8c9ca6;font-size:12px}.biology-empty b{color:#d8e7eb}.biology-empty p{margin:0}
+.biology-footer{display:flex;align-items:flex-start;gap:8px;color:#8c9ca6;font-size:10px;line-height:1.7;padding:18px 0}
+@media(max-width:620px){.biology-header{align-items:flex-start;flex-direction:column;gap:12px}.biology-panel,.biology-results,.biology-records{padding:15px}.biology-form-grid,.biology-metrics{grid-template-columns:1fr}.biology-records-head{align-items:flex-start;flex-direction:column}.biology-record{flex-direction:column}}
