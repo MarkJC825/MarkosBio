@@ -79,6 +79,6 @@ export async function decideStageGate(input:{decisionId:string;status:"approved"
  if(!allowed(c.role,["owner","admin","principal_investigator","reviewer"]))return{ok:false as const,message:"Only an authorised reviewer can decide a stage gate."};
  if(!input.decisionId||input.rationale.trim().length<5)return{ok:false as const,message:"A review decision and written rationale are required."};
  const rpcClient=c.supabase as unknown as {rpc:(name:string,args:Record<string,unknown>)=>Promise<{error:unknown}>};const {error}=await rpcClient.rpc("decide_stage_gate",{p_decision_id:input.decisionId,p_status:input.status,p_rationale:input.rationale.trim(),p_conditions:input.conditions});
- if(error)return{ok:false as const,message:error.message||"Could not record the independent stage-gate decision."};
+ if(error)return{ok:false as const,message:error instanceof Error?error.message:"Could not record the independent stage-gate decision."};
  revalidatePath("/research-governance");revalidatePath("/research-reporting");revalidatePath("/stage-gates");return{ok:true as const};
 }
