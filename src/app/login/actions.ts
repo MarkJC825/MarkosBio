@@ -2,12 +2,45 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
-export async function requestSignIn(formData: FormData) {
+function readCredentials(formData: FormData) {
   const email = String(formData.get("email") || "").trim().toLowerCase();
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) redirect("/login?error=invalid_email");
+  const password = String(formData.get("password") || "");
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    redirect("/login?error=invalid_email");
+  }
+  if (password.length < 8 || password.length > 128) {
+    redirect("/login?error=invalid_password");
+  }
+  return { email, password };
+}
+
+export async function signInWithPassword(formData: FormData) {
+  const { email, password } = readCredentials(formData);
   const supabase = await createClient();
-  const origin = process.env.NEXT_PUBLIC_SITE_URL || process.env.VERCEL_URL && "https://" + process.env.VERCEL_URL || "http://localhost:3000";
-  const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: origin + "/auth/callback" } });
-  if (error) redirect("/login?error=send_failed");
-  redirect("/login?sent=1");
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error || !data.user) redirect("/login?error=credentials");
+
+  const { data: membership, error: membershipError } = await supabase
+    .from("organisation_memberships")
+    .select("id")
+    .eq("user_id", data.user.id)
+    .limit(1)
+    .maybeSingle();
+
+  if (membershipError) redirect("/login?error=workspace_lookup");
+  redirect(membership ? "/programmes" : "/onboarding");
+}
+
+export async function signUpWithPassword(formData: FormData) {
+  const { email, password } = readCredentials(formData);
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signUp({ email, password });
+  if (error) {
+    if (/already registered|already been registered/i.test(error.message)) {
+      redirect("/login?error=account_exists");
+    }
+    redirect("/login?error=signup_failed");
+  }
+  if (data.session) redirect("/onboarding");
+  redirect("/login?notice=confirmation_required");
 }
