@@ -3,12 +3,13 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, Database, Dna, FileCheck2, RefreshCw, Save, Search, ShieldAlert } from "lucide-react";
-import { createBiologicalRecord, listBiologicalRecords } from "@/app/actions/biological-records";
+import { createBiologicalRecord, listBiologicalRecords, createPathogenVariant, listPathogenVariants } from "@/app/actions/biological-records";
 
 type RecordRow = {
   id:string; record_type:string; label:string; organism:string|null; accession:string|null;
   sha256:string; validation_method:string; created_at:string; validation_summary:Record<string,unknown>;
 };
+type VariantRow = {id:string;organism:string;reference_accession:string;variant_identifier:string;position:number;reference_allele:string;alternate_allele:string;evidence_class:string;source_reference:string;created_at:string};
 type SequenceResult = {
   valid:boolean; header:string|null; sequence:string; length:number; ambiguousResidues:number;
   composition:Record<string,number>; sha256:string; validation:string; method:string;
@@ -34,6 +35,8 @@ export function BiologicalIntelligenceModule() {
   const [sequenceResult,setSequenceResult]=useState<SequenceResult|null>(null);
   const [structureResult,setStructureResult]=useState<StructureResult|null>(null);
   const [records,setRecords]=useState<RecordRow[]>([]);
+  const [variants,setVariants]=useState<VariantRow[]>([]);
+  const [variantForm,setVariantForm]=useState({diseaseInvestigationId:"",organism:"",geneSymbol:"",referenceAccession:"",genomeAssembly:"",variantIdentifier:"",position:"",referenceAllele:"",alternateAllele:"",consequence:"",evidenceClass:"unassessed",sourceReference:"",notes:""});
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState("");
   const [query,setQuery]=useState("");
@@ -42,6 +45,9 @@ export function BiologicalIntelligenceModule() {
     const result=await listBiologicalRecords();
     if(result.ok) setRecords(result.records as RecordRow[]);
     else setNotice(result.message);
+    const variantResult=await listPathogenVariants();
+    if(variantResult.ok) setVariants(variantResult.records as VariantRow[]);
+    else setNotice(variantResult.message);
   }
   useEffect(()=>{void refresh();},[]);
 
@@ -133,6 +139,33 @@ export function BiologicalIntelligenceModule() {
       <label className="biology-search"><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search records…"/></label>
       {filtered.length===0?<div className="biology-empty"><RefreshCw size={19}/><b>No biological records found</b><p>Validate and save a protein sequence or structure to create the first record.</p></div>:
         filtered.map(row=><article className="biology-record" key={row.id}><div><small>{row.record_type.replaceAll("_"," ")} · {row.organism||"Organism not specified"}</small><b>{row.label}</b><span>{row.accession||"No accession"} · SHA-256 {row.sha256.slice(0,16)}…</span></div><time>{new Date(row.created_at).toLocaleDateString()}</time></article>)}
+    </section>
+    <section className="biology-records">
+      <div className="biology-records-head"><div><h2>Pathogen variant evidence register</h2><p>Curate source-backed genomic variants linked to a disease investigation. This is not live genomic surveillance.</p></div><span>{variants.length} variants</span></div>
+      <form className="biology-variant-form" onSubmit={async event=>{
+        event.preventDefault();setBusy(true);setNotice("");
+        const result=await createPathogenVariant({...variantForm,position:Number(variantForm.position)});
+        setBusy(false);
+        if(!result.ok){setNotice(result.message);return;}
+        setVariantForm({diseaseInvestigationId:"",organism:"",geneSymbol:"",referenceAccession:"",genomeAssembly:"",variantIdentifier:"",position:"",referenceAllele:"",alternateAllele:"",consequence:"",evidenceClass:"unassessed",sourceReference:"",notes:""});
+        setNotice("Source-backed pathogen variant saved.");await refresh();
+      }}>
+        <label>Disease investigation UUID *<input required value={variantForm.diseaseInvestigationId} onChange={e=>setVariantForm(p=>({...p,diseaseInvestigationId:e.target.value}))} placeholder="UUID from Disease Intelligence"/></label>
+        <label>Organism *<input required value={variantForm.organism} onChange={e=>setVariantForm(p=>({...p,organism:e.target.value}))} placeholder="Pathogen scientific name"/></label>
+        <label>Gene / locus<input value={variantForm.geneSymbol} onChange={e=>setVariantForm(p=>({...p,geneSymbol:e.target.value}))}/></label>
+        <label>Reference accession *<input required value={variantForm.referenceAccession} onChange={e=>setVariantForm(p=>({...p,referenceAccession:e.target.value}))} placeholder="Reference genome accession"/></label>
+        <label>Genome assembly<input value={variantForm.genomeAssembly} onChange={e=>setVariantForm(p=>({...p,genomeAssembly:e.target.value}))} placeholder="Assembly / reference version"/></label>
+        <label>Variant identifier *<input required value={variantForm.variantIdentifier} onChange={e=>setVariantForm(p=>({...p,variantIdentifier:e.target.value}))} placeholder="HGVS or source identifier"/></label>
+        <label>Coordinate position *<input required type="number" min="1" step="1" value={variantForm.position} onChange={e=>setVariantForm(p=>({...p,position:e.target.value}))}/></label>
+        <label>Reference allele *<input required value={variantForm.referenceAllele} onChange={e=>setVariantForm(p=>({...p,referenceAllele:e.target.value}))}/></label>
+        <label>Alternate allele *<input required value={variantForm.alternateAllele} onChange={e=>setVariantForm(p=>({...p,alternateAllele:e.target.value}))}/></label>
+        <label>Consequence<input value={variantForm.consequence} onChange={e=>setVariantForm(p=>({...p,consequence:e.target.value}))} placeholder="Reported consequence"/></label>
+        <label>Evidence classification<select value={variantForm.evidenceClass} onChange={e=>setVariantForm(p=>({...p,evidenceClass:e.target.value}))}>{["unassessed","reported","literature_supported","computational_hypothesis","experimentally_observed","independently_replicated"].map(x=><option key={x}>{x}</option>)}</select></label>
+        <label className="wide">Source reference *<input required value={variantForm.sourceReference} onChange={e=>setVariantForm(p=>({...p,sourceReference:e.target.value}))} placeholder="DOI, publication, accession record or official dataset URL"/></label>
+        <label className="wide">Notes<textarea rows={2} value={variantForm.notes} onChange={e=>setVariantForm(p=>({...p,notes:e.target.value}))}/></label>
+        <button className="biology-primary" type="submit" disabled={busy}>{busy?"Saving…":"Save variant record"}</button>
+      </form>
+      {variants.map(row=><article className="biology-record" key={row.id}><div><small>{row.organism} · {row.reference_accession}</small><b>{row.variant_identifier}</b><span>Position {row.position}: {row.reference_allele} → {row.alternate_allele} · {row.evidence_class} · {row.source_reference}</span></div><time>{new Date(row.created_at).toLocaleDateString()}</time></article>)}
     </section>
     <footer className="biology-footer"><ShieldAlert size={14}/> Basic input integrity checks do not establish sequence identity, biological function, structural quality, target validity or suitability for downstream experiments.</footer>
   </main>;
