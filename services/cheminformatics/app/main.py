@@ -427,6 +427,7 @@ def registry_similarity(
     results: list[dict[str, Any]] = []
     invalid: list[dict[str, str]] = []
     seen_ids: set[str] = set()
+    valid_candidate_count = 0
 
     for candidate in payload.candidates:
         if candidate.id in seen_ids:
@@ -446,6 +447,7 @@ def registry_similarity(
             })
             continue
 
+        valid_candidate_count += 1
         fingerprint = generator.GetFingerprint(molecule)
         score = float(DataStructs.TanimotoSimilarity(
             query_fingerprint, fingerprint
@@ -466,7 +468,6 @@ def registry_similarity(
     results.sort(
         key=lambda item: (-item["tanimoto_similarity"], item["name"].casefold())
     )
-    valid_count = len(seen_ids) - len(invalid)
     return {
         "status": "completed",
         "method": (
@@ -482,7 +483,7 @@ def registry_similarity(
             "sha256": sha256_text(payload.query_smiles),
         },
         "candidate_count": len(payload.candidates),
-        "valid_candidate_count": valid_count,
+        "valid_candidate_count": valid_candidate_count,
         "invalid_candidates": invalid,
         "threshold": payload.threshold,
         "results": results,
