@@ -20,7 +20,7 @@ WORKER = os.getenv("SCIENTIFIC_WORKER_ID", "worker-" + str(uuid4()))
 LEASE = min(3600, max(60, int(os.getenv("SCIENTIFIC_WORKER_LEASE_SECONDS", "600"))))
 POLL = max(2, int(os.getenv("SCIENTIFIC_WORKER_POLL_SECONDS", "10")))
 BUCKET = "scientific-artifacts"
-ENGINES = ["alphafold_retrieval", "ligand_preparation", "autodock_vina", "molecular_dynamics", "iedb_bcell", "iedb_processing"]
+ENGINES = ["alphafold_retrieval", "ligand_preparation", "autodock_vina", "molecular_dynamics", "protein_structure_prediction", "iedb_bcell", "iedb_processing"]
 STOP = False
 
 def request(url, method="GET", body=None, headers=None, timeout=90):
@@ -180,6 +180,35 @@ def execute(job):
         warnings = list(result.get("interpretation") or [])
         metadata = result
 
+
+    elif engine == "protein_structure_prediction":
+        sequence = str(snap.get("sequence", "")).replace(" ", "").replace("\n", "").replace("\r", "").upper()
+        if not sequence or len(sequence) > 400 or any(aa not in "ACDEFGHIKLMNPQRSTVWYBXZJUO" for aa in sequence):
+            raise ValueError("ESMFold requires a valid protein sequence of 1 to 400 amino acids.")
+        heartbeat(job, 10, "Submitting sequence to public ESMFold inference")
+        raw = request("https://api.esmatlas.com/foldSequence/v1/pdb/", "POST", sequence.encode(),
+                      {"Content-Type": "text/plain", "Accept": "text/plain"}, 180)
+        pdb = raw.decode("utf-8", errors="replace")
+        atom_lines = [line for line in pdb.splitlines() if line.startswith("ATOM  ") and len(line) >= 66]
+        if not atom_lines:
+            raise RuntimeError("ESMFold did not return a PDB model with atom coordinates.")
+        confidence = []
+        for line in atom_lines:
+            try: confidence.append(float(line[60:66].strip()))
+            except ValueError: pass
+        mean_plddt = round(sum(confidence) / len(confidence), 2) if confidence else None
+        sequence_hash = hashlib.sha256(sequence.encode()).hexdigest()
+        files.append(store(job, "esmfold-predicted-model.pdb", pdb.encode(), "chemical/x-pdb",
+                           "protein_structure", "ESMFold de novo predicted structure",
+                           {"source": "ESM Atlas public inference API", "model": "ESMFold",
+                            "sequence_sha256": sequence_hash, "sequence_length": len(sequence),
+                            "mean_plddt": mean_plddt}))
+        metadata = {"engine": "ESMFold", "source": "ESM Atlas public inference API",
+                    "sequence_length": len(sequence), "atom_record_count": len(atom_lines),
+                    "mean_plddt": mean_plddt, "sequence_sha256": sequence_hash,
+                    "interpretation": "Predicted monomer structure. pLDDT is a local confidence estimate, not experimental validation or proof of correct oligomeric state."}
+        warnings = ["The public ESMFold endpoint is rate-limited and is not a dedicated MARKOS BIO GPU deployment.",
+                    "Prediction quality may be reduced for long, disordered, multi-domain or oligomeric proteins."]
 
     elif engine in ("iedb_bcell", "iedb_processing"):
         sequence = str(snap.get("sequence", "")).replace(" ", "").replace("\n", "").replace("\r", "").upper()
