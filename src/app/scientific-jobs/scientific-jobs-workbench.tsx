@@ -36,6 +36,7 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
   const [snapshot,setSnapshot]=useState('{"accession":"P04637"}');
   const [amberTopologyFile,setAmberTopologyFile]=useState<File|null>(null);
   const [amberCoordinatesFile,setAmberCoordinatesFile]=useState<File|null>(null);
+  const [demoLoading,setDemoLoading]=useState(false);
   const [parameters,setParameters]=useState("{}");
   const [programmeId,setProgrammeId]=useState("");
   const [message,setMessage]=useState("");
@@ -52,6 +53,20 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
       binary+=String.fromCharCode(...bytes.subarray(offset,offset+0x8000));
     }
     return btoa(binary);
+  }
+
+  async function loadOpenMMDemo() {
+    setMessage("");setDemoLoading(true);
+    try {
+      const base="https://raw.githubusercontent.com/openmm/openmm/f55855697304732c9c36b7e2e3e9779a88135874/wrappers/python/tests/systems/";
+      const [topologyResponse,coordinatesResponse]=await Promise.all([fetch(base+"alanine-dipeptide-implicit.prmtop"),fetch(base+"alanine-dipeptide-implicit.inpcrd")]);
+      if(!topologyResponse.ok||!coordinatesResponse.ok)throw new Error("Could not retrieve the public OpenMM example files.");
+      const [topology,coordinates]=await Promise.all([topologyResponse.blob(),coordinatesResponse.blob()]);
+      setAmberTopologyFile(new File([topology],"alanine-dipeptide-implicit.prmtop"));
+      setAmberCoordinatesFile(new File([coordinates],"alanine-dipeptide-implicit.inpcrd"));
+      setMessage("Loaded the public OpenMM alanine-dipeptide implicit-solvent test system. This is a small software demonstration, not a therapeutic target.");
+    } catch(error) { setMessage(error instanceof Error?error.message:"Could not load the public OpenMM demonstration."); }
+    finally { setDemoLoading(false); }
   }
 
   async function submit() {
@@ -159,6 +174,8 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
         <input value={programmeId} onChange={e=>setProgrammeId(e.target.value)} placeholder="Existing programme UUID"/>
       </label>
       {engine==="molecular_dynamics"?<>
+        <button type="button" onClick={()=>void loadOpenMMDemo()} disabled={demoLoading||busy} style={{marginBottom:12}}>{demoLoading?"Loading example system…":"Load small OpenMM demonstration system"}</button>
+        <p style={{fontSize:12,opacity:.75}}>Public benchmark input: alanine dipeptide in implicit solvent, from the OpenMM test suite. Use it to verify the execution path, not as evidence about a disease target or drug candidate.</p>
         <div style={{display:"grid",gap:6,marginBottom:12}}>
           <label>Prepared Amber topology (.prmtop / .parm7)
             <input type="file" accept=".prmtop,.parm7" onChange={e=>setAmberTopologyFile(e.target.files?.[0]??null)}/>
