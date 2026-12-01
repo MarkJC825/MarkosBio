@@ -128,27 +128,35 @@ export default function OutbreakDemonstrationPage() {
   }
 
   async function saveProteinRecord() {
-    if (!proteinResult?.valid) return;
+    if (!proteinResult?.valid || sequenceBusy || proteinRecordId) return;
     setError(""); setNotice(""); setSequenceBusy(true);
-    const sequence = proteinResult.sequence;
-    const result = await createBiologicalRecord({
-      recordType: "protein_sequence",
-      label: "NOVA-26 simulated antigen X (synthetic example sequence)",
-      organism: "NOVA-26 (fictional organism; simulated)",
-      accession: "SYNTHETIC-DEMO-ANTIGEN-X",
-      sourceName: "MARKOS BIO Phase 5 synthetic demonstration",
-      sourceVersion: "phase5-demo-v1",
-      diseaseInvestigationId: investigationId || undefined,
-      contentText: ">NOVA-26-SIMULATED-ANTIGEN-X\n" + sequence,
-      sha256: proteinResult.sha256,
-      validationMethod: proteinResult.method,
-      validationSummary: { ...proteinResult, evidenceClass: "synthetic_example", interpretation: "Alphabet and formatting validation only; this artificial sequence is not a pathogen reference or vaccine antigen." }
-    });
-    setSequenceBusy(false);
-    if (!result.ok) { setError(result.message ?? "Could not save the synthetic protein record."); return; }
-    const row = result.record as { id: string };
-    setProteinRecordId(row.id);
-    setNotice("Synthetic protein sequence saved with its validation fingerprint. It can now be submitted to IEDB as a computational demonstration input.");
+    try {
+      const result = await createBiologicalRecord({
+        recordType: "protein_sequence",
+        label: "NOVA-26 simulated antigen X (synthetic example sequence)",
+        organism: "NOVA-26 (fictional organism; simulated)",
+        accession: "SYNTHETIC-DEMO-ANTIGEN-X",
+        sourceName: "MARKOS BIO Phase 5 synthetic demonstration",
+        sourceVersion: "phase5-demo-v1",
+        diseaseInvestigationId: investigationId || undefined,
+        contentText: ">NOVA-26-SIMULATED-ANTIGEN-X\\n" + proteinResult.sequence,
+        sha256: proteinResult.sha256,
+        validationMethod: proteinResult.method,
+        validationSummary: { ...proteinResult, evidenceClass: "synthetic_example", interpretation: "Alphabet and formatting validation only; this artificial sequence is not a pathogen reference or vaccine antigen." }
+      });
+      if (!result.ok) {
+        setError(result.message ?? "The database rejected the sequence record. Please retry.");
+        return;
+      }
+      const row = result.record as { id: string };
+      setProteinRecordId(row.id);
+      setNotice("Synthetic protein sequence saved with its validation fingerprint. It can now be submitted to IEDB as a computational demonstration input.");
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "Unknown save error.";
+      setError("Sequence save did not complete: " + message + " Please retry. If this continues, share this message with support.");
+    } finally {
+      setSequenceBusy(false);
+    }
   }
 
   async function runIedb() {
