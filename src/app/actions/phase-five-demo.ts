@@ -235,7 +235,7 @@ export async function persistPhaseFiveIedbSubmission(input: {
     programme_id: input.programmeId, disease_investigation_id: input.investigationId,
     biological_record_id: input.biologicalRecordId, analysis_type: input.analysisType,
     tool_name: input.toolName, tool_version: input.toolVersion, hla_allele: input.alleles,
-    prediction_result: input.submittedPayload, external_pipeline_id: input.pipelineId,
+    prediction_result: {}, submission_payload: input.submittedPayload, external_pipeline_id: input.pipelineId,
     external_result_id: input.resultId, tool_parameters: input.toolParameters,
     result_status: "submitted", review_status: "not_reviewed",
     input_sequence_sha256: input.inputSequenceSha256,
@@ -328,7 +328,7 @@ export async function loadPhaseFiveDemoState() {
     .eq("record_type", "protein_sequence").order("created_at", { ascending: false });
   if (sequenceError) return { ok: false as const, message: "Could not restore linked protein records." };
   const analyses = table(c, "immunoinformatics_analyses");
-  const { data: jobs, error: jobsError } = await analyses.select("id,external_result_id,external_pipeline_id,tool_name,tool_version,analysis_type,hla_allele,tool_parameters,input_sequence_sha256,result_status,review_status,prediction_result,biological_record_id,created_at")
+  const { data: jobs, error: jobsError } = await analyses.select("id,external_result_id,external_pipeline_id,tool_name,tool_version,analysis_type,hla_allele,tool_parameters,input_sequence_sha256,result_status,review_status,prediction_result,submission_payload,biological_record_id,created_at")
     .eq("organisation_id", c.organisationId).eq("programme_id", programme.id)
     .order("created_at", { ascending: false });
   if (jobsError) return { ok: false as const, message: "Could not restore persisted IEDB jobs." };
