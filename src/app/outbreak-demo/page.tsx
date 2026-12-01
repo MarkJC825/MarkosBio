@@ -29,6 +29,11 @@ type SequenceResult = {
   gcPercent?: number | null; ambiguousSymbols?: number; ambiguousResidues?: number;
   composition?: Record<string, number>; validation: string;
 };
+type IedbResultTable = {
+  type: string;
+  columns: { name: string; displayName: string; description: string; dataType: string; source: string; hidden: boolean }[];
+  rows: unknown[][];
+};
 type ChemistryResult = {
   submitted_smiles: string; canonical_isomeric_smiles: string; canonical_smiles: string;
   inchi: string | null; inchikey: string | null; formula: string;
@@ -67,6 +72,7 @@ export default function OutbreakDemonstrationPage() {
   } | null>(null);
   const [iedbStatus, setIedbStatus] = useState("");
   const [iedbPayload, setIedbPayload] = useState<unknown>(null);
+  const [iedbTables, setIedbTables] = useState<IedbResultTable[]>([]);
   const [iedbSaved, setIedbSaved] = useState(false);
   const [chemistrySaved, setChemistrySaved] = useState(false);
 
@@ -147,7 +153,7 @@ export default function OutbreakDemonstrationPage() {
 
   async function runIedb() {
     if (!proteinRecordId) { setError("Save the validated synthetic protein record before submitting an IEDB job."); return; }
-    setError(""); setNotice(""); setIedbPayload(null); setIedbSaved(false); setIedbBusy(true);
+    setError(""); setNotice(""); setIedbPayload(null); setIedbTables([]); setIedbSaved(false); setIedbBusy(true);
     const result = await submitIedbMhcPrediction({
       biologicalRecordId: proteinRecordId, analysisType: iedbClass, alleles,
       peptideLengthMin: Number(peptideMin), peptideLengthMax: Number(peptideMax)
@@ -166,6 +172,7 @@ export default function OutbreakDemonstrationPage() {
     setIedbBusy(false);
     if (!result.ok) { setError(result.message ?? "Could not retrieve the IEDB result."); return; }
     setIedbPayload(result.payload);
+    setIedbTables(result.tables ?? []);
     setIedbStatus(result.status);
     setNotice(result.status === "done" ? "IEDB returned a completed prediction payload. Review it before saving." : "IEDB status: " + result.status + ". Retrieve again when processing advances.");
   }
@@ -297,7 +304,21 @@ export default function OutbreakDemonstrationPage() {
           <label>Peptide length maximum<input type="number" min="8" max="25" value={peptideMax} onChange={e=>setPeptideMax(e.target.value)}/></label>
         </div>
         <div className="outbreak-button-row"><button className="outbreak-primary" onClick={()=>void runIedb()} disabled={iedbBusy || !proteinRecordId}>{iedbBusy ? "Submitting…" : "Submit to IEDB"} <ArrowRight size={14}/></button><button onClick={()=>void retrieveIedb()} disabled={iedbBusy || !iedbJob}><RefreshCw size={14}/> Retrieve result</button><button onClick={()=>void saveIedbResult()} disabled={iedbBusy || !iedbJob || iedbStatus !== "done" || iedbSaved}><Save size={14}/> {iedbSaved ? "Saved to register" : "Save reviewed result"}</button></div>
-        {iedbJob && <div className="outbreak-engine-result"><b>External job provenance</b><div className="outbreak-result-metrics"><span><small>Status</small><strong>{iedbStatus || "submitted"}</strong></span><span><small>Tool</small><strong>{iedbJob.toolName}</strong></span></div><p>Pipeline: <code>{iedbJob.pipelineId || "not returned"}</code></p><p>Result ID: <code>{iedbJob.resultId}</code></p><p>Input SHA-256: <code>{iedbJob.inputSequenceSha256}</code></p>{Boolean(iedbPayload) && <details open><summary>Returned IEDB payload</summary><pre>{JSON.stringify(iedbPayload, null, 2)}</pre></details>}</div>}
+        {iedbJob && <div className="outbreak-engine-result"><b>External job provenance</b><div className="outbreak-result-metrics"><span><small>Status</small><strong>{iedbStatus || "submitted"}</strong></span><span><small>Tool</small><strong>{iedbJob.toolName}</strong></span></div><p>Pipeline: <code>{iedbJob.pipelineId || "not returned"}</code></p><p>Result ID: <code>{iedbJob.resultId}</code></p><p>Input SHA-256: <code>{iedbJob.inputSequenceSha256}</code></p>{Boolean(iedbPayload) && <div className="outbreak-iedb-results">
+            <div className="outbreak-iedb-results-heading"><b>Prediction results</b><span>{iedbTables.reduce((total, table) => total + table.rows.length, 0)} returned rows</span></div>
+            {iedbStatus === "done" && iedbTables.length === 0 && <p role="status">IEDB reports that the job is complete, but no structured result table was found in the returned response. The raw response is available below for diagnosis.</p>}
+            {iedbTables.map((table, tableIndex) => {
+              const visibleColumns = table.columns.map((column, index) => ({ ...column, index })).filter(column => !column.hidden);
+              return <section className="outbreak-iedb-table-card" key={table.type + "-" + tableIndex}>
+                <div className="outbreak-iedb-table-heading"><b>{table.type.replaceAll("_", " ")}</b><span>{table.rows.length} rows · {visibleColumns.length} columns</span></div>
+                <div className="outbreak-iedb-table-scroll"><table>
+                  <thead><tr>{visibleColumns.map(column => <th key={column.name || column.index} title={column.description}>{column.displayName}</th>)}</tr></thead>
+                  <tbody>{table.rows.map((row, rowIndex) => <tr key={rowIndex}>{visibleColumns.map(column => <td key={column.name || column.index}>{row[column.index] === null || row[column.index] === undefined || row[column.index] === "" ? "—" : String(row[column.index])}</td>)}</tr>)}</tbody>
+                </table></div>
+              </section>;
+            })}
+            <details><summary>View raw IEDB response (technical)</summary><pre>{JSON.stringify(iedbPayload, null, 2)}</pre></details>
+          </div>}</div>}
         <div className="outbreak-caution"><CircleAlert size={15}/> IEDB stores submitted inputs and results under its own service terms. Use only synthetic or institutionally authorised sequences. A predicted binding result is not proof of immunogenicity, protection or clinical efficacy.</div>
       </div>
     </section>
