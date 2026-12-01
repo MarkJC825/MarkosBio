@@ -55,7 +55,7 @@ export async function POST(request: Request) {
       output_metadata: { models }, warnings: [],
       submitted_at: new Date().toISOString(), completed_at: new Date().toISOString(), created_by: auth.userId
     }).select("id").single();
-    if (insertError) return NextResponse.json({ error: "Model retrieved but provenance could not be saved to the research job ledger." }, { status: 500 });
+    if (insertError || !job) return NextResponse.json({ error: "Model retrieved but provenance could not be saved to the research job ledger." }, { status: 500 });
     return NextResponse.json({ status: "retrieved", jobId: job.id, accession, models,
       interpretation: ["This is retrieval of a previously generated computational structure, not a new structure prediction.", "Confidence metrics are model estimates and do not establish experimental structural validity.", "Inspect model coverage, confidence and biological context before using this structure for docking or other downstream analyses."] });
   } catch {
