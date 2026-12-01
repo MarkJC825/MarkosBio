@@ -18,7 +18,7 @@ WORKER = os.getenv("SCIENTIFIC_WORKER_ID", "worker-" + str(uuid4()))
 LEASE = min(3600, max(60, int(os.getenv("SCIENTIFIC_WORKER_LEASE_SECONDS", "600"))))
 POLL = max(2, int(os.getenv("SCIENTIFIC_WORKER_POLL_SECONDS", "10")))
 BUCKET = "scientific-artifacts"
-ENGINES = ["alphafold_retrieval", "ligand_preparation", "autodock_vina", "openmm_md"]
+ENGINES = ["alphafold_retrieval", "ligand_preparation", "autodock_vina", "molecular_dynamics"]
 STOP = False
 
 def request(url, method="GET", body=None, headers=None, timeout=90):
@@ -179,7 +179,7 @@ def execute(job):
         metadata = result
 
 
-    elif engine == "openmm_md":
+    elif engine == "molecular_dynamics":
         result = run_openmm_md(
             snap, params,
             lambda progress, message: heartbeat(job, progress, message),

@@ -34,7 +34,7 @@ Every output should become a programme-linked research artefact with checksum, M
 - The workflow must begin with a prepared and parameterised complex, explicit force field, water/ion model, constraints, temperature/pressure, timestep, equilibration and production settings.
 - Outputs include topology, trajectory, checkpoints, logs and analysis metrics. Large files belong in private object storage with checksums.
 - Docking poses do not automatically constitute valid MD starting systems. Ligand parameterisation and system validation require specialist methods.
-- No MD execution engine is claimed live until a separately deployed worker, storage integration, job queue and reference-case regression tests exist.
+- The OpenMM CPU adapter is implemented and connected to the `molecular_dynamics` job key in the shared ledger. It accepts pre-parameterised Amber prmtop/inpcrd files, stores trajectory/final-frame/thermodynamic outputs as research artefacts and applies bounded development-run settings. The worker is not deployed, and the current web submission path limits encoded input metadata to 512 KB. Larger private-artifact uploads, automated system preparation, ligand parameterisation, reference-complex regression runs and operational worker deployment remain outstanding.
 
 ## Phase 5 — Experimental validation
 - Existing experiments and assay_results tables already hold protocols, controls, replicate metadata, observations and quality flags.
