@@ -217,8 +217,9 @@ def execute(job):
         if not sequence or len(sequence) > 100000 or any(aa not in "ACDEFGHIKLMNPQRSTVWYBXZJUO*" for aa in sequence):
             raise ValueError("A valid protein sequence of 1 to 100000 residues is required.")
         if engine == "iedb_bcell":
-            method = str(params.get("method", "Bepipred"))
-            if method not in ("Bepipred", "Bepipred-2.0"):
+            method = str(params.get("method", "Bepipred-2.0"))
+            allowed_methods = ("Bepipred", "Bepipred-2.0", "Emini", "Chou-Fasman", "Karplus-Schulz", "Kolaskar-Tongaonkar", "Parker")
+            if method not in allowed_methods:
                 raise ValueError("Unsupported IEDB B-cell predictor method.")
             form = urllib.parse.urlencode({"method": method, "sequence_text": sequence}).encode()
             heartbeat(job, 15, "Submitting IEDB linear B-cell epitope prediction")
@@ -247,7 +248,7 @@ def execute(job):
             metadata = {"engine": "IEDB B-cell Analysis Resource", "method": method,
                         "sequence_length": len(sequence), "residue_count": len(residues),
                         "predicted_linear_epitope_regions": regions,
-                        "interpretation": "Residue-level linear B-cell epitope prediction; not evidence of antibody binding or protective immunity."}
+                        "interpretation": ("BepiPred methods estimate linear B-cell epitope propensity; scale-based methods estimate correlated properties such as accessibility, flexibility, hydrophilicity or beta-turn propensity. None establishes antibody binding or protective immunity.")}
             content = json.dumps({"metadata": metadata, "per_residue": residues}, separators=(",", ":")).encode()
             files.append(store(job, "iedb-bcell-results.json", content, "application/json", "other",
                                "IEDB B-cell per-residue scores and predicted regions",
