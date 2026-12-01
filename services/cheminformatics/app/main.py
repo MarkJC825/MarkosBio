@@ -604,3 +604,7 @@ def batch_standardise(
             "No chemical source verification, purity assessment, activity prediction or safety assessment is performed.",
         ],
     }
+
+from .docking import create_docking_router
+
+app.include_router(create_docking_router(verify_service_token))
