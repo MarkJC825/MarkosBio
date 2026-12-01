@@ -19,9 +19,10 @@ async function context(): Promise<Context | { error: string }> {
   if (authError || !user) return { error: "Sign in before opening the Phase 5 research programme." };
   const { data, error } = await supabase.from("organisation_memberships")
     .select("organisation_id,role").eq("user_id", user.id);
-  if (error || !data?.length) return { error: "A MARKOS BIO research workspace is required." };
-  if (data.length !== 1) return { error: "Select one active research workspace before continuing." };
-  return { supabase, user, organisationId: data[0].organisation_id };
+  const memberships = (data ?? []) as unknown as { organisation_id: string; role: string }[];
+  if (error || !memberships.length) return { error: "A MARKOS BIO research workspace is required." };
+  if (memberships.length !== 1) return { error: "Select one active research workspace before continuing." };
+  return { supabase, user, organisationId: memberships[0].organisation_id };
 }
 
 function table(ctx: Context, name: string) {
