@@ -230,7 +230,7 @@ export default function OutbreakDemonstrationPage() {
       toolName: result.toolName, toolVersion: result.toolVersion,
       pipelineId: result.pipelineId, resultId: result.resultId, alleles: result.alleles,
       inputSequenceSha256: result.inputSequenceSha256,
-      toolParameters: result.toolParameters, submittedPayload: { status: "submitted", warnings: result.warnings }
+      toolParameters: result.toolParameters, submittedPayload: result.submissionPayload as Record<string, unknown>
     });
     if (!persisted.ok) { setError(persisted.message); return; }
     setNotice("IEDB accepted the request. Its external identifiers, parameters, input fingerprint and submitted state are now persisted in the NOVA-26 programme.");
