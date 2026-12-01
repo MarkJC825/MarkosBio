@@ -20,10 +20,11 @@ export async function POST(request: Request) {
   if (membershipError || !memberships?.length) {
     return NextResponse.json({ error: "An authorised research workspace is required." }, { status: 403 });
   }
-  if (memberships.length !== 1) {
+  const membershipRows = memberships as unknown as Array<{ organisation_id: string; role: string }>;
+  if (membershipRows.length !== 1) {
     return NextResponse.json({ error: "Select one active research workspace before docking." }, { status: 409 });
   }
-  if (!EXECUTION_ROLES.includes(String(memberships[0].role))) {
+  if (!EXECUTION_ROLES.includes(String(membershipRows[0].role))) {
     return NextResponse.json({ error: "Your workspace role cannot submit docking jobs." }, { status: 403 });
   }
 
