@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -7,6 +8,12 @@ const ESMFOLD_ENDPOINT = "https://api.esmatlas.com/foldSequence/v1/pdb/";
 const ALLOWED_AA = /^[ACDEFGHIKLMNPQRSTVWYBXZJUO]+$/;
 
 export async function POST(request: Request) {
+  const supabase = await createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) return NextResponse.json({ error: "Sign in to run protein structure prediction." }, { status: 401 });
+  const { data: memberships, error: membershipError } = await supabase.from("organisation_memberships").select("organisation_id").eq("user_id", user.id);
+  if (membershipError || !memberships?.length) return NextResponse.json({ error: "An authorised MARKOS BIO research workspace is required." }, { status: 403 });
+  if (memberships.length !== 1) return NextResponse.json({ error: "Select one active research workspace before continuing." }, { status: 403 });
   let body: unknown;
   try { body = await request.json(); } catch { return NextResponse.json({ error: "Submit valid JSON." }, { status: 400 }); }
   const sequence = typeof body === "object" && body !== null && "sequence" in body
