@@ -11,6 +11,7 @@ import urllib.request
 from uuid import uuid4
 
 from openmm_md import run_openmm_md
+from population_coverage import calculate_population_coverage
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("markos-worker")
@@ -20,7 +21,7 @@ WORKER = os.getenv("SCIENTIFIC_WORKER_ID", "worker-" + str(uuid4()))
 LEASE = min(3600, max(60, int(os.getenv("SCIENTIFIC_WORKER_LEASE_SECONDS", "600"))))
 POLL = max(2, int(os.getenv("SCIENTIFIC_WORKER_POLL_SECONDS", "10")))
 BUCKET = "scientific-artifacts"
-ENGINES = ["alphafold_retrieval", "ligand_preparation", "autodock_vina", "molecular_dynamics", "protein_structure_prediction", "iedb_bcell"]
+ENGINES = ["alphafold_retrieval", "ligand_preparation", "autodock_vina", "molecular_dynamics", "protein_structure_prediction", "iedb_bcell", "population_coverage"]
 STOP = False
 
 def request(url, method="GET", body=None, headers=None, timeout=90):
@@ -255,6 +256,16 @@ def execute(job):
                         "Predicted regions require structural, accessibility and experimental validation."]
         metadata["sequence_sha256"] = hashlib.sha256(sequence.encode()).hexdigest()
         metadata["source"] = "IEDB Analysis Resource"
+
+    elif engine == "population_coverage":
+        result = calculate_population_coverage(snap)
+        metadata = {"engine": "MARKOS BIO population coverage estimator", **result}
+        warnings = list(result.get("assumptions") or [])
+        content = json.dumps(metadata, separators=(",", ":")).encode()
+        files.append(store(job, "population-coverage-results.json", content, "application/json", "other",
+                           "Population coverage estimate by supplied HLA frequency dataset",
+                           {"engine": metadata["engine"], "method": result.get("method"),
+                            "frequency_source": result.get("frequency_source")}))
 
     elif engine == "molecular_dynamics":
         result = run_openmm_md(
