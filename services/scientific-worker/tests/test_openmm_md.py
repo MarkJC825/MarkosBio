@@ -15,7 +15,7 @@ class OpenMMInputTests(unittest.TestCase):
         self.assertEqual(result, (topology, coordinates))
 
     def test_rejects_unparameterised_or_missing_inputs(self):
-        with self.assertRaisesRegex(ValueError, "parameterised Amber"):
+        with self.assertRaisesRegex(ValueError, "parameterised amber"):
             decode_amber_inputs({})
 
     def test_rejects_invalid_base64(self):
