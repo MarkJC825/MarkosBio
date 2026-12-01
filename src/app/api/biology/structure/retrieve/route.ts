@@ -10,7 +10,7 @@ async function requireResearcher() {
     .from("organisation_memberships").select("organisation_id").eq("user_id", user.id);
   if (membershipError || !memberships?.length) return { error: "An authorised research workspace is required.", status: 403 as const };
   if (memberships.length !== 1) return { error: "Select one active research workspace before continuing.", status: 409 as const };
-  return { supabase, organisationId: memberships[0].organisation_id, userId: user.id };
+  return { supabase, organisationId: (memberships[0] as unknown as { organisation_id: string }).organisation_id, userId: user.id };
 }
 export async function POST(request: Request) {
   const auth = await requireResearcher();
