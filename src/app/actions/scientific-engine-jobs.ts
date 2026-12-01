@@ -4,12 +4,12 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 
 export type ScientificEngineKey =
-  | "iedb_mhc" | "alphafold_retrieval" | "protein_structure_prediction"
+  | "iedb_mhc" | "iedb_bcell" | "alphafold_retrieval" | "protein_structure_prediction"
   | "autodock_vina" | "ligand_preparation" | "molecular_dynamics"
   | "epitope_assessment" | "population_coverage" | "other";
 
 const ENGINE_KEYS: ScientificEngineKey[] = [
-  "iedb_mhc", "alphafold_retrieval", "protein_structure_prediction",
+  "iedb_mhc", "iedb_bcell", "alphafold_retrieval", "protein_structure_prediction",
   "autodock_vina", "ligand_preparation", "molecular_dynamics",
   "epitope_assessment", "population_coverage", "other"
 ];

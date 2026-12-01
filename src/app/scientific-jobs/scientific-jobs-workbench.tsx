@@ -21,11 +21,12 @@ const engines: {value: ScientificEngineKey; label: string; description: string}[
   {value:"alphafold_retrieval",label:"AlphaFold DB retrieval",description:"Retrieve existing UniProt-linked models."},
   {value:"ligand_preparation",label:"RDKit ligand analysis",description:"Descriptors and a 3D MolBlock conformer, not PDBQT."},
   {value:"autodock_vina",label:"AutoDock Vina",description:"Requires prepared receptor and ligand PDBQT."},
-  {value:"protein_structure_prediction",label:"De novo structure prediction",description:"Requires a separately configured GPU worker."},
+  {value:"protein_structure_prediction",label:"ESMFold de novo structure prediction",description:"Predicts protein coordinates from an amino-acid sequence through the public ESM Atlas inference service (maximum 400 aa)."},
+  {value:"iedb_bcell",label:"IEDB linear B-cell epitope prediction",description:"Runs BepiPred residue-level scoring and identifies contiguous candidate regions."},
   {value:"molecular_dynamics",label:"OpenMM molecular dynamics",description:"Runs on the CPU worker from pre-parameterised Amber prmtop/inpcrd inputs. Base64 inputs must fit the 512 KB job metadata limit; larger systems need private artifact upload support."},
   {value:"iedb_mhc",label:"IEDB MHC analysis",description:"Use the dedicated IEDB workspace for live submissions."},
   {value:"epitope_assessment",label:"Epitope assessment",description:"External method adapter required."},
-  {value:"population_coverage",label:"Population coverage",description:"External method adapter required."},
+  {value:"population_coverage",label:"Population coverage estimate",description:"Calculates an explicit Hardy-Weinberg independent-locus estimate from supplied population HLA allele frequencies. Not the official IEDB method."},
   {value:"other",label:"Other scientific job",description:"For a documented specialist engine."}
 ];
 
@@ -35,6 +36,7 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
   const [snapshot,setSnapshot]=useState('{"accession":"P04637"}');
   const [amberTopologyFile,setAmberTopologyFile]=useState<File|null>(null);
   const [amberCoordinatesFile,setAmberCoordinatesFile]=useState<File|null>(null);
+  const [demoLoading,setDemoLoading]=useState(false);
   const [parameters,setParameters]=useState("{}");
   const [programmeId,setProgrammeId]=useState("");
   const [message,setMessage]=useState("");
@@ -51,6 +53,20 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
       binary+=String.fromCharCode(...bytes.subarray(offset,offset+0x8000));
     }
     return btoa(binary);
+  }
+
+  async function loadOpenMMDemo() {
+    setMessage("");setDemoLoading(true);
+    try {
+      const base="https://raw.githubusercontent.com/openmm/openmm/f55855697304732c9c36b7e2e3e9779a88135874/wrappers/python/tests/systems/";
+      const [topologyResponse,coordinatesResponse]=await Promise.all([fetch(base+"alanine-dipeptide-implicit.prmtop"),fetch(base+"alanine-dipeptide-implicit.inpcrd")]);
+      if(!topologyResponse.ok||!coordinatesResponse.ok)throw new Error("Could not retrieve the public OpenMM example files.");
+      const [topology,coordinates]=await Promise.all([topologyResponse.blob(),coordinatesResponse.blob()]);
+      setAmberTopologyFile(new File([topology],"alanine-dipeptide-implicit.prmtop"));
+      setAmberCoordinatesFile(new File([coordinates],"alanine-dipeptide-implicit.inpcrd"));
+      setMessage("Loaded the public OpenMM alanine-dipeptide implicit-solvent test system. This is a small software demonstration, not a therapeutic target.");
+    } catch(error) { setMessage(error instanceof Error?error.message:"Could not load the public OpenMM demonstration."); }
+    finally { setDemoLoading(false); }
   }
 
   async function submit() {
@@ -149,7 +165,7 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
     <section style={{border:"1px solid var(--border)",borderRadius:14,padding:18,marginBottom:24}}>
       <h2 style={{fontSize:19,marginTop:0}}>Create a scientific job</h2>
       <label style={{display:"grid",gap:6,marginBottom:12}}>Engine
-        <select value={engine} onChange={e=>{const next=e.target.value as ScientificEngineKey;setEngine(next);setSnapshot(next==="alphafold_retrieval"?'{"accession":"P04637"}':next==="ligand_preparation"?'{"smiles":"CCO"}':"{}");setAmberTopologyFile(null);setAmberCoordinatesFile(null);setParameters(next==="molecular_dynamics"?'{"production_steps":5000,"equilibration_steps":1000,"report_interval":100,"timestep_fs":2,"temperature_k":300}':"{}");}}>
+        <select value={engine} onChange={e=>{const next=e.target.value as ScientificEngineKey;setEngine(next);setSnapshot(next==="alphafold_retrieval"?'{"accession":"P04637"}':next==="ligand_preparation"?'{"smiles":"CCO"}':next==="protein_structure_prediction"?'{"sequence":"MKWVTFISLLFLFSSAYS"}':next==="iedb_bcell"?'{"sequence":"MKWVTFISLLFLFSSAYS"}':next==="population_coverage"?'{"frequency_source":"Replace with the source and version of your HLA frequency dataset","epitopes":[{"sequence":"PEPTIDE01","alleles":["HLA-A*02:01","HLA-B*07:02"]}],"populations":[{"name":"Example population","allele_frequencies":{"HLA-A*02:01":0.2,"HLA-B*07:02":0.1}}]}':"{}");setAmberTopologyFile(null);setAmberCoordinatesFile(null);setParameters(next==="molecular_dynamics"?'{"production_steps":5000,"equilibration_steps":1000,"report_interval":100,"timestep_fs":2,"temperature_k":300}':"{}");}}>
           {engines.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}
         </select>
       </label>
@@ -158,6 +174,8 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
         <input value={programmeId} onChange={e=>setProgrammeId(e.target.value)} placeholder="Existing programme UUID"/>
       </label>
       {engine==="molecular_dynamics"?<>
+        <button type="button" onClick={()=>void loadOpenMMDemo()} disabled={demoLoading||busy} style={{marginBottom:12}}>{demoLoading?"Loading example system…":"Load small OpenMM demonstration system"}</button>
+        <p style={{fontSize:12,opacity:.75}}>Public benchmark input: alanine dipeptide in implicit solvent, from the OpenMM test suite. Use it to verify the execution path, not as evidence about a disease target or drug candidate.</p>
         <div style={{display:"grid",gap:6,marginBottom:12}}>
           <label>Prepared Amber topology (.prmtop / .parm7)
             <input type="file" accept=".prmtop,.parm7" onChange={e=>setAmberTopologyFile(e.target.files?.[0]??null)}/>

@@ -5,10 +5,13 @@ A CPU-oriented consumer for the shared scientific engine job ledger.
 ## Supported adapters
 
 - AlphaFold DB retrieval: fetches existing PDB models by UniProt accession, stores coordinates in the private scientific-artifacts bucket, and registers checksummed research artefacts.
+- ESMFold de novo prediction: submits sequences up to 400 residues to the public ESM Atlas inference API and stores returned PDB coordinates with sequence hash and mean pLDDT metadata. This uses an external public GPU inference service, not a MARKOS BIO GPU deployment.
+- IEDB linear B-cell epitope prediction: runs the IEDB BepiPred endpoint, stores per-residue scores and contiguous predicted regions, and records sequence provenance.
+- Population coverage estimate: calculates an explicitly labelled Hardy-Weinberg, independent-locus approximation from researcher-supplied HLA allele frequencies and epitope restrictions. This is not the official IEDB Population Coverage algorithm.
 - RDKit ligand analysis: calls the existing RDKit service to calculate identifiers/descriptors and generate a 3D MolBlock conformer. This is not PDBQT and is not docking-ready.
 - AutoDock Vina: submits already prepared receptor and ligand PDBQT inputs to the shared molecular-informatics service and stores returned poses.\n- OpenMM molecular dynamics: executes bounded CPU simulations from already parameterised Amber prmtop/inpcrd systems and stores DCD trajectories, final-frame PDB and thermodynamic time series.
 
-De novo structure prediction, MHC prediction and complete PDBQT ligand/receptor preparation are not worker adapters. The OpenMM adapter does not parameterise systems: receptor/ligand force-field assignment, protonation, solvent/ion preparation and Amber topology generation must be completed and reviewed upstream.
+MHC-I/MHC-II binding prediction remains available in the dedicated IEDB workspace through the IEDB Next-Generation Tools API. The selectable methods are documented in the application. Conformational B-cell prediction (ElliPro/DiscoTope) remains unimplemented. The population coverage adapter is an independent-locus approximation and must not be represented as equivalent to IEDB outputs. The OpenMM adapter does not parameterise systems: receptor/ligand force-field assignment, protonation, solvent/ion preparation and Amber topology generation must be completed and reviewed upstream.
 
 ## Required environment
 
@@ -43,6 +46,9 @@ This worker is not deployed by this repository change. A continuously polling Ra
 ## Scientific limits
 
 - AlphaFold DB retrieval is not de novo structure prediction.
+- ESMFold is a genuine sequence-to-structure prediction adapter, but uses a public external inference endpoint with rate limits and a 400-residue cap; long, disordered, multimeric and membrane proteins require additional evaluation.
+- IEDB MHC-I/MHC-II and BepiPred outputs are computational predictions, not evidence of immunogenicity, antibody binding or protective immunity.
+- Population coverage uses Hardy-Weinberg equilibrium and independent loci. It does not model haplotype linkage disequilibrium, PC90, or IEDB-specific calculations. Its validity depends on the completeness and representativeness of the supplied frequencies.
 - An RDKit conformer is not a docking-ready PDBQT ligand.
 - Vina requires prepared PDBQT inputs and a reviewed binding-site box.
 - Docking scores are approximate scoring-function outputs, not measured binding free energies.

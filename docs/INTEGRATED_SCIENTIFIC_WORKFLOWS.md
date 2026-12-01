@@ -15,13 +15,20 @@ Every output should become a programme-linked research artefact with checksum, M
 - Full raw prediction payload remains available.
 - Candidate review records are being standardised in `scientific_candidates`.
 - Ranking is explicitly a screening heuristic, not immunogenicity proof.
-- Remaining acceptance test: verify the current IEDB status/result persistence mismatch with a fresh authenticated analysis and ensure refresh/re-entry restores the same results.
+- MHC-I and MHC-II now expose selectable IEDB Next-Generation predictor methods, with full result tables and researcher-reviewed candidate hand-off. A queued IEDB BepiPred adapter stores per-residue scores and contiguous linear B-cell regions. Population coverage and conformational B-cell tools still need validated execution adapters.
 
 ## Phase 2 — Protein structure
 - Existing structure parser remains a data-integrity inspector, not a structure-quality validator.
 - New authenticated AlphaFold DB retrieval by UniProt accession is available through `/structure-prediction`; retrieval jobs are recorded with accession, source and model version.
-- De novo structure prediction is delegated to a separately deployed AlphaFold/ColabFold/ESMFold compute engine. This repository does not contain model weights or a GPU worker. Configure a separately deployed service and durable queue before describing de novo prediction as operational.
+- ESMFold sequence-to-structure prediction is now implemented through the public ESM Atlas inference API, with a 400-residue request limit, PDB output, sequence SHA-256, mean pLDDT summary and private biological-record persistence. A worker adapter also stores PDB outputs as checksummed research artefacts. This is genuine de novo prediction, but it relies on a public external inference endpoint rather than a MARKOS BIO GPU deployment; rate limits, request timeouts and monomer-model limitations remain.
 - Structure-file ingestion into private storage, visualisation, chain selection, biological assembly and confidence-aware review remain required for full end-to-end structure management.
+
+## Phase 2b — Additional immunoinformatics engines
+- IEDB MHC-I and MHC-II methods are selectable through the Next-Generation Tools API integration.
+- A queued BepiPred adapter returns per-residue scores and contiguous linear B-cell epitope regions.
+- Population coverage can be estimated from researcher-supplied HLA allele frequencies using a transparent Hardy-Weinberg, independent-locus approximation.
+- The local population coverage estimate is not the official IEDB implementation: it does not model haplotype linkage disequilibrium or PC90. The supplied frequency source/version and its population representativeness must be reviewed.
+- Structure-based conformational B-cell prediction (ElliPro/DiscoTope) and validated antigen-processing/immunogenicity adapters remain outstanding.
 
 ## Phase 3 — Docking
 - Existing AutoDock Vina execution service accepts prepared PDBQT receptor and ligand inputs.

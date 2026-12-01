@@ -59,3 +59,5 @@ jobs:
       - name: Test OpenMM input validation and bounded settings
         working-directory: services/scientific-worker
         run: python -m unittest discover -s tests -v
+      - name: Build scientific worker container
+        run: docker build -t markos-scientific-worker services/scientific-worker

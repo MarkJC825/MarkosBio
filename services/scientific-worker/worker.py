@@ -1,4 +1,6 @@
+import csv
 import hashlib
+import io
 import json
 import logging
 import os
@@ -9,6 +11,7 @@ import urllib.request
 from uuid import uuid4
 
 from openmm_md import run_openmm_md
+from population_coverage import calculate_population_coverage
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("markos-worker")
@@ -18,7 +21,7 @@ WORKER = os.getenv("SCIENTIFIC_WORKER_ID", "worker-" + str(uuid4()))
 LEASE = min(3600, max(60, int(os.getenv("SCIENTIFIC_WORKER_LEASE_SECONDS", "600"))))
 POLL = max(2, int(os.getenv("SCIENTIFIC_WORKER_POLL_SECONDS", "10")))
 BUCKET = "scientific-artifacts"
-ENGINES = ["alphafold_retrieval", "ligand_preparation", "autodock_vina", "molecular_dynamics"]
+ENGINES = ["alphafold_retrieval", "ligand_preparation", "autodock_vina", "molecular_dynamics", "protein_structure_prediction", "iedb_bcell", "population_coverage"]
 STOP = False
 
 def request(url, method="GET", body=None, headers=None, timeout=90):
@@ -178,6 +181,91 @@ def execute(job):
         warnings = list(result.get("interpretation") or [])
         metadata = result
 
+
+    elif engine == "protein_structure_prediction":
+        sequence = str(snap.get("sequence", "")).replace(" ", "").replace("\n", "").replace("\r", "").upper()
+        if not sequence or len(sequence) > 400 or any(aa not in "ACDEFGHIKLMNPQRSTVWYBXZJUO" for aa in sequence):
+            raise ValueError("ESMFold requires a valid protein sequence of 1 to 400 amino acids.")
+        heartbeat(job, 10, "Submitting sequence to public ESMFold inference")
+        raw = request("https://api.esmatlas.com/foldSequence/v1/pdb/", "POST", sequence.encode(),
+                      {"Content-Type": "text/plain", "Accept": "text/plain"}, 180)
+        pdb = raw.decode("utf-8", errors="replace")
+        atom_lines = [line for line in pdb.splitlines() if line.startswith("ATOM  ") and len(line) >= 66]
+        if not atom_lines:
+            raise RuntimeError("ESMFold did not return a PDB model with atom coordinates.")
+        residue_confidence = {}
+        for line in atom_lines:
+            try: residue_confidence.setdefault(line[21:27], float(line[60:66].strip()))
+            except ValueError: pass
+        confidence = list(residue_confidence.values())
+        mean_plddt = round(sum(confidence) / len(confidence), 2) if confidence else None
+        sequence_hash = hashlib.sha256(sequence.encode()).hexdigest()
+        files.append(store(job, "esmfold-predicted-model.pdb", pdb.encode(), "chemical/x-pdb",
+                           "protein_structure", "ESMFold de novo predicted structure",
+                           {"source": "ESM Atlas public inference API", "model": "ESMFold",
+                            "sequence_sha256": sequence_hash, "sequence_length": len(sequence),
+                            "mean_plddt": mean_plddt}))
+        metadata = {"engine": "ESMFold", "source": "ESM Atlas public inference API",
+                    "sequence_length": len(sequence), "atom_record_count": len(atom_lines),
+                    "mean_plddt": mean_plddt, "sequence_sha256": sequence_hash,
+                    "interpretation": "Predicted monomer structure. pLDDT is a local confidence estimate, not experimental validation or proof of correct oligomeric state."}
+        warnings = ["The public ESMFold endpoint is rate-limited and is not a dedicated MARKOS BIO GPU deployment.",
+                    "Prediction quality may be reduced for long, disordered, multi-domain or oligomeric proteins."]
+
+    elif engine == "iedb_bcell":
+        sequence = str(snap.get("sequence", "")).replace(" ", "").replace("\n", "").replace("\r", "").upper()
+        if not sequence or len(sequence) > 100000 or any(aa not in "ACDEFGHIKLMNPQRSTVWYBXZJUO*" for aa in sequence):
+            raise ValueError("A valid protein sequence of 1 to 100000 residues is required.")
+        if engine == "iedb_bcell":
+            method = str(params.get("method", "Bepipred"))
+            if method not in ("Bepipred", "Bepipred-2.0"):
+                raise ValueError("Unsupported IEDB B-cell predictor method.")
+            form = urllib.parse.urlencode({"method": method, "sequence_text": sequence}).encode()
+            heartbeat(job, 15, "Submitting IEDB linear B-cell epitope prediction")
+            raw = request("https://tools-cluster-interface.iedb.org/tools_api/bcell/", "POST", form,
+                          {"Content-Type": "application/x-www-form-urlencoded"}, 150)
+            text_result = raw.decode("utf-8", errors="replace").strip()
+            if not text_result or "\t" not in text_result.splitlines()[0]:
+                raise RuntimeError("IEDB B-cell service returned a non-tabular response: " + text_result[:300])
+            rows = list(csv.DictReader(io.StringIO(text_result), delimiter="\t"))
+            residues = []
+            for row in rows:
+                try: score = float(row.get("Score", ""))
+                except (ValueError, TypeError): score = None
+                residues.append({"position": row.get("Position"), "residue": row.get("Residue"),
+                                 "score": score, "epitope": row.get("Assignment") == "E"})
+            regions, start = [], None
+            for index, residue in enumerate(residues + [{"epitope": False}]):
+                if residue["epitope"] and start is None: start = index
+                elif not residue["epitope"] and start is not None:
+                    segment = residues[start:index]
+                    scores = [item["score"] for item in segment if item["score"] is not None]
+                    regions.append({"start": segment[0]["position"], "end": segment[-1]["position"],
+                                    "peptide": "".join(item["residue"] or "" for item in segment),
+                                    "mean_score": round(sum(scores) / len(scores), 4) if scores else None})
+                    start = None
+            metadata = {"engine": "IEDB B-cell Analysis Resource", "method": method,
+                        "sequence_length": len(sequence), "residue_count": len(residues),
+                        "predicted_linear_epitope_regions": regions,
+                        "interpretation": "Residue-level linear B-cell epitope prediction; not evidence of antibody binding or protective immunity."}
+            content = json.dumps({"metadata": metadata, "per_residue": residues}, separators=(",", ":")).encode()
+            files.append(store(job, "iedb-bcell-results.json", content, "application/json", "other",
+                               "IEDB B-cell per-residue scores and predicted regions",
+                               {"source": "IEDB Analysis Resource", "method": method, "sequence_sha256": hashlib.sha256(sequence.encode()).hexdigest()}))
+            warnings = ["Linear sequence-based B-cell predictions do not assess conformational epitopes on a folded antigen.",
+                        "Predicted regions require structural, accessibility and experimental validation."]
+        metadata["sequence_sha256"] = hashlib.sha256(sequence.encode()).hexdigest()
+        metadata["source"] = "IEDB Analysis Resource"
+
+    elif engine == "population_coverage":
+        result = calculate_population_coverage(snap)
+        metadata = {"engine": "MARKOS BIO population coverage estimator", **result}
+        warnings = list(result.get("assumptions") or [])
+        content = json.dumps(metadata, separators=(",", ":")).encode()
+        files.append(store(job, "population-coverage-results.json", content, "application/json", "other",
+                           "Population coverage estimate by supplied HLA frequency dataset",
+                           {"engine": metadata["engine"], "method": result.get("method"),
+                            "frequency_source": result.get("frequency_source")}))
 
     elif engine == "molecular_dynamics":
         result = run_openmm_md(
