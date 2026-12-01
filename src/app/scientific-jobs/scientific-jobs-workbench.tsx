@@ -33,6 +33,8 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
   const [jobs,setJobs]=useState(initialJobs);
   const [engine,setEngine]=useState<ScientificEngineKey>("alphafold_retrieval");
   const [snapshot,setSnapshot]=useState('{"accession":"P04637"}');
+  const [amberTopologyFile,setAmberTopologyFile]=useState<File|null>(null);
+  const [amberCoordinatesFile,setAmberCoordinatesFile]=useState<File|null>(null);
   const [parameters,setParameters]=useState("{}");
   const [programmeId,setProgrammeId]=useState("");
   const [message,setMessage]=useState("");
@@ -42,7 +44,16 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
   const [artifactJob,setArtifactJob]=useState<string|null>(null);
   const [busy,startTransition]=useTransition();
 
-  function submit() {
+  async function fileToBase64(file:File) {
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    let binary="";
+    for(let offset=0;offset<bytes.length;offset+=0x8000) {
+      binary+=String.fromCharCode(...bytes.subarray(offset,offset+0x8000));
+    }
+    return btoa(binary);
+  }
+
+  async function submit() {
     setMessage("");
     let parsedSnapshot: Record<string,unknown>, parsedParameters: Record<string,unknown>;
     try {
@@ -51,6 +62,32 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
       if(!parsedSnapshot || Array.isArray(parsedSnapshot) || typeof parsedSnapshot!=="object") throw new Error();
       if(!parsedParameters || Array.isArray(parsedParameters) || typeof parsedParameters!=="object") throw new Error();
     } catch { setMessage("Input snapshot and parameters must each be valid JSON objects."); return; }
+    if(engine==="molecular_dynamics") {
+      if(!amberTopologyFile||!amberCoordinatesFile) {
+        setMessage("Select both a prepared Amber prmtop topology file and its matching inpcrd coordinates file.");
+        return;
+      }
+      try {
+        const [topology,coordinates]=await Promise.all([
+          fileToBase64(amberTopologyFile),fileToBase64(amberCoordinatesFile)
+        ]);
+        parsedSnapshot={
+          amber_prmtop_base64:topology,
+          amber_inpcrd_base64:coordinates,
+          source_filenames:{
+            amber_prmtop:amberTopologyFile.name,
+            amber_inpcrd:amberCoordinatesFile.name
+          }
+        };
+        if(new TextEncoder().encode(JSON.stringify(parsedSnapshot)).byteLength>512*1024) {
+          setMessage("These prepared files exceed the current 512 KB job-input limit. Large-file private artefact upload is not yet connected.");
+          return;
+        }
+      } catch {
+        setMessage("Could not read the selected Amber input files.");
+        return;
+      }
+    }
     startTransition(async()=>{
       const result=await createScientificEngineJob({
         engineKey:engine, inputSnapshot:parsedSnapshot, parameters:parsedParameters,
@@ -59,6 +96,7 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
       if(!result.ok){setMessage(result.message ?? "Could not complete the requested action.");return;}
       setJobs(current=>[result.job as Job,...current]);
       setMessage("Job added to the scientific execution ledger. It will run only when a worker supports this engine is deployed and connected.");
+      if(engine==="molecular_dynamics"){setAmberTopologyFile(null);setAmberCoordinatesFile(null);}
     });
   }
 
@@ -111,7 +149,7 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
     <section style={{border:"1px solid var(--border)",borderRadius:14,padding:18,marginBottom:24}}>
       <h2 style={{fontSize:19,marginTop:0}}>Create a scientific job</h2>
       <label style={{display:"grid",gap:6,marginBottom:12}}>Engine
-        <select value={engine} onChange={e=>{const next=e.target.value as ScientificEngineKey;setEngine(next);setSnapshot(next==="alphafold_retrieval"?'{"accession":"P04637"}':next==="ligand_preparation"?'{"smiles":"CCO"}':"{}");}}>
+        <select value={engine} onChange={e=>{const next=e.target.value as ScientificEngineKey;setEngine(next);setSnapshot(next==="alphafold_retrieval"?'{"accession":"P04637"}':next==="ligand_preparation"?'{"smiles":"CCO"}':"{}");setAmberTopologyFile(null);setAmberCoordinatesFile(null);setParameters(next==="molecular_dynamics"?'{"production_steps":5000,"equilibration_steps":1000,"report_interval":100,"timestep_fs":2,"temperature_k":300}':"{}");}}>
           {engines.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}
         </select>
       </label>
@@ -119,9 +157,23 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
       <label style={{display:"grid",gap:6,marginBottom:12}}>Programme ID (optional)
         <input value={programmeId} onChange={e=>setProgrammeId(e.target.value)} placeholder="Existing programme UUID"/>
       </label>
-      <label style={{display:"grid",gap:6,marginBottom:12}}>Input snapshot (JSON)
+      {engine==="molecular_dynamics"?<>
+        <div style={{display:"grid",gap:6,marginBottom:12}}>
+          <label>Prepared Amber topology (.prmtop / .parm7)
+            <input type="file" accept=".prmtop,.parm7" onChange={e=>setAmberTopologyFile(e.target.files?.[0]??null)}/>
+          </label>
+          <small style={{opacity:.7}}>{amberTopologyFile?amberTopologyFile.name:"Choose the parameterised topology file."}</small>
+        </div>
+        <div style={{display:"grid",gap:6,marginBottom:12}}>
+          <label>Matching Amber coordinates (.inpcrd / .rst7)
+            <input type="file" accept=".inpcrd,.rst7" onChange={e=>setAmberCoordinatesFile(e.target.files?.[0]??null)}/>
+          </label>
+          <small style={{opacity:.7}}>{amberCoordinatesFile?amberCoordinatesFile.name:"Choose coordinates generated for the same topology."}</small>
+        </div>
+        <p style={{fontSize:12,opacity:.75}}>Both files must describe the same fully parameterised system. MARKOS BIO does not currently prepare ligands, add missing atoms, choose force fields or generate Amber files. Combined encoded input is limited to 512 KB.</p>
+      </>:<label style={{display:"grid",gap:6,marginBottom:12}}>Input snapshot (JSON)
         <textarea value={snapshot} onChange={e=>setSnapshot(e.target.value)} rows={5} spellCheck={false} style={{fontFamily:"monospace"}}/>
-      </label>
+      </label>}
       <label style={{display:"grid",gap:6,marginBottom:12}}>Engine parameters (JSON)
         <textarea value={parameters} onChange={e=>setParameters(e.target.value)} rows={3} spellCheck={false} style={{fontFamily:"monospace"}}/>
       </label>
