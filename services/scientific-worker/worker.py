@@ -8,6 +8,8 @@ import urllib.parse
 import urllib.request
 from uuid import uuid4
 
+from openmm_md import run_openmm_md
+
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("markos-worker")
 BASE = os.environ["SUPABASE_URL"].rstrip("/")
@@ -16,7 +18,7 @@ WORKER = os.getenv("SCIENTIFIC_WORKER_ID", "worker-" + str(uuid4()))
 LEASE = min(3600, max(60, int(os.getenv("SCIENTIFIC_WORKER_LEASE_SECONDS", "600"))))
 POLL = max(2, int(os.getenv("SCIENTIFIC_WORKER_POLL_SECONDS", "10")))
 BUCKET = "scientific-artifacts"
-ENGINES = ["alphafold_retrieval", "ligand_preparation", "autodock_vina"]
+ENGINES = ["alphafold_retrieval", "ligand_preparation", "autodock_vina", "openmm_md"]
 STOP = False
 
 def request(url, method="GET", body=None, headers=None, timeout=90):
@@ -175,6 +177,27 @@ def execute(job):
                 "parameters": result.get("parameters")}))
         warnings = list(result.get("interpretation") or [])
         metadata = result
+
+
+    elif engine == "openmm_md":
+        result = run_openmm_md(
+            snap, params,
+            lambda progress, message: heartbeat(job, progress, message),
+        )
+        metadata = result["metadata"]
+        warnings = list(metadata.get("interpretation") or [])
+        for artifact in result["artifacts"]:
+            files.append(store(
+                job, artifact["filename"], artifact["content"],
+                artifact["mime_type"], artifact["artifact_type"],
+                artifact["label"],
+                {
+                    "engine": "OpenMM",
+                    "engine_version": metadata.get("engine_version"),
+                    "input_sha256": metadata.get("input_sha256"),
+                    "parameters": metadata.get("parameters"),
+                },
+            ))
 
     else:
         finish(job, "review_required", {"reason": "No adapter on this CPU worker.", "engine_key": engine},

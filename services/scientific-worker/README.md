@@ -6,9 +6,9 @@ A CPU-oriented consumer for the shared scientific engine job ledger.
 
 - AlphaFold DB retrieval: fetches existing PDB models by UniProt accession, stores coordinates in the private scientific-artifacts bucket, and registers checksummed research artefacts.
 - RDKit ligand analysis: calls the existing RDKit service to calculate identifiers/descriptors and generate a 3D MolBlock conformer. This is not PDBQT and is not docking-ready.
-- AutoDock Vina: submits already prepared receptor and ligand PDBQT inputs to the separate Vina service and stores returned poses.
+- AutoDock Vina: submits already prepared receptor and ligand PDBQT inputs to the shared molecular-informatics service and stores returned poses.\n- OpenMM molecular dynamics: executes bounded CPU simulations from already parameterised Amber prmtop/inpcrd systems and stores DCD trajectories, final-frame PDB and thermodynamic time series.
 
-De novo structure prediction, MHC prediction, complete PDBQT ligand/receptor preparation and molecular dynamics are not worker adapters. GPU/MD jobs remain queued for a worker that explicitly supports those engine keys.
+De novo structure prediction, MHC prediction and complete PDBQT ligand/receptor preparation are not worker adapters. The OpenMM adapter does not parameterise systems: receptor/ligand force-field assignment, protonation, solvent/ion preparation and Amber topology generation must be completed and reviewed upstream.
 
 ## Required environment
 
@@ -18,7 +18,7 @@ De novo structure prediction, MHC prediction, complete PDBQT ligand/receptor pre
 
 Optional:
 - CHEMISTRY_SERVICE_URL and CHEMISTRY_SERVICE_TOKEN
-- DOCKING_SERVICE_URL and DOCKING_SERVICE_TOKEN
+- The Vina adapter reuses CHEMISTRY_SERVICE_URL and CHEMISTRY_SERVICE_TOKEN.
 - SCIENTIFIC_WORKER_POLL_SECONDS (default 10)
 - SCIENTIFIC_WORKER_LEASE_SECONDS (default 600; bounded 60–3600)
 - LOG_LEVEL (default INFO)
@@ -46,4 +46,4 @@ This worker is not deployed by this repository change. A continuously polling Ra
 - An RDKit conformer is not a docking-ready PDBQT ligand.
 - Vina requires prepared PDBQT inputs and a reviewed binding-site box.
 - Docking scores are approximate scoring-function outputs, not measured binding free energies.
-- No molecular dynamics or wet-lab experiments are executed by this worker.
+- OpenMM runs are capped CPU development simulations. They do not replace validated production protocols, replicate runs, convergence assessment or specialist interpretation.\n- Wet-lab experiments are not executed by this worker.

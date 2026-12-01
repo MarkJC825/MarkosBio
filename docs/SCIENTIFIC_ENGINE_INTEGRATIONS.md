@@ -48,7 +48,7 @@ Proposed workflow:
 5. Analysis jobs compute documented observables such as RMSD, RMSF, radius of gyration, hydrogen-bond occupancy and interaction persistence.
 6. The researcher reviews quality checks, simulation duration, convergence limitations and interpretation.
 
-**Boundary:** MD requires substantial CPU/GPU resources, validated system preparation and careful scientific interpretation. A stable trajectory or low RMSD does not prove binding affinity, efficacy or biological function. It must not be represented as a simple extension of docking.
+**Boundary:** the current adapter uses one CPU thread and caps production at 200,000 steps (at most 400 ps at the default 2 fs timestep). MD requires validated system preparation and careful scientific interpretation. A stable trajectory or low RMSD does not prove binding affinity, efficacy or biological function. It must not be represented as a simple extension of docking.
 
 ## Experimental validation
 
