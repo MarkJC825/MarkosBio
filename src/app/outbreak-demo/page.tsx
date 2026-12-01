@@ -222,6 +222,8 @@ export default function OutbreakDemonstrationPage() {
     });
     setIedbBusy(false);
     if (!result.ok) { setError(result.message ?? "IEDB submission failed."); return; }
+    setIedbJob(result);
+    setIedbStatus("submitted");
     const persisted = await persistPhaseFiveIedbSubmission({
       programmeId, investigationId, biologicalRecordId: proteinRecordId,
       analysisType: result.analysisType as "mhc_i_binding" | "mhc_ii_binding",
@@ -231,8 +233,6 @@ export default function OutbreakDemonstrationPage() {
       toolParameters: result.toolParameters, submittedPayload: { status: "submitted", warnings: result.warnings }
     });
     if (!persisted.ok) { setError(persisted.message); return; }
-    setIedbJob(result);
-    setIedbStatus("submitted");
     setNotice("IEDB accepted the request. Its external identifiers, parameters, input fingerprint and submitted state are now persisted in the NOVA-26 programme.");
   }
 
