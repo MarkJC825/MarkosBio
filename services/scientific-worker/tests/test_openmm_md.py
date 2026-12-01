@@ -13,7 +13,7 @@ class OpenMMInputTests(unittest.TestCase):
 
     def test_decodes_amber_topology_and_coordinates(self):
         topology = b"%FLAG TITLE\nMARKOS TEST\n"
-        coordinates = b"TITLE\nMARKOS TEST\n"
+        coordinates = b"TITLE\n1\n0.0 0.0 0.0\n"
         result = decode_amber_inputs({
             "amber_prmtop_base64": base64.b64encode(topology).decode(),
             "amber_inpcrd_base64": base64.b64encode(coordinates).decode(),
