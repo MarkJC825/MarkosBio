@@ -81,6 +81,10 @@ export default function OutbreakDemonstrationPage() {
   const maxCases = Math.max(...cases);
   const totalCases = cases.reduce((a, b) => a + b, 0);
   const totalAdmissions = admissions.reduce((a, b) => a + b, 0);
+  const peptideTables = iedbTables.filter(table => table.type === "peptide_table");
+  const inputTables = iedbTables.filter(table => table.type === "input_sequence_table");
+  const supportingTables = iedbTables.filter(table => !["peptide_table", "input_sequence_table"].includes(table.type));
+  const peptideRowCount = peptideTables.reduce((total, table) => total + table.rows.length, 0);
 
   async function validateSequence(kind: "nucleotide" | "protein") {
     setError(""); setNotice("");
@@ -186,7 +190,7 @@ export default function OutbreakDemonstrationPage() {
   }
 
   async function saveIedbResult() {
-    if (!iedbJob || !iedbPayload || iedbStatus !== "done" || iedbTables.length === 0) return;
+    if (!iedbJob || !iedbPayload || iedbStatus !== "done" || peptideTables.length === 0) return;
     setError(""); setIedbBusy(true);
     const result = await createCountermeasureRecord("immunoinformatics", {
       analysisType: iedbJob.analysisType, toolName: iedbJob.toolName, toolVersion: iedbJob.toolVersion,
@@ -311,20 +315,51 @@ export default function OutbreakDemonstrationPage() {
           <label>Peptide length minimum<input type="number" min="8" max="25" value={peptideMin} onChange={e=>setPeptideMin(e.target.value)}/></label>
           <label>Peptide length maximum<input type="number" min="8" max="25" value={peptideMax} onChange={e=>setPeptideMax(e.target.value)}/></label>
         </div>
-        <div className="outbreak-button-row"><button className="outbreak-primary" onClick={()=>void runIedb()} disabled={iedbBusy || !proteinRecordId}>{iedbBusy ? "Submitting…" : "Submit to IEDB"} <ArrowRight size={14}/></button><button onClick={()=>void retrieveIedb()} disabled={iedbBusy || !iedbJob}><RefreshCw size={14}/> Retrieve result</button><button onClick={()=>void saveIedbResult()} disabled={iedbBusy || !iedbJob || iedbStatus !== "done" || iedbTables.length === 0 || iedbSaved}><Save size={14}/> {iedbSaved ? "Saved to register" : "Save reviewed result"}</button></div>
+        <div className="outbreak-button-row"><button className="outbreak-primary" onClick={()=>void runIedb()} disabled={iedbBusy || !proteinRecordId}>{iedbBusy ? "Submitting…" : "Submit to IEDB"} <ArrowRight size={14}/></button><button onClick={()=>void retrieveIedb()} disabled={iedbBusy || !iedbJob}><RefreshCw size={14}/> Retrieve result</button><button onClick={()=>void saveIedbResult()} disabled={iedbBusy || !iedbJob || iedbStatus !== "done" || peptideTables.length === 0 || iedbSaved}><Save size={14}/> {iedbSaved ? "Saved to register" : "Save reviewed result"}</button></div>
         {iedbJob && <div className="outbreak-engine-result"><b>External job provenance</b><div className="outbreak-result-metrics"><span><small>Status</small><strong>{iedbStatus || "submitted"}</strong></span><span><small>Tool</small><strong>{iedbJob.toolName}</strong></span></div><p>Pipeline: <code>{iedbJob.pipelineId || "not returned"}</code></p><p>Result ID: <code>{iedbJob.resultId}</code></p><p>Input SHA-256: <code>{iedbJob.inputSequenceSha256}</code></p>{Boolean(iedbPayload) && <div className="outbreak-iedb-results">
-            <div className="outbreak-iedb-results-heading"><b>Prediction results</b><span>{iedbTables.reduce((total, table) => total + table.rows.length, 0)} returned rows</span></div>
-            {iedbStatus === "done" && iedbTables.length === 0 && <p role="status">IEDB reports that the job is complete, but no structured result table was found in the returned response. The raw response is available below for diagnosis.</p>}
-            {iedbTables.map((table, tableIndex) => {
-              const visibleColumns = table.columns.map((column, index) => ({ ...column, index })).filter(column => !column.hidden);
-              return <section className="outbreak-iedb-table-card" key={table.type + "-" + tableIndex}>
-                <div className="outbreak-iedb-table-heading"><b>{table.type.replaceAll("_", " ")}</b><span>{table.rows.length} rows · {visibleColumns.length} columns</span></div>
-                <div className="outbreak-iedb-table-scroll"><table>
-                  <thead><tr>{visibleColumns.map(column => <th key={column.name || column.index} title={column.description}>{column.displayName}</th>)}</tr></thead>
-                  <tbody>{table.rows.map((row, rowIndex) => <tr key={rowIndex}>{visibleColumns.map(column => <td key={column.name || column.index}>{row[column.index] === null || row[column.index] === undefined || row[column.index] === "" ? "—" : String(row[column.index])}</td>)}</tr>)}</tbody>
-                </table></div>
-              </section>;
-            })}
+            <div className="outbreak-iedb-results-heading"><b>IEDB job output</b><span>{iedbStatus.toUpperCase()} · {peptideRowCount} predicted peptide rows</span></div>
+            {iedbStatus === "pending" && <div className="outbreak-iedb-status pending" role="status"><b>Prediction is still processing at IEDB.</b><span>The table below, if present, confirms the submitted sequence only. Select “Retrieve result” again after the external job advances to DONE. Peptide-level predictions are not available yet.</span></div>}
+            {iedbStatus === "done" && peptideTables.length === 0 && <div className="outbreak-iedb-status warning" role="status"><b>IEDB reports the job as complete, but no peptide prediction table was returned.</b><span>We will not treat the input sequence or supporting metadata as predicted epitopes. Review the technical response below to diagnose the result.</span></div>}
+            {peptideTables.length > 0 && <section className="outbreak-iedb-predictions">
+              <div className="outbreak-iedb-section-heading"><b>Predicted peptide fragments</b><span>Actual IEDB output · {peptideRowCount} peptide–allele rows</span></div>
+              <p>Each row represents a peptide prediction for an allele. The returned columns identify peptide sequence, position, HLA allele, EL score and percentile rank where supplied by IEDB. Lower percentile ranks generally indicate stronger predicted binding; EL scores are model scores, not probabilities.</p>
+              {peptideTables.map((table, tableIndex) => {
+                const visibleColumns = table.columns.map((column, index) => ({ ...column, index })).filter(column => !column.hidden);
+                return <section className="outbreak-iedb-table-card" key={table.type + "-" + tableIndex}>
+                  <div className="outbreak-iedb-table-heading"><b>Peptide prediction table</b><span>{table.rows.length} rows · {visibleColumns.length} columns</span></div>
+                  <div className="outbreak-iedb-table-scroll"><table>
+                    <thead><tr>{visibleColumns.map(column => <th key={column.name || column.index} title={column.description}>{column.displayName}</th>)}</tr></thead>
+                    <tbody>{table.rows.map((row, rowIndex) => <tr key={rowIndex}>{visibleColumns.map(column => <td key={column.name || column.index}>{row[column.index] === null || row[column.index] === undefined || row[column.index] === "" ? "—" : String(row[column.index])}</td>)}</tr>)}</tbody>
+                  </table></div>
+                </section>;
+              })}
+            </section>}
+            {inputTables.length > 0 && <section className="outbreak-iedb-supporting">
+              <div className="outbreak-iedb-section-heading"><b>Submitted input sequence</b><span>Input confirmation, not a prediction</span></div>
+              {inputTables.map((table, tableIndex) => {
+                const visibleColumns = table.columns.map((column, index) => ({ ...column, index })).filter(column => !column.hidden);
+                return <section className="outbreak-iedb-table-card" key={table.type + "-" + tableIndex}>
+                  <div className="outbreak-iedb-table-heading"><b>Input sequence table</b><span>{table.rows.length} rows · {visibleColumns.length} columns</span></div>
+                  <div className="outbreak-iedb-table-scroll"><table>
+                    <thead><tr>{visibleColumns.map(column => <th key={column.name || column.index} title={column.description}>{column.displayName}</th>)}</tr></thead>
+                    <tbody>{table.rows.map((row, rowIndex) => <tr key={rowIndex}>{visibleColumns.map(column => <td key={column.name || column.index}>{row[column.index] === null || row[column.index] === undefined || row[column.index] === "" ? "—" : String(row[column.index])}</td>)}</tr>)}</tbody>
+                  </table></div>
+                </section>;
+              })}
+            </section>}
+            {supportingTables.length > 0 && <section className="outbreak-iedb-supporting">
+              <div className="outbreak-iedb-section-heading"><b>Supporting IEDB tables</b><span>Additional metadata</span></div>
+              {supportingTables.map((table, tableIndex) => {
+                const visibleColumns = table.columns.map((column, index) => ({ ...column, index })).filter(column => !column.hidden);
+                return <section className="outbreak-iedb-table-card" key={table.type + "-" + tableIndex}>
+                  <div className="outbreak-iedb-table-heading"><b>{table.type.replaceAll("_", " ")}</b><span>{table.rows.length} rows · {visibleColumns.length} columns</span></div>
+                  <div className="outbreak-iedb-table-scroll"><table>
+                    <thead><tr>{visibleColumns.map(column => <th key={column.name || column.index} title={column.description}>{column.displayName}</th>)}</tr></thead>
+                    <tbody>{table.rows.map((row, rowIndex) => <tr key={rowIndex}>{visibleColumns.map(column => <td key={column.name || column.index}>{row[column.index] === null || row[column.index] === undefined || row[column.index] === "" ? "—" : String(row[column.index])}</td>)}</tr>)}</tbody>
+                  </table></div>
+                </section>;
+              })}
+            </section>}
             <details><summary>View raw IEDB response (technical)</summary><pre>{JSON.stringify(iedbPayload, null, 2)}</pre></details>
           </div>}</div>}
         <div className="outbreak-caution"><CircleAlert size={15}/> IEDB stores submitted inputs and results under its own service terms. Use only synthetic or institutionally authorised sequences. A predicted binding result is not proof of immunogenicity, protection or clinical efficacy.</div>
