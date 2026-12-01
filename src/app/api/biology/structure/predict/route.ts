@@ -23,7 +23,12 @@ export async function POST(request: Request) {
     if (!response.ok) return NextResponse.json({ error: `ESMFold inference service returned HTTP ${response.status}. Try a shorter sequence or retry later.` }, { status: 502 });
     if (!pdb.startsWith("HEADER") && !pdb.includes("\nATOM  ") && !pdb.startsWith("ATOM  ")) return NextResponse.json({ error: "The inference service did not return a valid PDB coordinate model." }, { status: 502 });
     const atomLines = pdb.split(/\r?\n/).filter(line => line.startsWith("ATOM  ") && line.length >= 66);
-    const confidence = atomLines.map(line => Number(line.slice(60, 66).trim())).filter(value => Number.isFinite(value));
+    const residueConfidence = new Map<string, number>();
+    for (const line of atomLines) {
+      const value = Number(line.slice(60, 66).trim());
+      if (Number.isFinite(value)) residueConfidence.set(line.slice(21, 27), value);
+    }
+    const confidence = [...residueConfidence.values()];
     const residues = new Set(atomLines.map(line => line.slice(21, 27)));
     const meanPlddt = confidence.length ? Number((confidence.reduce((sum, value) => sum + value, 0) / confidence.length).toFixed(2)) : null;
     return NextResponse.json({ model: "ESMFold", source: "ESM Atlas public inference API", sourceUrl: ESMFOLD_ENDPOINT, sequenceLength: sequence.length, residueCount: residues.size, meanPlddt, sequenceSha256: createHash("sha256").update(sequence).digest("hex"), pdb, warnings: ["This is a computationally predicted monomer structure, not an experimental structure.", "pLDDT is a local confidence estimate, not proof of biological function or correct oligomeric state.", "The public endpoint is rate-limited and may be unavailable; no dedicated GPU is provisioned by MARKOS BIO."] });
