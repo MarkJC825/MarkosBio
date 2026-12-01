@@ -241,9 +241,9 @@ export async function persistPhaseFiveIedbSubmission(input: {
 export async function updatePhaseFiveIedbResult(input: { resultId: string; status: string; payload: Record<string, unknown> }) {
   const c = await context();
   if ("error" in c) return { ok: false as const, message: c.error };
-  const allowed = ["pending", "submitted", "running", "done", "error"];
   const rawStatus = input.status.toLowerCase();
-  const status = allowed.includes(rawStatus) ? rawStatus : "running";
+  const status = rawStatus === "pending" ? "submitted" :
+    ["submitted", "running", "done", "error"].includes(rawStatus) ? rawStatus : "running";
   const analyses = table(c, "immunoinformatics_analyses");
   const { data, error } = await analyses.update({
     result_status: status, prediction_result: input.payload,
