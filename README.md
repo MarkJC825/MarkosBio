@@ -55,3 +55,12 @@ See [the platform architecture](docs/ARCHITECTURE.md), [scientific data model](d
 The [NOVA-26 outbreak demonstration](/outbreak-demo) is a clearly labelled fictional respiratory-outbreak scenario. Case counts, admissions and biological sequences are synthetic example data. The page calls the existing nucleotide and protein validators, the authenticated RDKit cheminformatics service, and the IEDB Next-Generation Tools MHC prediction adapter. Engine outputs are returned live by those services; they are not replaced by fabricated scientific results.
 
 The demonstration supports researcher-controlled persistence of the synthetic disease investigation, validated protein input, reviewed IEDB output and RDKit analysis. It does not claim live outbreak surveillance, vaccine design, diagnostic prediction, laboratory validation, clinical efficacy or a deployable countermeasure. See [Phase 5 implementation boundaries](docs/PHASE_5_FLAGSHIP_DEMONSTRATION.md).
+
+
+## Scientific execution control
+
+The authenticated [Scientific Job Ledger](/scientific-jobs) records organisation-scoped engine jobs, lifecycle events, retries, worker leases, progress and secure output artefacts. Migrations 0033–0036 add the durable job lifecycle, service-role worker RPCs, supported-engine claiming and private organisation-scoped artefact storage. See [Scientific Worker Architecture](docs/SCIENTIFIC_WORKER.md).
+
+The CPU worker code supports AlphaFold DB model retrieval, RDKit ligand graph analysis / conformer generation, and AutoDock Vina execution for already prepared PDBQT inputs. The worker container is implemented but has not been deployed; the current Railway project contains the RDKit service only. GPU structure prediction and molecular dynamics remain unserved until separately validated workers and compute resources are available. The Vina execution service also requires a separate deployment and credentials before it can run through the worker.
+
+The scientific job ledger is not a claim that every engine is operational. Jobs for unsupported engines remain queued until a worker explicitly supports them. Large outputs are registered as private storage artefacts with checksums and provenance. Wet-lab experiments remain institutionally executed and human-reviewed.
