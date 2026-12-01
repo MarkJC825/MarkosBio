@@ -34,8 +34,15 @@ def decode_amber_inputs(snapshot: dict[str, Any]) -> tuple[bytes, bytes]:
         raise ValueError("Each Amber input file must be 10 MB or smaller.")
     if b"%FLAG" not in topology[:4096]:
         raise ValueError("Topology input does not look like an Amber prmtop file.")
-    if b"TITLE" not in coordinates[:512] and b"POSITIONS" not in coordinates[:512]:
+    coordinate_lines = coordinates.decode("ascii", errors="ignore").splitlines()
+    if len(coordinate_lines) < 2:
         raise ValueError("Coordinate input does not look like an Amber inpcrd file.")
+    try:
+        atom_count = int(coordinate_lines[1].split()[0])
+    except (ValueError, IndexError):
+        raise ValueError("Amber inpcrd second line must contain the atom count.") from None
+    if atom_count < 1 or atom_count > 10_000_000:
+        raise ValueError("Amber inpcrd atom count is outside the supported range.")
     return topology, coordinates
 
 
