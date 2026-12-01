@@ -151,10 +151,12 @@ def execute(job):
                     "force_field": conformer.get("force_field"), "warning": conformer.get("warning")}}
 
     elif engine == "autodock_vina":
-        url = os.getenv("DOCKING_SERVICE_URL", "").rstrip("/")
-        token = os.getenv("DOCKING_SERVICE_TOKEN", "")
+        # AutoDock Vina is hosted by the existing molecular-informatics service.
+        # Reuse its established URL and bearer token; no separate docking service is required.
+        url = os.getenv("CHEMISTRY_SERVICE_URL", "").rstrip("/")
+        token = os.getenv("CHEMISTRY_SERVICE_TOKEN", "")
         if not url or not token:
-            raise RuntimeError("DOCKING_SERVICE_URL and DOCKING_SERVICE_TOKEN are required.")
+            raise RuntimeError("CHEMISTRY_SERVICE_URL and CHEMISTRY_SERVICE_TOKEN are required.")
         payload = {"receptor_pdbqt": snap.get("receptor_pdbqt"), "ligand_pdbqt": snap.get("ligand_pdbqt"),
                    "center": params.get("center", snap.get("center")), "size": params.get("size", snap.get("size")),
                    "exhaustiveness": params.get("exhaustiveness", 8), "num_modes": params.get("num_modes", 9),

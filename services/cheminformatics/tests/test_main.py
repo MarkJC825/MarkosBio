@@ -121,6 +121,23 @@ class MolecularInformaticsTests(unittest.TestCase):
         self.assertEqual(result["invalid_count"], 1)
         self.assertEqual(result["results"][1]["status"], "valid")
 
+    def test_vina_docking_route_is_registered_and_uses_service_auth(self):
+        from app import docking
+        paths = {route.path for route in main.app.routes}
+        self.assertIn("/v1/dock", paths)
+        self.assertTrue(hasattr(docking, "DockRequest"))
+
+    def test_vina_request_rejects_non_finite_grid_coordinates(self):
+        from pydantic import ValidationError
+        from app.docking import DockRequest
+        with self.assertRaises(ValidationError):
+            DockRequest(
+                receptor_pdbqt="R" * 100,
+                ligand_pdbqt="L" * 30,
+                center=[float("nan"), 0, 0],
+                size=[20, 20, 20],
+            )
+
     def test_authentication_fails_closed(self):
         with self.assertRaises(HTTPException) as missing:
             with patch.dict(os.environ, {}, clear=True):

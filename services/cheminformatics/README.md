@@ -32,6 +32,7 @@ Do not use a `NEXT_PUBLIC_*` variable for the token. Deploy behind TLS, rate lim
 | `POST /v1/ligands/analyse` | Identifiers, descriptors, Morgan fingerprint and optional reproducible ETKDGv3 conformer |
 | `POST /v1/ligands/similarity` | Similarity search against named registry candidates |
 | `POST /v1/ligands/batch-standardise` | Batch structure standardisation and duplicate screening against registry identities |
+| `POST /v1/dock` | CPU AutoDock Vina execution from receptor and ligand PDBQT, with ranked poses, scores and input checksums |
 
 ### Example requests
 
@@ -42,6 +43,15 @@ curl -X POST http://localhost:8080/v1/chemistry/standardise \
   -H 'Authorization: Bearer replace-with-a-long-random-secret' \
   -H 'Content-Type: application/json' \
   -d '{"smiles":"CCO","include_2d":true}'
+```
+
+Run AutoDock Vina using receptor and ligand files already prepared as PDBQT. The API validates atom records and grid dimensions, runs one CPU thread, and returns ranked poses, scores, parameters and input hashes. The service does not silently convert SMILES or PDB files to PDBQT; ligand/receptor preparation must be explicit and reviewed.
+
+```bash
+curl -X POST http://localhost:8080/v1/dock \\
+  -H 'Authorization: Bearer replace-with-a-long-random-secret' \\
+  -H 'Content-Type: application/json' \\
+  --data-binary @dock-request.json
 ```
 
 Generate ligand analysis and a seeded 3D conformer:
@@ -58,7 +68,8 @@ curl -X POST http://localhost:8080/v1/ligands/analyse \
 - The input SHA-256, RDKit version, standardisation pipeline identifier, fingerprint settings and (when generated) conformer random seed are returned with relevant outputs.
 - The current standardisation policy is deliberately conservative: RDKit parsing, sanitisation and canonical serialisation only. It does not strip salts, enumerate tautomers, normalise protonation/charge, select parent compounds or infer stereochemistry.
 - Morgan/Tanimoto scores are structural similarity measures, not evidence of shared pharmacology, target engagement, efficacy, safety or patent novelty.
-- A generated ETKDGv3 conformer is not a docking-ready ligand and is not PDBQT. Dedicated ligand preparation, protonation/tautomer decisions and charge assignment are still required.
+- A generated ETKDGv3 conformer is not a docking-ready ligand and is not PDBQT. Dedicated ligand preparation, protonation/tautomer decisions and charge assignment are still required before submitting `/v1/dock`.
+- AutoDock Vina runs on one CPU thread with bounded box dimensions, exhaustiveness, pose count and input sizes. Docking scores are approximate ranking outputs, not measured binding free energies or evidence of biological activity.
 - Descriptors are computed properties, not experimental measurements or a drug-likeness verdict.
 - The service is stateless. The application must retain source records, parameters and outputs. Persistence is intentionally handled by the application/database layer, not by this compute service.
 
