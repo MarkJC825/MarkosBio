@@ -40,7 +40,14 @@ export async function POST(request: Request) {
       cifUrl: item.cifUrl,
       paeDocUrl: item.paeDocUrl
     }));
-    const { data: job, error: insertError } = await auth.supabase.from("scientific_engine_jobs").insert({
+    const jobTable = auth.supabase.from("scientific_engine_jobs" as never) as unknown as {
+      insert: (values: Record<string, unknown>) => {
+        select: (columns: string) => {
+          single: () => Promise<{ data: { id: string } | null; error: unknown }>
+        }
+      }
+    };
+    const { data: job, error: insertError } = await jobTable.insert({
       organisation_id: auth.organisationId, engine_key: "alphafold_retrieval", status: "succeeded",
       input_snapshot: { accession }, input_sha256: null,
       parameters: { source: "AlphaFold Protein Structure Database API" },
