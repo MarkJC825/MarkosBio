@@ -80,7 +80,7 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
     startTransition(async()=>{
       const result=await listScientificEngineJobArtifacts(id);
       if(result.ok)setArtifacts(current=>({...current,[id]:result.artifacts as Artifact[]}));
-      else setMessage(result.message);
+      else setMessage(result.message ?? "Could not complete the requested action.");
     });
   }
 
@@ -88,14 +88,14 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
     startTransition(async()=>{
       const result=await getScientificArtifactDownloadUrl(id);
       if(result.ok) window.open(result.url,"_blank","noopener,noreferrer");
-      else setMessage(result.message);
+      else setMessage(result.message ?? "Could not complete the requested action.");
     });
   }
 
   function cancel(id:string) {
     startTransition(async()=>{
       const result=await cancelScientificEngineJob(id);
-      if(!result.ok){setMessage(result.message);return;}
+      if(!result.ok){setMessage(result.message ?? "Could not complete the requested action.");return;}
       setJobs(current=>current.map(job=>job.id===id?{...job,status:"cancelled"}:job));
     });
   }
