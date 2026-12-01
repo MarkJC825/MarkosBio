@@ -192,10 +192,11 @@ def execute(job):
         atom_lines = [line for line in pdb.splitlines() if line.startswith("ATOM  ") and len(line) >= 66]
         if not atom_lines:
             raise RuntimeError("ESMFold did not return a PDB model with atom coordinates.")
-        confidence = []
+        residue_confidence = {}
         for line in atom_lines:
-            try: confidence.append(float(line[60:66].strip()))
+            try: residue_confidence.setdefault(line[21:27], float(line[60:66].strip()))
             except ValueError: pass
+        confidence = list(residue_confidence.values())
         mean_plddt = round(sum(confidence) / len(confidence), 2) if confidence else None
         sequence_hash = hashlib.sha256(sequence.encode()).hexdigest()
         files.append(store(job, "esmfold-predicted-model.pdb", pdb.encode(), "chemical/x-pdb",
