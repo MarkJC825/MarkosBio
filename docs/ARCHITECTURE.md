@@ -48,6 +48,10 @@ The application must clearly distinguish:
 - development-mode workflows;
 - planned capabilities requiring specialist partners, datasets, facilities or funding.
 
+## Scientific engine integration roadmap
+
+See [Scientific Engine Integration Plan](SCIENTIFIC_ENGINE_INTEGRATIONS.md) for the proposed structure-prediction, complete docking, molecular-dynamics and experimental-validation workflows, their deployment requirements and scientific boundaries. Existing docking code is an execution component, not yet a complete preparation-to-analysis pipeline.
+
 ## Security and operational baseline
 
 - Deny by default; enforce tenant isolation in PostgreSQL RLS and server-side checks.
