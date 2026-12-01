@@ -1,0 +1,59 @@
+# Integrated scientific workflow delivery plan
+
+## Shared workflow foundation
+
+Phase 6 introduces a persistent scientific execution ledger, prioritised candidate records, research artefact registry and explicit artefact relationships. These are organisation-scoped, programme-linked and governed by row-level security. They preserve input snapshots, engine versions, output manifests, warnings and researcher decisions.
+
+### Engine job lifecycle
+`queued → submitted → running → succeeded → review_required`, with `failed` and `cancelled` terminal alternatives. A job is only marked succeeded after the external engine reports success and its output manifest is persisted. A web request timeout is not a job failure and must not trigger blind resubmission.
+
+### Connected outputs
+Every output should become a programme-linked research artefact with checksum, MIME type, storage reference, engine job and candidate reference. Explicit links describe whether one artefact was derived from, supports, contradicts, validates, supersedes or was compared with another. Existing evidence relationships remain available for broader research records.
+
+## Phase 1 — Immunoinformatics results and review
+- Paginated full results and configurable percentile-rank shortlist are implemented in the immunoinformatics workspace.
+- Full raw prediction payload remains available.
+- Candidate review records are being standardised in `scientific_candidates`.
+- Ranking is explicitly a screening heuristic, not immunogenicity proof.
+- Remaining acceptance test: verify the current IEDB status/result persistence mismatch with a fresh authenticated analysis and ensure refresh/re-entry restores the same results.
+
+## Phase 2 — Protein structure
+- Existing structure parser remains a data-integrity inspector, not a structure-quality validator.
+- New authenticated AlphaFold DB retrieval by UniProt accession is available through `/structure-prediction`; retrieval jobs are recorded with accession, source and model version.
+- De novo structure prediction is delegated to a separately deployed AlphaFold/ColabFold/ESMFold compute engine. This repository does not contain model weights or a GPU worker. Configure a separately deployed service and durable queue before describing de novo prediction as operational.
+- Structure-file ingestion into private storage, visualisation, chain selection, biological assembly and confidence-aware review remain required for full end-to-end structure management.
+
+## Phase 3 — Docking
+- Existing AutoDock Vina execution service accepts prepared PDBQT receptor and ligand inputs.
+- The current web proxy is synchronous and has a short request timeout; it is suitable only for short development runs.
+- Full docking requires validated receptor preparation, ligand protonation/tautomer/stereochemistry handling, conformer generation, PDBQT conversion, binding-site inspection, durable background execution, private output storage and pose review.
+- Open Babel/Meeko/AutoDockTools-compatible preparation should be integrated only with documented preparation decisions and tested reference structures. No automatic preparation should silently choose protonation, missing residues, cofactors or water treatment.
+
+## Phase 4 — Molecular dynamics
+- An OpenMM or GROMACS worker is an external scientific compute service, not a Vercel route.
+- The workflow must begin with a prepared and parameterised complex, explicit force field, water/ion model, constraints, temperature/pressure, timestep, equilibration and production settings.
+- Outputs include topology, trajectory, checkpoints, logs and analysis metrics. Large files belong in private object storage with checksums.
+- Docking poses do not automatically constitute valid MD starting systems. Ligand parameterisation and system validation require specialist methods.
+- No MD execution engine is claimed live until a separately deployed worker, storage integration, job queue and reference-case regression tests exist.
+
+## Phase 5 — Experimental validation
+- Existing experiments and assay_results tables already hold protocols, controls, replicate metadata, observations and quality flags.
+- Migration 0032 adds sample manifest, instrument metadata, quality-control metadata, ethics/biosafety references and independent reviewer status to experiment records.
+- Experimental work must be conducted by appropriately qualified laboratories under applicable ethics, biosafety and quality systems. MARKOS BIO records and analyses results; it does not perform wet-lab work.
+- Patient-identifiable information must not be entered into this development workspace. Sample manifests should use coded identifiers.
+
+## Phase 6 — Connected research outputs
+- New research artefacts and explicit artifact-to-artifact relationships provide the common output graph for structures, docking poses, MD trajectories, epitope shortlists and experimental datasets.
+- Candidate records preserve source analysis, rank, method, explanation, evidence class and independent researcher disposition.
+- The final integrated dossier should show the path from programme → biological input → computational job → candidate → structure/docking/MD outputs → experiment/assay evidence → reviewer decision, while retaining negative and inconclusive findings.
+
+## External prerequisites and deployment boundary
+
+The following cannot be truthfully marked complete from repository code alone:
+1. A GPU-backed structure prediction worker and its model/data licensing.
+2. A complete receptor/ligand preparation pipeline and validated docking reference set.
+3. A separately hosted OpenMM/GROMACS compute worker, durable queue and object storage.
+4. Instrument/vendor integrations, laboratory partnerships, ethics and biosafety approvals.
+5. Authenticated end-to-end acceptance testing of all jobs and artefact downloads.
+
+The codebase can provide the shared contracts, data model, interfaces and integration points. Production operation requires those external services and credentials to be provisioned and tested.
