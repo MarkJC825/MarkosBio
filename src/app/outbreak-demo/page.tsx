@@ -139,7 +139,7 @@ export default function OutbreakDemonstrationPage() {
         sourceName: "MARKOS BIO Phase 5 synthetic demonstration",
         sourceVersion: "phase5-demo-v1",
         diseaseInvestigationId: investigationId || undefined,
-        contentText: ">NOVA-26-SIMULATED-ANTIGEN-X\\n" + proteinResult.sequence,
+        contentText: ">NOVA-26-SIMULATED-ANTIGEN-X\n" + proteinResult.sequence,
         sha256: proteinResult.sha256,
         validationMethod: proteinResult.method,
         validationSummary: { ...proteinResult, evidenceClass: "synthetic_example", interpretation: "Alphabet and formatting validation only; this artificial sequence is not a pathogen reference or vaccine antigen." }
