@@ -57,7 +57,6 @@ def store(job, filename, content, mime, artifact_type, label, provenance):
         "artifact_type": artifact_type, "label": label,
         "description": "Produced by MARKOS BIO scientific worker.",
         "source_engine_job_id": job["id"],
-        "source_candidate_id": job.get("input_snapshot", {}).get("candidate_id"),
         "storage_path": path, "checksum_sha256": checksum, "mime_type": mime,
         "file_size_bytes": len(content), "provenance": provenance,
         "metadata": {"worker_id": WORKER, "bucket": BUCKET}
