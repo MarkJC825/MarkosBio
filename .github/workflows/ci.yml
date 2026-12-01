@@ -52,5 +52,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Compile worker
-        run: python -m py_compile services/scientific-worker/worker.py
+      - name: Install OpenMM CPU runtime
+        run: pip install openmm==8.2.0
+      - name: Compile scientific worker and OpenMM adapter
+        run: python -m py_compile services/scientific-worker/worker.py services/scientific-worker/openmm_md.py
+      - name: Test OpenMM input validation and bounded settings
+        working-directory: services/scientific-worker
+        run: python -m unittest discover -s tests -v
