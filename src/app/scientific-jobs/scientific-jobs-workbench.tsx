@@ -26,7 +26,7 @@ const engines: {value: ScientificEngineKey; label: string; description: string}[
   {value:"molecular_dynamics",label:"OpenMM molecular dynamics",description:"Runs on the CPU worker from pre-parameterised Amber prmtop/inpcrd inputs. Base64 inputs must fit the 512 KB job metadata limit; larger systems need private artifact upload support."},
   {value:"iedb_mhc",label:"IEDB MHC analysis",description:"Use the dedicated IEDB workspace for live submissions."},
   {value:"epitope_assessment",label:"Epitope assessment",description:"External method adapter required."},
-  {value:"population_coverage",label:"Population coverage",description:"External method adapter required."},
+  {value:"population_coverage",label:"Population coverage estimate",description:"Calculates an explicit Hardy-Weinberg independent-locus estimate from supplied population HLA allele frequencies. Not the official IEDB method."},
   {value:"other",label:"Other scientific job",description:"For a documented specialist engine."}
 ];
 
@@ -165,7 +165,7 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
     <section style={{border:"1px solid var(--border)",borderRadius:14,padding:18,marginBottom:24}}>
       <h2 style={{fontSize:19,marginTop:0}}>Create a scientific job</h2>
       <label style={{display:"grid",gap:6,marginBottom:12}}>Engine
-        <select value={engine} onChange={e=>{const next=e.target.value as ScientificEngineKey;setEngine(next);setSnapshot(next==="alphafold_retrieval"?'{"accession":"P04637"}':next==="ligand_preparation"?'{"smiles":"CCO"}':next==="protein_structure_prediction"?'{"sequence":"MKWVTFISLLFLFSSAYS"}':next==="iedb_bcell"?'{"sequence":"MKWVTFISLLFLFSSAYS"}':"{}");setAmberTopologyFile(null);setAmberCoordinatesFile(null);setParameters(next==="molecular_dynamics"?'{"production_steps":5000,"equilibration_steps":1000,"report_interval":100,"timestep_fs":2,"temperature_k":300}':"{}");}}>
+        <select value={engine} onChange={e=>{const next=e.target.value as ScientificEngineKey;setEngine(next);setSnapshot(next==="alphafold_retrieval"?'{"accession":"P04637"}':next==="ligand_preparation"?'{"smiles":"CCO"}':next==="protein_structure_prediction"?'{"sequence":"MKWVTFISLLFLFSSAYS"}':next==="iedb_bcell"?'{"sequence":"MKWVTFISLLFLFSSAYS"}':next==="population_coverage"?'{"frequency_source":"Replace with the source and version of your HLA frequency dataset","epitopes":[{"sequence":"PEPTIDE01","alleles":["HLA-A*02:01","HLA-B*07:02"]}],"populations":[{"name":"Example population","allele_frequencies":{"HLA-A*02:01":0.2,"HLA-B*07:02":0.1}}]}':"{}");setAmberTopologyFile(null);setAmberCoordinatesFile(null);setParameters(next==="molecular_dynamics"?'{"production_steps":5000,"equilibration_steps":1000,"report_interval":100,"timestep_fs":2,"temperature_k":300}':"{}");}}>
           {engines.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}
         </select>
       </label>
