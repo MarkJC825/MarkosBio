@@ -15,7 +15,11 @@ Every output should become a programme-linked research artefact with checksum, M
 - Full raw prediction payload remains available.
 - Candidate review records are being standardised in `scientific_candidates`.
 - Ranking is explicitly a screening heuristic, not immunogenicity proof.
-- MHC-I and MHC-II now expose selectable IEDB Next-Generation predictor methods, with full result tables and researcher-reviewed candidate hand-off. A queued IEDB BepiPred adapter stores per-residue scores and contiguous linear B-cell regions. Population coverage and conformational B-cell tools still need validated execution adapters.
+- MHC-I and MHC-II expose selectable IEDB Next-Generation predictor methods, with full result tables and researcher-reviewed candidate hand-off.
+- Queued IEDB B-cell analysis supports BepiPred 2.0 and scale-based linear methods, preserving per-residue scores and contiguous candidate regions.
+- Queued IEDB MHC-I processing and MHC-NP adapters use documented IEDB REST endpoints and preserve complete result tables.
+- Population coverage estimation is available using researcher-supplied HLA frequencies and an explicitly labelled Hardy-Weinberg, independent-locus approximation; it is not the official IEDB calculation.
+- Structure-based conformational B-cell methods (ElliPro/DiscoTope) and validated MHC-I immunogenicity prediction remain outstanding.
 
 ## Phase 2 — Protein structure
 - Existing structure parser remains a data-integrity inspector, not a structure-quality validator.
@@ -31,7 +35,7 @@ Every output should become a programme-linked research artefact with checksum, M
 - Structure-based conformational B-cell prediction (ElliPro/DiscoTope) and validated antigen-processing/immunogenicity adapters remain outstanding.
 
 ## Phase 3 — Docking
-- Existing AutoDock Vina execution service accepts prepared PDBQT receptor and ligand inputs.
+- The existing Railway molecular-informatics service includes an authenticated AutoDock Vina execution endpoint at `/v1/dock`, accepting prepared PDBQT receptor and ligand inputs. The endpoint is live on the existing RDKit/Vina service; no separate Vina service was provisioned.
 - The current web proxy is synchronous and has a short request timeout; it is suitable only for short development runs.
 - Full docking requires validated receptor preparation, ligand protonation/tautomer/stereochemistry handling, conformer generation, PDBQT conversion, binding-site inspection, durable background execution, private output storage and pose review.
 - Open Babel/Meeko/AutoDockTools-compatible preparation should be integrated only with documented preparation decisions and tested reference structures. No automatic preparation should silently choose protonation, missing residues, cofactors or water treatment.
@@ -41,7 +45,8 @@ Every output should become a programme-linked research artefact with checksum, M
 - The workflow must begin with a prepared and parameterised complex, explicit force field, water/ion model, constraints, temperature/pressure, timestep, equilibration and production settings.
 - Outputs include topology, trajectory, checkpoints, logs and analysis metrics. Large files belong in private object storage with checksums.
 - Docking poses do not automatically constitute valid MD starting systems. Ligand parameterisation and system validation require specialist methods.
-- The OpenMM CPU adapter is implemented and connected to the `molecular_dynamics` job key in the shared ledger. It accepts pre-parameterised Amber prmtop/inpcrd files, stores trajectory/final-frame/thermodynamic outputs as research artefacts and applies bounded development-run settings. The worker is not deployed, and the current web submission path limits encoded input metadata to 512 KB. Larger private-artifact uploads, automated system preparation, ligand parameterisation, reference-complex regression runs and operational worker deployment remain outstanding.
+- The OpenMM CPU adapter is implemented and connected to the `molecular_dynamics` job key in the shared ledger. A real public Amber alanine-dipeptide CPU smoke test passes in CI and verifies minimisation, equilibration, production, DCD trajectory, final PDB and thermodynamic CSV output. This validates the simulation software path, not a therapeutic protein-ligand system.
+- The worker is not deployed, and the current web submission path limits encoded input metadata to 512 KB. Larger private-artifact uploads, automated system preparation, ligand parameterisation, reference-complex regression runs and operational worker deployment remain outstanding.
 
 ## Phase 5 — Experimental validation
 - Existing experiments and assay_results tables already hold protocols, controls, replicate metadata, observations and quality flags.
