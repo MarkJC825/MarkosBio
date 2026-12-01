@@ -178,7 +178,7 @@ export default function OutbreakDemonstrationPage() {
   }
 
   async function saveIedbResult() {
-    if (!iedbJob || !iedbPayload || iedbStatus !== "done") return;
+    if (!iedbJob || !iedbPayload || iedbStatus !== "done" || iedbTables.length === 0) return;
     setError(""); setIedbBusy(true);
     const result = await createCountermeasureRecord("immunoinformatics", {
       analysisType: iedbJob.analysisType, toolName: iedbJob.toolName, toolVersion: iedbJob.toolVersion,
@@ -303,7 +303,7 @@ export default function OutbreakDemonstrationPage() {
           <label>Peptide length minimum<input type="number" min="8" max="25" value={peptideMin} onChange={e=>setPeptideMin(e.target.value)}/></label>
           <label>Peptide length maximum<input type="number" min="8" max="25" value={peptideMax} onChange={e=>setPeptideMax(e.target.value)}/></label>
         </div>
-        <div className="outbreak-button-row"><button className="outbreak-primary" onClick={()=>void runIedb()} disabled={iedbBusy || !proteinRecordId}>{iedbBusy ? "Submitting…" : "Submit to IEDB"} <ArrowRight size={14}/></button><button onClick={()=>void retrieveIedb()} disabled={iedbBusy || !iedbJob}><RefreshCw size={14}/> Retrieve result</button><button onClick={()=>void saveIedbResult()} disabled={iedbBusy || !iedbJob || iedbStatus !== "done" || iedbSaved}><Save size={14}/> {iedbSaved ? "Saved to register" : "Save reviewed result"}</button></div>
+        <div className="outbreak-button-row"><button className="outbreak-primary" onClick={()=>void runIedb()} disabled={iedbBusy || !proteinRecordId}>{iedbBusy ? "Submitting…" : "Submit to IEDB"} <ArrowRight size={14}/></button><button onClick={()=>void retrieveIedb()} disabled={iedbBusy || !iedbJob}><RefreshCw size={14}/> Retrieve result</button><button onClick={()=>void saveIedbResult()} disabled={iedbBusy || !iedbJob || iedbStatus !== "done" || iedbTables.length === 0 || iedbSaved}><Save size={14}/> {iedbSaved ? "Saved to register" : "Save reviewed result"}</button></div>
         {iedbJob && <div className="outbreak-engine-result"><b>External job provenance</b><div className="outbreak-result-metrics"><span><small>Status</small><strong>{iedbStatus || "submitted"}</strong></span><span><small>Tool</small><strong>{iedbJob.toolName}</strong></span></div><p>Pipeline: <code>{iedbJob.pipelineId || "not returned"}</code></p><p>Result ID: <code>{iedbJob.resultId}</code></p><p>Input SHA-256: <code>{iedbJob.inputSequenceSha256}</code></p>{Boolean(iedbPayload) && <div className="outbreak-iedb-results">
             <div className="outbreak-iedb-results-heading"><b>Prediction results</b><span>{iedbTables.reduce((total, table) => total + table.rows.length, 0)} returned rows</span></div>
             {iedbStatus === "done" && iedbTables.length === 0 && <p role="status">IEDB reports that the job is complete, but no structured result table was found in the returned response. The raw response is available below for diagnosis.</p>}
