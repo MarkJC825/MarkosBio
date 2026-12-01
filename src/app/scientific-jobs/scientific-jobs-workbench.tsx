@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import {
   cancelScientificEngineJob, createScientificEngineJob,
-  listScientificEngineJobEvents, type ScientificEngineKey
+  listScientificEngineJobEvents, listScientificEngineJobArtifacts,
+  getScientificArtifactDownloadUrl, type ScientificEngineKey
 } from "@/app/actions/scientific-engine-jobs";
 
 type Job = {
@@ -14,6 +15,7 @@ type Job = {
 };
 type Event = { id: string; event_type: string; from_status?: string | null;
   to_status?: string | null; details?: Record<string, unknown>; occurred_at: string };
+type Artifact = { id: string; label: string; artifact_type: string; checksum_sha256?: string | null; mime_type?: string | null; file_size_bytes?: number | null };
 
 const engines: {value: ScientificEngineKey; label: string; description: string}[] = [
   {value:"alphafold_retrieval",label:"AlphaFold DB retrieval",description:"Retrieve existing UniProt-linked models."},
@@ -35,7 +37,9 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
   const [programmeId,setProgrammeId]=useState("");
   const [message,setMessage]=useState("");
   const [events,setEvents]=useState<Record<string,Event[]>>({});
+  const [artifacts,setArtifacts]=useState<Record<string,Artifact[]>>({});
   const [expanded,setExpanded]=useState<string|null>(null);
+  const [artifactJob,setArtifactJob]=useState<string|null>(null);
   const [busy,startTransition]=useTransition();
 
   function submit() {
@@ -65,6 +69,25 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
     startTransition(async()=>{
       const result=await listScientificEngineJobEvents(id);
       if(result.ok)setEvents(current=>({...current,[id]:result.events as Event[]}));
+      else setMessage(result.message);
+    });
+  }
+
+  function toggleArtifacts(id:string) {
+    if(artifactJob===id){setArtifactJob(null);return;}
+    setArtifactJob(id);
+    if(artifacts[id]) return;
+    startTransition(async()=>{
+      const result=await listScientificEngineJobArtifacts(id);
+      if(result.ok)setArtifacts(current=>({...current,[id]:result.artifacts as Artifact[]}));
+      else setMessage(result.message);
+    });
+  }
+
+  function downloadArtifact(id:string) {
+    startTransition(async()=>{
+      const result=await getScientificArtifactDownloadUrl(id);
+      if(result.ok) window.open(result.url,"_blank","noopener,noreferrer");
       else setMessage(result.message);
     });
   }
@@ -125,6 +148,7 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
           {job.failure_reason&&<p style={{fontSize:13,color:"var(--destructive)"}}>{job.failure_reason}</p>}
           <div style={{display:"flex",gap:14,marginTop:10,flexWrap:"wrap"}}>
             <button onClick={()=>toggleEvents(job.id)} disabled={busy} style={{fontSize:12}}>{expanded===job.id?"Hide event history":"View event history"}</button>
+            <button onClick={()=>toggleArtifacts(job.id)} disabled={busy} style={{fontSize:12}}>{artifactJob===job.id?"Hide outputs":"View outputs"}</button>
             {["queued","submitted"].includes(job.status)&&<button onClick={()=>cancel(job.id)} disabled={busy} style={{fontSize:12}}>Cancel job</button>}
           </div>
           {expanded===job.id&&<div style={{marginTop:12,paddingTop:10,borderTop:"1px solid var(--border)"}}>
@@ -133,6 +157,13 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
               {event.from_status&&<span> · {event.from_status} → {event.to_status}</span>}
             </div>)}
             {!events[job.id]?.length&&<p style={{fontSize:12,opacity:.65}}>No events returned.</p>}
+          </div>}
+          {artifactJob===job.id&&<div style={{marginTop:12,paddingTop:10,borderTop:"1px solid var(--border)"}}>
+            {(artifacts[job.id]??[]).map(file=><div key={file.id} style={{display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap",fontSize:12,padding:"6px 0"}}>
+              <span><b>{file.label}</b> · {file.artifact_type.replaceAll("_"," ")} · {file.file_size_bytes??0} bytes</span>
+              <button onClick={()=>downloadArtifact(file.id)} disabled={busy}>Secure download</button>
+            </div>)}
+            {!artifacts[job.id]?.length&&<p style={{fontSize:12,opacity:.65}}>No stored outputs are registered for this job.</p>}
           </div>}
         </article>)}
       </div>}
