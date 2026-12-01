@@ -22,7 +22,7 @@ const engines: {value: ScientificEngineKey; label: string; description: string}[
   {value:"ligand_preparation",label:"RDKit ligand analysis",description:"Descriptors and a 3D MolBlock conformer, not PDBQT."},
   {value:"autodock_vina",label:"AutoDock Vina",description:"Requires prepared receptor and ligand PDBQT."},
   {value:"protein_structure_prediction",label:"De novo structure prediction",description:"Requires a separately configured GPU worker."},
-  {value:"molecular_dynamics",label:"Molecular dynamics",description:"Requires a separately configured MD worker."},
+  {value:"molecular_dynamics",label:"OpenMM molecular dynamics",description:"Runs on the CPU worker from pre-parameterised Amber prmtop/inpcrd inputs. Base64 inputs must fit the 512 KB job metadata limit; larger systems need private artifact upload support."},
   {value:"iedb_mhc",label:"IEDB MHC analysis",description:"Use the dedicated IEDB workspace for live submissions."},
   {value:"epitope_assessment",label:"Epitope assessment",description:"External method adapter required."},
   {value:"population_coverage",label:"Population coverage",description:"External method adapter required."},
