@@ -21,7 +21,9 @@ const engines: {value: ScientificEngineKey; label: string; description: string}[
   {value:"alphafold_retrieval",label:"AlphaFold DB retrieval",description:"Retrieve existing UniProt-linked models."},
   {value:"ligand_preparation",label:"RDKit ligand analysis",description:"Descriptors and a 3D MolBlock conformer, not PDBQT."},
   {value:"autodock_vina",label:"AutoDock Vina",description:"Requires prepared receptor and ligand PDBQT."},
-  {value:"protein_structure_prediction",label:"De novo structure prediction",description:"Requires a separately configured GPU worker."},
+  {value:"protein_structure_prediction",label:"ESMFold de novo structure prediction",description:"Predicts protein coordinates from an amino-acid sequence through the public ESM Atlas inference service (maximum 400 aa)."},
+  {value:"iedb_bcell",label:"IEDB linear B-cell epitope prediction",description:"Runs BepiPred residue-level scoring and identifies contiguous candidate regions."},
+  {value:"iedb_processing",label:"IEDB antigen-processing prediction",description:"Combines proteasomal cleavage, TAP transport and MHC-I presentation estimates for one HLA allele."},
   {value:"molecular_dynamics",label:"OpenMM molecular dynamics",description:"Runs on the CPU worker from pre-parameterised Amber prmtop/inpcrd inputs. Base64 inputs must fit the 512 KB job metadata limit; larger systems need private artifact upload support."},
   {value:"iedb_mhc",label:"IEDB MHC analysis",description:"Use the dedicated IEDB workspace for live submissions."},
   {value:"epitope_assessment",label:"Epitope assessment",description:"External method adapter required."},
@@ -149,7 +151,7 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
     <section style={{border:"1px solid var(--border)",borderRadius:14,padding:18,marginBottom:24}}>
       <h2 style={{fontSize:19,marginTop:0}}>Create a scientific job</h2>
       <label style={{display:"grid",gap:6,marginBottom:12}}>Engine
-        <select value={engine} onChange={e=>{const next=e.target.value as ScientificEngineKey;setEngine(next);setSnapshot(next==="alphafold_retrieval"?'{"accession":"P04637"}':next==="ligand_preparation"?'{"smiles":"CCO"}':"{}");setAmberTopologyFile(null);setAmberCoordinatesFile(null);setParameters(next==="molecular_dynamics"?'{"production_steps":5000,"equilibration_steps":1000,"report_interval":100,"timestep_fs":2,"temperature_k":300}':"{}");}}>
+        <select value={engine} onChange={e=>{const next=e.target.value as ScientificEngineKey;setEngine(next);setSnapshot(next==="alphafold_retrieval"?'{"accession":"P04637"}':next==="ligand_preparation"?'{"smiles":"CCO"}':next==="protein_structure_prediction"?'{"sequence":"MKWVTFISLLFLFSSAYS"}':next==="iedb_bcell"?'{"sequence":"MKWVTFISLLFLFSSAYS"}':next==="iedb_processing"?'{"sequence":"MKWVTFISLLFLFSSAYS","allele":"HLA-A*02:01"}':"{}");setAmberTopologyFile(null);setAmberCoordinatesFile(null);setParameters(next==="molecular_dynamics"?'{"production_steps":5000,"equilibration_steps":1000,"report_interval":100,"timestep_fs":2,"temperature_k":300}':"{}");}}>
           {engines.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}
         </select>
       </label>
