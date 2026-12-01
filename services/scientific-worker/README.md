@@ -1,0 +1,49 @@
+# MARKOS BIO Scientific Worker
+
+A CPU-oriented consumer for the shared scientific engine job ledger.
+
+## Supported adapters
+
+- AlphaFold DB retrieval: fetches existing PDB models by UniProt accession, stores coordinates in the private scientific-artifacts bucket, and registers checksummed research artefacts.
+- RDKit ligand analysis: calls the existing RDKit service to calculate identifiers/descriptors and generate a 3D MolBlock conformer. This is not PDBQT and is not docking-ready.
+- AutoDock Vina: submits already prepared receptor and ligand PDBQT inputs to the separate Vina service and stores returned poses.
+
+De novo structure prediction, MHC prediction, complete PDBQT ligand/receptor preparation and molecular dynamics are not worker adapters. GPU/MD jobs remain queued for a worker that explicitly supports those engine keys.
+
+## Required environment
+
+- SUPABASE_URL
+- SUPABASE_SERVICE_ROLE_KEY (server-side secret only; never expose to a browser)
+- SCIENTIFIC_WORKER_ID (unique identifier per worker instance)
+
+Optional:
+- CHEMISTRY_SERVICE_URL and CHEMISTRY_SERVICE_TOKEN
+- DOCKING_SERVICE_URL and DOCKING_SERVICE_TOKEN
+- SCIENTIFIC_WORKER_POLL_SECONDS (default 10)
+- SCIENTIFIC_WORKER_LEASE_SECONDS (default 600; bounded 60–3600)
+- LOG_LEVEL (default INFO)
+
+## Queue and storage contract
+
+The worker calls service-role-only PostgREST RPCs to claim only supported engine keys. Claims use row locks and leases. Heartbeats extend the current lease; completion is rejected if the worker no longer owns an unexpired lease. Expired leases can be requeued with bounded exponential backoff.
+
+Artifacts are stored privately at:
+organisation UUID / programme UUID or unassigned / job UUID / filename.
+
+The database registers each artifact with SHA-256 checksum, MIME type, byte count, engine job, and provenance. Authenticated storage access is constrained by the organisation UUID in the first path segment.
+
+## Run
+
+Build from this directory:
+- docker build -t markos-scientific-worker .
+- docker run --rm --env-file .env markos-scientific-worker
+
+This worker is not deployed by this repository change. A continuously polling Railway worker may consume compute; no paid service or additional resource has been provisioned. Configure required secrets and confirm the current plan/usage before deployment.
+
+## Scientific limits
+
+- AlphaFold DB retrieval is not de novo structure prediction.
+- An RDKit conformer is not a docking-ready PDBQT ligand.
+- Vina requires prepared PDBQT inputs and a reviewed binding-site box.
+- Docking scores are approximate scoring-function outputs, not measured binding free energies.
+- No molecular dynamics or wet-lab experiments are executed by this worker.

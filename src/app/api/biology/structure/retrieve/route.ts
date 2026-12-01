@@ -40,7 +40,14 @@ export async function POST(request: Request) {
       cifUrl: item.cifUrl,
       paeDocUrl: item.paeDocUrl
     }));
-    const { data: job, error: insertError } = await auth.supabase.from("scientific_engine_jobs").insert({
+    const jobTable = auth.supabase.from("scientific_engine_jobs" as never) as unknown as {
+      insert: (values: Record<string, unknown>) => {
+        select: (columns: string) => {
+          single: () => Promise<{ data: { id: string } | null; error: unknown }>
+        }
+      }
+    };
+    const { data: job, error: insertError } = await jobTable.insert({
       organisation_id: auth.organisationId, engine_key: "alphafold_retrieval", status: "succeeded",
       input_snapshot: { accession }, input_sha256: null,
       parameters: { source: "AlphaFold Protein Structure Database API" },
@@ -48,7 +55,7 @@ export async function POST(request: Request) {
       output_metadata: { models }, warnings: [],
       submitted_at: new Date().toISOString(), completed_at: new Date().toISOString(), created_by: auth.userId
     }).select("id").single();
-    if (insertError) return NextResponse.json({ error: "Model retrieved but provenance could not be saved to the research job ledger." }, { status: 500 });
+    if (insertError || !job) return NextResponse.json({ error: "Model retrieved but provenance could not be saved to the research job ledger." }, { status: 500 });
     return NextResponse.json({ status: "retrieved", jobId: job.id, accession, models,
       interpretation: ["This is retrieval of a previously generated computational structure, not a new structure prediction.", "Confidence metrics are model estimates and do not establish experimental structural validity.", "Inspect model coverage, confidence and biological context before using this structure for docking or other downstream analyses."] });
   } catch {
