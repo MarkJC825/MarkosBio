@@ -38,14 +38,14 @@ create index if not exists scientific_engine_jobs_org_programme_idx
   on public.scientific_engine_jobs(organisation_id,programme_id,created_at desc);
 alter table public.scientific_engine_jobs enable row level security;
 create policy scientific_engine_jobs_member_read on public.scientific_engine_jobs
-  for select using (public.is_org_member(organisation_id));
+  for select using (private.is_org_member(organisation_id));
 create policy scientific_engine_jobs_researcher_insert on public.scientific_engine_jobs
-  for insert with check (public.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']));
+  for insert with check (private.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']));
 create policy scientific_engine_jobs_researcher_update on public.scientific_engine_jobs
-  for update using (public.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']))
-  with check (public.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']));
+  for update using (private.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']))
+  with check (private.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']));
 create policy scientific_engine_jobs_admin_delete on public.scientific_engine_jobs
-  for delete using (public.has_org_role(organisation_id,array['owner','admin','principal_investigator']));
+  for delete using (private.has_org_role(organisation_id,array['owner','admin','principal_investigator']));
 drop trigger if exists scientific_engine_jobs_set_updated_at on public.scientific_engine_jobs;
 create trigger scientific_engine_jobs_set_updated_at before update on public.scientific_engine_jobs
   for each row execute function public.set_updated_at();
@@ -94,14 +94,14 @@ create index if not exists scientific_candidates_org_rank_idx
   where percentile_rank is not null;
 alter table public.scientific_candidates enable row level security;
 create policy scientific_candidates_member_read on public.scientific_candidates
-  for select using (public.is_org_member(organisation_id));
+  for select using (private.is_org_member(organisation_id));
 create policy scientific_candidates_researcher_insert on public.scientific_candidates
-  for insert with check (public.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']));
+  for insert with check (private.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']));
 create policy scientific_candidates_reviewer_update on public.scientific_candidates
-  for update using (public.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher','reviewer']))
-  with check (public.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher','reviewer']));
+  for update using (private.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher','reviewer']))
+  with check (private.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher','reviewer']));
 create policy scientific_candidates_admin_delete on public.scientific_candidates
-  for delete using (public.has_org_role(organisation_id,array['owner','admin','principal_investigator']));
+  for delete using (private.has_org_role(organisation_id,array['owner','admin','principal_investigator']));
 drop trigger if exists scientific_candidates_set_updated_at on public.scientific_candidates;
 create trigger scientific_candidates_set_updated_at before update on public.scientific_candidates
   for each row execute function public.set_updated_at();
@@ -135,14 +135,14 @@ create index if not exists research_artifacts_org_programme_idx
   on public.research_artifacts(organisation_id,programme_id,created_at desc);
 alter table public.research_artifacts enable row level security;
 create policy research_artifacts_member_read on public.research_artifacts
-  for select using (public.is_org_member(organisation_id));
+  for select using (private.is_org_member(organisation_id));
 create policy research_artifacts_researcher_insert on public.research_artifacts
-  for insert with check (public.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']));
+  for insert with check (private.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']));
 create policy research_artifacts_researcher_update on public.research_artifacts
-  for update using (public.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']))
-  with check (public.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']));
+  for update using (private.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']))
+  with check (private.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']));
 create policy research_artifacts_admin_delete on public.research_artifacts
-  for delete using (public.has_org_role(organisation_id,array['owner','admin','principal_investigator']));
+  for delete using (private.has_org_role(organisation_id,array['owner','admin','principal_investigator']));
 
 create table if not exists public.research_artifact_links (
   id uuid primary key default gen_random_uuid(),
@@ -168,14 +168,14 @@ create index if not exists research_artifact_links_org_programme_idx
   on public.research_artifact_links(organisation_id,programme_id,created_at desc);
 alter table public.research_artifact_links enable row level security;
 create policy research_artifact_links_member_read on public.research_artifact_links
-  for select using (public.is_org_member(organisation_id));
+  for select using (private.is_org_member(organisation_id));
 create policy research_artifact_links_researcher_insert on public.research_artifact_links
-  for insert with check (public.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']));
+  for insert with check (private.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']));
 create policy research_artifact_links_researcher_update on public.research_artifact_links
-  for update using (public.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']))
-  with check (public.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']));
+  for update using (private.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']))
+  with check (private.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']));
 create policy research_artifact_links_admin_delete on public.research_artifact_links
-  for delete using (public.has_org_role(organisation_id,array['owner','admin','principal_investigator']));
+  for delete using (private.has_org_role(organisation_id,array['owner','admin','principal_investigator']));
 
 alter table public.experiments
   add column if not exists sample_manifest jsonb not null default '[]'::jsonb,
