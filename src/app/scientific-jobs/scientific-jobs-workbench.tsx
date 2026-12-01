@@ -56,7 +56,7 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
         engineKey:engine, inputSnapshot:parsedSnapshot, parameters:parsedParameters,
         programmeId:programmeId.trim()||undefined
       });
-      if(!result.ok){setMessage(result.message);return;}
+      if(!result.ok){setMessage(result.message ?? "Could not complete the requested action.");return;}
       setJobs(current=>[result.job as Job,...current]);
       setMessage("Job added to the scientific execution ledger. It will run only when a worker supports this engine is deployed and connected.");
     });
@@ -69,7 +69,7 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
     startTransition(async()=>{
       const result=await listScientificEngineJobEvents(id);
       if(result.ok)setEvents(current=>({...current,[id]:result.events as Event[]}));
-      else setMessage(result.message);
+      else setMessage(result.message ?? "Could not load the requested records.");
     });
   }
 
