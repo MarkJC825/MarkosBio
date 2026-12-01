@@ -16,6 +16,7 @@ export default function StructurePredictionPage() {
  <section style={{marginTop:36,paddingTop:28,borderTop:"1px solid var(--border)"}}>
   <small>DE NOVO COMPUTATIONAL PREDICTION · ESMFOLD</small><h2 style={{fontSize:28,margin:"8px 0"}}>Predict a structure from sequence</h2>
   <p style={{maxWidth:760,opacity:.75}}>Submit a protein sequence to the public ESMFold inference service. MARKOS BIO will return a PDB model, show a 3D preview and let you save the structure and provenance in your biological records.</p>
+  <div style={{border:"1px solid var(--border)",borderRadius:10,padding:12,fontSize:13}}><b>External sequence-processing notice</b><p style={{margin:"6px 0 0",opacity:.8}}>Your sequence is sent to the public ESM Atlas inference service for prediction. Do not submit confidential, unpublished restricted or patient-derived sequences unless your institution permits this transfer.</p></div>
   <label htmlFor="protein-sequence">Protein sequence (FASTA or raw amino-acid sequence)</label>
   <textarea id="protein-sequence" value={sequence} onChange={e=>setSequence(e.target.value)} rows={8} placeholder={">protein_name\nMKWVTFISLLFLFSSAYS..."} style={{display:"block",width:"100%",marginTop:8,padding:12,borderRadius:8,fontFamily:"monospace"}}/>
   <p style={{fontSize:12,opacity:.7}}>Current limit: 10–400 amino acids per request. Long proteins may require domain-based prediction. No GPU is provisioned by MARKOS BIO; inference uses the public ESM Atlas service.</p>
