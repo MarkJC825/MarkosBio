@@ -46,6 +46,15 @@ export async function getIedbMhcResult(resultId:string){
   const payload=await response.json().catch(()=>null);
   if(!response.ok||!payload)return{ok:false as const,message:"Could not retrieve the IEDB result."};
   const status=String(payload.status??payload.data?.status??"unknown").toLowerCase();
-  return{ok:true as const,status,payload};
+  const rawTables=payload.data?.results;
+  const tables=Array.isArray(rawTables)?rawTables.filter((item:unknown)=>Boolean(item)&&typeof item==="object"&&Array.isArray((item as {table_columns?:unknown}).table_columns)&&Array.isArray((item as {table_data?:unknown}).table_data)).map((item:unknown)=>{
+   const table=item as {type?:unknown;table_columns:Array<{name?:unknown;display_name?:unknown;description?:unknown;type?:unknown;source?:unknown;hidden?:unknown}>;table_data:unknown[]};
+   return {
+    type:String(table.type??"result_table"),
+    columns:table.table_columns.map(column=>({name:String(column.name??""),displayName:String(column.display_name??column.name??"Column"),description:String(column.description??""),dataType:String(column.type??"text"),source:String(column.source??""),hidden:Boolean(column.hidden)})),
+    rows:table.table_data.filter((row):row is unknown[]=>Array.isArray(row))
+   };
+  }):[];
+  return{ok:true as const,status,payload,tables};
  }catch{return{ok:false as const,message:"Could not reach the IEDB results service."};}
 }
