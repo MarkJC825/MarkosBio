@@ -21,7 +21,7 @@ WORKER = os.getenv("SCIENTIFIC_WORKER_ID", "worker-" + str(uuid4()))
 LEASE = min(3600, max(60, int(os.getenv("SCIENTIFIC_WORKER_LEASE_SECONDS", "600"))))
 POLL = max(2, int(os.getenv("SCIENTIFIC_WORKER_POLL_SECONDS", "10")))
 BUCKET = "scientific-artifacts"
-ENGINES = ["alphafold_retrieval", "ligand_preparation", "autodock_vina", "molecular_dynamics", "protein_structure_prediction", "iedb_bcell", "population_coverage"]
+ENGINES = ["alphafold_retrieval", "ligand_preparation", "autodock_vina", "molecular_dynamics", "protein_structure_prediction", "iedb_bcell", "iedb_processing", "iedb_mhcnp", "population_coverage"]
 STOP = False
 
 def request(url, method="GET", body=None, headers=None, timeout=90):
@@ -217,8 +217,9 @@ def execute(job):
         if not sequence or len(sequence) > 100000 or any(aa not in "ACDEFGHIKLMNPQRSTVWYBXZJUO*" for aa in sequence):
             raise ValueError("A valid protein sequence of 1 to 100000 residues is required.")
         if engine == "iedb_bcell":
-            method = str(params.get("method", "Bepipred"))
-            if method not in ("Bepipred", "Bepipred-2.0"):
+            method = str(params.get("method", "Bepipred-2.0"))
+            allowed_methods = ("Bepipred", "Bepipred-2.0", "Emini", "Chou-Fasman", "Karplus-Schulz", "Kolaskar-Tongaonkar", "Parker")
+            if method not in allowed_methods:
                 raise ValueError("Unsupported IEDB B-cell predictor method.")
             form = urllib.parse.urlencode({"method": method, "sequence_text": sequence}).encode()
             heartbeat(job, 15, "Submitting IEDB linear B-cell epitope prediction")
@@ -247,7 +248,7 @@ def execute(job):
             metadata = {"engine": "IEDB B-cell Analysis Resource", "method": method,
                         "sequence_length": len(sequence), "residue_count": len(residues),
                         "predicted_linear_epitope_regions": regions,
-                        "interpretation": "Residue-level linear B-cell epitope prediction; not evidence of antibody binding or protective immunity."}
+                        "interpretation": ("BepiPred methods estimate linear B-cell epitope propensity; scale-based methods estimate correlated properties such as accessibility, flexibility, hydrophilicity or beta-turn propensity. None establishes antibody binding or protective immunity.")}
             content = json.dumps({"metadata": metadata, "per_residue": residues}, separators=(",", ":")).encode()
             files.append(store(job, "iedb-bcell-results.json", content, "application/json", "other",
                                "IEDB B-cell per-residue scores and predicted regions",
@@ -266,6 +267,55 @@ def execute(job):
                            "Population coverage estimate by supplied HLA frequency dataset",
                            {"engine": metadata["engine"], "method": result.get("method"),
                             "frequency_source": result.get("frequency_source")}))
+
+    elif engine in ("iedb_processing", "iedb_mhcnp"):
+        sequence = str(snap.get("sequence", "")).replace(" ", "").replace("\n", "").replace("\r", "").upper()
+        if not sequence or len(sequence) > 100000 or any(aa not in "ACDEFGHIKLMNPQRSTVWY" for aa in sequence):
+            raise ValueError("IEDB processing/MHC-NP requires an unambiguous protein sequence of 1 to 100000 amino acids.")
+        allele = str(snap.get("allele", "")).strip()
+        length = int(params.get("peptide_length", 9))
+        if not allele.startswith(("HLA-", "H-2-")):
+            raise ValueError("A supported HLA or H-2 allele is required.")
+        if engine == "iedb_processing":
+            method = str(params.get("method", "recommended"))
+            allowed = ("recommended", "netmhcpan", "ann", "smmpmbec", "smm", "comblib_sidney2008", "netmhccons", "pickpocket")
+            if method not in allowed or not 8 <= length <= 14:
+                raise ValueError("IEDB processing supports the documented methods and peptide lengths 8–14.")
+            endpoint = "processing"
+            form_values = {"method": method, "sequence_text": sequence, "allele": allele, "length": str(length),
+                           "proteasome": str(params.get("proteasome", "immuno"))}
+            label = "IEDB MHC-I antigen processing predictions"
+            interpretation = "IEDB MHC-I processing combines antigen-processing components such as proteasomal cleavage, TAP transport and MHC-I presentation. Scores are model outputs, not measured antigen presentation or immunogenicity."
+        else:
+            method = str(params.get("method", "mhcnp"))
+            allowed_alleles = {"HLA-A*02:01", "HLA-B*07:02", "HLA-B*35:01", "HLA-B*44:03", "HLA-B*53:01", "HLA-B*57:01", "H-2-Db", "H-2-Kb"}
+            if method not in ("mhcnp", "netmhcpan") or allele not in allowed_alleles or not 8 <= length <= 11:
+                raise ValueError("IEDB MHC-NP supports a documented subset of alleles and peptide lengths 8–11.")
+            endpoint = "mhcnp"
+            form_values = {"method": method, "sequence_text": sequence, "allele": allele, "length": str(length)}
+            label = "IEDB MHC-NP naturally processed peptide predictions"
+            interpretation = "MHC-NP estimates naturally processed MHC-I ligands from eluted-ligand training data; this is not a direct experimental assay of the submitted sample."
+        heartbeat(job, 15, "Submitting IEDB " + endpoint + " prediction")
+        form = urllib.parse.urlencode(form_values).encode()
+        raw = request("https://tools-cluster-interface.iedb.org/tools_api/" + endpoint + "/", "POST", form,
+                      {"Content-Type": "application/x-www-form-urlencoded"}, 240)
+        text_result = raw.decode("utf-8", errors="replace").strip()
+        if not text_result or "\t" not in text_result.splitlines()[0]:
+            raise RuntimeError("IEDB " + endpoint + " service returned a non-tabular response: " + text_result[:300])
+        rows = list(csv.DictReader(io.StringIO(text_result), delimiter="\t"))
+        if not rows:
+            raise RuntimeError("IEDB " + endpoint + " returned no prediction rows.")
+        metadata = {"engine": "IEDB " + endpoint, "method": method, "allele": allele,
+                    "peptide_length": length, "prediction_count": len(rows),
+                    "sequence_sha256": hashlib.sha256(sequence.encode()).hexdigest(),
+                    "interpretation": interpretation}
+        content = json.dumps({"metadata": metadata, "predictions": rows, "raw_tsv": text_result}, separators=(",", ":")).encode()
+        files.append(store(job, endpoint + "-results.json", content, "application/json", "other", label,
+                           {"source": "IEDB Analysis Resource Tools API", "endpoint": endpoint,
+                            "method": method, "allele": allele, "peptide_length": length,
+                            "sequence_sha256": metadata["sequence_sha256"]}))
+        warnings = ["Results are retained as returned by IEDB; inspect the documented column definitions before comparing scores across methods.",
+                    "Computational predictions do not establish T-cell activation, immunogenicity, clinical protection or vaccine efficacy."]
 
     elif engine == "molecular_dynamics":
         result = run_openmm_md(
