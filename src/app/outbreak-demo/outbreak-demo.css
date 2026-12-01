@@ -16,3 +16,15 @@
 .outbreak-iedb-table-scroll tr:last-child td{border-bottom:0}
 .outbreak-iedb-table-scroll tbody tr:hover{background:#10231f}
 @media(max-width:600px){.outbreak-iedb-table-scroll table{min-width:640px}.outbreak-iedb-results-heading{align-items:flex-start}}
+
+/* IEDB job-state and result-type clarity */
+.outbreak-iedb-status{display:flex;flex-direction:column;gap:5px;margin:12px 0;padding:12px 13px;border-radius:5px;font-size:10px;line-height:1.65}
+.outbreak-iedb-status b{font-size:11px}
+.outbreak-iedb-status span{color:inherit;opacity:.88}
+.outbreak-iedb-status.pending{border:1px solid #496078;background:#111f2c;color:#b9d3e8}
+.outbreak-iedb-status.warning{border:1px solid #665337;background:#211c14;color:#e0ca9a}
+.outbreak-iedb-predictions,.outbreak-iedb-supporting{margin-top:14px}
+.outbreak-iedb-section-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:8px 0;color:#cce2d9}
+.outbreak-iedb-section-heading>b{font-size:11px}
+.outbreak-iedb-section-heading>span{font-size:9px;color:#8ca8a1}
+.outbreak-iedb-predictions>p{font-size:10px;line-height:1.65;color:#9bb3ad;margin:7px 0 10px}
