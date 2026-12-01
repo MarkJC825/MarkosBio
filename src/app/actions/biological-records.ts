@@ -13,6 +13,7 @@ type BiologicalRecordInput = {
   sourceVersion?: string;
   sourceUrl?: string;
   diseaseInvestigationId?: string;
+  programmeId?: string;
   targetId?: string;
   contentText: string;
   sha256: string;
@@ -67,6 +68,7 @@ export async function createBiologicalRecord(input: BiologicalRecordInput) {
     source_version: input.sourceVersion?.trim() || null,
     source_url: input.sourceUrl?.trim() || null,
     disease_investigation_id: input.diseaseInvestigationId || null,
+    programme_id: input.programmeId || null,
     target_id: input.targetId || null,
     content_text: input.contentText,
     sha256: input.sha256,

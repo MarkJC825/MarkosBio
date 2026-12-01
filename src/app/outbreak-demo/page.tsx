@@ -1,17 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Activity, ArrowLeft, ArrowRight, Beaker, BookOpen, CheckCircle2, ChevronDown,
   CircleAlert, ClipboardList, Database, Dna, Download, FlaskConical, Microscope,
   RefreshCw, Save, ShieldCheck, Sparkles
 } from "lucide-react";
-import { createDiseaseInvestigation } from "@/app/actions/disease-investigations";
 import { createBiologicalRecord } from "@/app/actions/biological-records";
 import { submitIedbMhcPrediction, getIedbMhcResult } from "@/app/actions/iedb-immunoinformatics";
-import { createCountermeasureRecord } from "@/app/actions/countermeasure-research";
 import { saveMolecularAnalysis } from "@/app/molecules/actions";
+import { initializePhaseFiveDemo, linkPhaseFiveBiologicalRecord, persistPhaseFiveIedbSubmission, updatePhaseFiveIedbResult, reviewPhaseFiveIedbResult, loadPhaseFiveDemoState } from "@/app/actions/phase-five-demo";
 import "./outbreak-demo.css";
 
 const nucleotideExample = ">NOVA-26-SIMULATED-GENOME-FRAGMENT\n" +
@@ -51,6 +50,7 @@ export default function OutbreakDemonstrationPage() {
   const [nucleotideResult, setNucleotideResult] = useState<SequenceResult | null>(null);
   const [protein, setProtein] = useState(proteinExample);
   const [proteinResult, setProteinResult] = useState<SequenceResult | null>(null);
+  const [programmeId, setProgrammeId] = useState("");
   const [investigationId, setInvestigationId] = useState("");
   const [proteinRecordId, setProteinRecordId] = useState("");
   const [investigationBusy, setInvestigationBusy] = useState(false);
@@ -75,6 +75,8 @@ export default function OutbreakDemonstrationPage() {
   const [iedbTables, setIedbTables] = useState<IedbResultTable[]>([]);
   const [iedbSaved, setIedbSaved] = useState(false);
   const [chemistrySaved, setChemistrySaved] = useState(false);
+  const [programmeName, setProgrammeName] = useState("");
+  const [initializing, setInitializing] = useState(true);
 
   const cases = useMemo(() => simulatedCases.slice(-windowDays), [windowDays]);
   const admissions = useMemo(() => simulatedAdmissions.slice(-windowDays), [windowDays]);
@@ -85,6 +87,61 @@ export default function OutbreakDemonstrationPage() {
   const inputTables = iedbTables.filter(table => table.type === "input_sequence_table");
   const supportingTables = iedbTables.filter(table => !["peptide_table", "input_sequence_table"].includes(table.type));
   const peptideRowCount = peptideTables.reduce((total, table) => total + table.rows.length, 0);
+
+  useEffect(() => {
+    let active = true;
+    async function restore() {
+      setInitializing(true);
+      const initialized = await initializePhaseFiveDemo();
+      if (!active) return;
+      if (!initialized.ok) { setError(initialized.message); setInitializing(false); return; }
+      setProgrammeId(initialized.programme.id);
+      setProgrammeName(initialized.programme.name);
+      setInvestigationId(initialized.investigation.id);
+      const state = await loadPhaseFiveDemoState();
+      if (!active) return;
+      if (!state.ok) { setError(state.message); setInitializing(false); return; }
+      if (state.initialized) {
+        const sequence = state.sequences[0];
+        if (sequence) setProteinRecordId(sequence.id);
+        const job = state.jobs[0];
+        if (job?.external_result_id) {
+          const parameters = (job.tool_parameters ?? {}) as Record<string, unknown>;
+          const allelesFromDb = String(job.hla_allele ?? parameters.alleles ?? "");
+          setIedbJob({
+            resultId: job.external_result_id,
+            pipelineId: job.external_pipeline_id ?? "",
+            toolName: job.tool_name,
+            toolVersion: job.tool_version ?? "",
+            analysisType: job.analysis_type,
+            inputSequenceSha256: job.input_sequence_sha256 ?? "",
+            toolParameters: parameters,
+            alleles: allelesFromDb
+          });
+          setIedbStatus(job.result_status);
+          setIedbSaved(job.review_status === "reviewed");
+          const restored = await getIedbMhcResult(job.external_result_id);
+          if (!active) return;
+          if (restored.ok) {
+            const persisted = await updatePhaseFiveIedbResult({
+              resultId: job.external_result_id, status: restored.status,
+              payload: restored.payload as Record<string, unknown>
+            });
+            if (active && persisted.ok) {
+              setIedbPayload(restored.payload);
+              setIedbTables(restored.tables ?? []);
+              setIedbStatus(restored.status);
+            }
+          } else if (job.prediction_result) {
+            setIedbPayload(job.prediction_result);
+          }
+        }
+      }
+      if (active) setInitializing(false);
+    }
+    void restore();
+    return () => { active = false; };
+  }, []);
 
   async function validateSequence(kind: "nucleotide" | "protein") {
     setError(""); setNotice("");
@@ -112,27 +169,17 @@ export default function OutbreakDemonstrationPage() {
 
   async function saveInvestigation() {
     setError(""); setNotice(""); setInvestigationBusy(true);
-    const result = await createDiseaseInvestigation({
-      name: "NOVA-26 hypothetical respiratory outbreak (SIMULATED)",
-      disease: "NOVA-26 respiratory syndrome (fictional scenario)",
-      pathogen: "NOVA-26 (fictional; no real-world organism)",
-      pathogenType: "fictional_virus",
-      geographicScope: "Illustrative multi-district setting; not a real geographic event",
-      population: "Synthetic example population; no patient records",
-      researchQuestion: "Demonstrate traceable disease-to-biology-to-countermeasure research workflows using synthetic inputs.",
-      evidenceSummary: "Entire scenario is synthetic training/demo data. The case counts, admissions, sequences and antigen are fabricated for interface demonstration.",
-      sourceReferences: "No external epidemiological source. Synthetic demonstration dataset, version phase5-demo-v1.",
-      confidence: "unassessed", priority: "elevated", status: "proposed"
-    });
+    const result = await initializePhaseFiveDemo();
     setInvestigationBusy(false);
-    if (!result.ok) { setError(result.message ?? "Could not save the demonstration investigation."); return; }
-    const row = result.record as { id: string };
-    setInvestigationId(row.id);
-    setNotice("Clearly labelled simulated disease investigation saved to the MARKOS BIO database.");
+    if (!result.ok) { setError(result.message); return; }
+    setProgrammeId(result.programme.id);
+    setProgrammeName(result.programme.name);
+    setInvestigationId(result.investigation.id);
+    setNotice("NOVA-26 programme, disease investigation and governance charter are persisted and linked in the MARKOS BIO workspace.");
   }
 
   async function saveProteinRecord() {
-    if (!proteinResult?.valid || sequenceBusy || proteinRecordId) return;
+    if (!proteinResult?.valid || sequenceBusy || proteinRecordId || !programmeId || !investigationId) return;
     setError(""); setNotice(""); setSequenceBusy(true);
     try {
       const result = await createBiologicalRecord({
@@ -143,6 +190,7 @@ export default function OutbreakDemonstrationPage() {
         sourceName: "MARKOS BIO Phase 5 synthetic demonstration",
         sourceVersion: "phase5-demo-v1",
         diseaseInvestigationId: investigationId || undefined,
+        programmeId: programmeId || undefined,
         contentText: ">NOVA-26-SIMULATED-ANTIGEN-X\n" + proteinResult.sequence,
         sha256: proteinResult.sha256,
         validationMethod: proteinResult.method,
@@ -153,8 +201,10 @@ export default function OutbreakDemonstrationPage() {
         return;
       }
       const row = result.record as { id: string };
+      const linked = await linkPhaseFiveBiologicalRecord({ biologicalRecordId: row.id, programmeId, investigationId });
+      if (!linked.ok) { setError(linked.message); return; }
       setProteinRecordId(row.id);
-      setNotice("Synthetic protein sequence saved with its validation fingerprint. It can now be submitted to IEDB as a computational demonstration input.");
+      setNotice("Synthetic protein sequence saved, versioned, audited and linked to the NOVA-26 programme and investigation.");
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Unknown save error.";
       setError("Sequence save did not complete: " + message + " Please retry. If this continues, share this message with support.");
@@ -174,7 +224,16 @@ export default function OutbreakDemonstrationPage() {
     if (!result.ok) { setError(result.message ?? "IEDB submission failed."); return; }
     setIedbJob(result);
     setIedbStatus("submitted");
-    setNotice("IEDB accepted the request. Retrieve the result after the external pipeline completes.");
+    const persisted = await persistPhaseFiveIedbSubmission({
+      programmeId, investigationId, biologicalRecordId: proteinRecordId,
+      analysisType: result.analysisType as "mhc_i_binding" | "mhc_ii_binding",
+      toolName: result.toolName, toolVersion: result.toolVersion,
+      pipelineId: result.pipelineId, resultId: result.resultId, alleles: result.alleles,
+      inputSequenceSha256: result.inputSequenceSha256,
+      toolParameters: result.toolParameters, submittedPayload: result.submissionPayload as Record<string, unknown>
+    });
+    if (!persisted.ok) { setError(persisted.message); return; }
+    setNotice("IEDB accepted the request. Its external identifiers, parameters, input fingerprint and submitted state are now persisted in the NOVA-26 programme.");
   }
 
   async function retrieveIedb() {
@@ -183,6 +242,8 @@ export default function OutbreakDemonstrationPage() {
     const result = await getIedbMhcResult(iedbJob.resultId);
     setIedbBusy(false);
     if (!result.ok) { setError(result.message ?? "Could not retrieve the IEDB result."); return; }
+    const persisted = await updatePhaseFiveIedbResult({ resultId: iedbJob.resultId, status: result.status, payload: result.payload as Record<string, unknown> });
+    if (!persisted.ok) { setError(persisted.message); return; }
     setIedbPayload(result.payload);
     setIedbTables(result.tables ?? []);
     setIedbStatus(result.status);
@@ -192,20 +253,11 @@ export default function OutbreakDemonstrationPage() {
   async function saveIedbResult() {
     if (!iedbJob || !iedbPayload || iedbStatus !== "done" || peptideTables.length === 0) return;
     setError(""); setIedbBusy(true);
-    const result = await createCountermeasureRecord("immunoinformatics", {
-      analysisType: iedbJob.analysisType, toolName: iedbJob.toolName, toolVersion: iedbJob.toolVersion,
-      biologicalRecordId: proteinRecordId, hlaAllele: iedbJob.alleles, peptideSequence: "",
-      evidenceClass: "computational_hypothesis", predictionResult: JSON.stringify(iedbPayload),
-      externalPipelineId: iedbJob.pipelineId, externalResultId: iedbJob.resultId,
-      resultStatus: "done", toolParameters: JSON.stringify(iedbJob.toolParameters),
-      inputSequenceSha256: iedbJob.inputSequenceSha256, resultRetrievedAt: new Date().toISOString(),
-      sourceReferences: "IEDB Next-Generation Tools API; pipeline " + iedbJob.pipelineId + "; result " + iedbJob.resultId,
-      limitations: "Prediction was run against a wholly synthetic demonstration sequence and an illustrative HLA allele input. It is a pipeline integration test only; it has no biological or clinical interpretation and does not establish antigen processing, immunogenicity, protection or vaccine suitability."
-    });
+    const result = await reviewPhaseFiveIedbResult({ resultId: iedbJob.resultId, decision: "reviewed" });
     setIedbBusy(false);
-    if (!result.ok) { setError(result.message ?? "Could not save the IEDB output."); return; }
+    if (!result.ok) { setError(result.message); return; }
     setIedbSaved(true);
-    setNotice("IEDB output and external provenance saved to the organisation-scoped immunoinformatics register.");
+    setNotice("Completed IEDB prediction marked as reviewed. The original job, raw output, parameters and sequence provenance remain preserved.");
   }
 
   async function runChemistry() {
@@ -279,8 +331,8 @@ export default function OutbreakDemonstrationPage() {
         <div className="outbreak-bars">{cases.map((value,index)=><div className="outbreak-bar-col" key={index}><b>{value}</b><div className="outbreak-bar-track"><i style={{height: Math.max(4, value / maxCases * 100) + "%"}}/></div><small>D{simulatedCases.length - cases.length + index + 1}</small></div>)}</div>
         <p className="outbreak-chart-note">Illustrative trend only. This curve is hard-coded example data and is not an epidemiological estimate, forecast or alert.</p>
       </div>
-      <div className="outbreak-action-row"><div><b>Persist this demonstration investigation?</b><span>Creates one clearly labelled synthetic disease record in your organisation's MARKOS BIO workspace.</span></div><button onClick={saveInvestigation} disabled={investigationBusy || !!investigationId}>{investigationBusy ? "Saving…" : investigationId ? "Investigation saved" : "Save simulated investigation"} <Save size={14}/></button></div>
-      {investigationId && <p className="outbreak-record-id">Saved investigation ID: <code>{investigationId}</code></p>}
+      <div className="outbreak-action-row"><div><b>Persist this demonstration investigation?</b><span>Creates or restores the NOVA-26 programme, investigation and governance charter in your organisation's MARKOS BIO workspace.</span></div><button onClick={saveInvestigation} disabled={investigationBusy || !!investigationId || initializing}>{initializing ? "Restoring programme…" : investigationBusy ? "Saving…" : investigationId ? "Programme connected" : "Initialize research programme"} <Save size={14}/></button></div>
+      {programmeId && <p className="outbreak-record-id">Research programme: <b>{programmeName}</b> · Programme ID: <code>{programmeId}</code><br/>Investigation ID: <code>{investigationId}</code></p>}
     </section>
 
     <section className="outbreak-section">
@@ -298,7 +350,7 @@ export default function OutbreakDemonstrationPage() {
           <p>Runs the existing amino-acid alphabet and FASTA-format checks. It does not identify the organism or validate antigen function.</p>
           <label>SIMULATED antigen sequence<textarea value={protein} onChange={e=>{setProtein(e.target.value);setProteinResult(null);setProteinRecordId("");}} spellCheck={false}/></label>
           <button className="outbreak-primary" onClick={()=>void validateSequence("protein")} disabled={sequenceBusy}>{sequenceBusy ? "Validating…" : "Run protein validator"} <ArrowRight size={14}/></button>
-          {proteinResult && <div className="outbreak-engine-result"><b><CheckCircle2 size={14}/> Actual validator response</b><div className="outbreak-result-metrics"><span><small>Residues</small><strong>{proteinResult.length}</strong></span><span><small>Ambiguous X</small><strong>{proteinResult.ambiguousResidues ?? 0}</strong></span></div><small>SHA-256</small><code>{proteinResult.sha256}</code><p>{proteinResult.validation}</p><button onClick={()=>void saveProteinRecord()} disabled={sequenceBusy || !!proteinRecordId}>{proteinRecordId ? "Sequence saved" : "Save synthetic sequence for IEDB"} <Save size={13}/></button></div>}
+          {proteinResult && <div className="outbreak-engine-result"><b><CheckCircle2 size={14}/> Actual validator response</b><div className="outbreak-result-metrics"><span><small>Residues</small><strong>{proteinResult.length}</strong></span><span><small>Ambiguous X</small><strong>{proteinResult.ambiguousResidues ?? 0}</strong></span></div><small>SHA-256</small><code>{proteinResult.sha256}</code><p>{proteinResult.validation}</p><button onClick={()=>void saveProteinRecord()} disabled={sequenceBusy || !!proteinRecordId || !programmeId || !investigationId}>{proteinRecordId ? "Sequence saved" : "Save synthetic sequence for IEDB"} <Save size={13}/></button></div>}
           {proteinRecordId && <p className="outbreak-record-id">Biological record ID: <code>{proteinRecordId}</code></p>}
         </article>
       </div>
@@ -315,7 +367,7 @@ export default function OutbreakDemonstrationPage() {
           <label>Peptide length minimum<input type="number" min="8" max="25" value={peptideMin} onChange={e=>setPeptideMin(e.target.value)}/></label>
           <label>Peptide length maximum<input type="number" min="8" max="25" value={peptideMax} onChange={e=>setPeptideMax(e.target.value)}/></label>
         </div>
-        <div className="outbreak-button-row"><button className="outbreak-primary" onClick={()=>void runIedb()} disabled={iedbBusy || !proteinRecordId}>{iedbBusy ? "Submitting…" : "Submit to IEDB"} <ArrowRight size={14}/></button><button onClick={()=>void retrieveIedb()} disabled={iedbBusy || !iedbJob}><RefreshCw size={14}/> Retrieve result</button><button onClick={()=>void saveIedbResult()} disabled={iedbBusy || !iedbJob || iedbStatus !== "done" || peptideTables.length === 0 || iedbSaved}><Save size={14}/> {iedbSaved ? "Saved to register" : "Save reviewed result"}</button></div>
+        <div className="outbreak-button-row"><button className="outbreak-primary" onClick={()=>void runIedb()} disabled={iedbBusy || !proteinRecordId || !programmeId || !investigationId}>{iedbBusy ? "Submitting…" : "Submit to IEDB"} <ArrowRight size={14}/></button><button onClick={()=>void retrieveIedb()} disabled={iedbBusy || !iedbJob}><RefreshCw size={14}/> Retrieve result</button><button onClick={()=>void saveIedbResult()} disabled={iedbBusy || !iedbJob || iedbStatus !== "done" || peptideTables.length === 0 || iedbSaved}><Save size={14}/> {iedbSaved ? "Saved to register" : "Save reviewed result"}</button></div>
         {iedbJob && <div className="outbreak-engine-result"><b>External job provenance</b><div className="outbreak-result-metrics"><span><small>Status</small><strong>{iedbStatus || "submitted"}</strong></span><span><small>Tool</small><strong>{iedbJob.toolName}</strong></span></div><p>Pipeline: <code>{iedbJob.pipelineId || "not returned"}</code></p><p>Result ID: <code>{iedbJob.resultId}</code></p><p>Input SHA-256: <code>{iedbJob.inputSequenceSha256}</code></p>{Boolean(iedbPayload) && <div className="outbreak-iedb-results">
             <div className="outbreak-iedb-results-heading"><b>IEDB job output</b><span>{iedbStatus.toUpperCase()} · {peptideRowCount} predicted peptide rows</span></div>
             {iedbStatus === "pending" && <div className="outbreak-iedb-status pending" role="status"><b>Prediction is still processing at IEDB.</b><span>The table below, if present, confirms the submitted sequence only. Select “Retrieve result” again after the external job advances to DONE. Peptide-level predictions are not available yet.</span></div>}
