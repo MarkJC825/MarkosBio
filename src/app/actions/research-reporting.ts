@@ -48,9 +48,17 @@ export async function getResearchPortfolioReport(){
  const programmes=rows("programmes") as unknown as {id:string;name:string;disease_area:string;discovery_stage:string;status:string}[];
  const programmeReports=programmes.map(p=>{
   const programmeRows=(table:string)=>rows(table).filter(r=>r.programme_id===p.id);
-  const diseaseIds=new Set(rows("disease_investigations").filter(r=>r.programme_id===p.id).map(r=>String(r.id)).concat(programmeRows("vaccine_research_records").concat(programmeRows("immunoinformatics_analyses"),programmeRows("diagnostic_research_records"),programmeRows("targets")).map(r=>String(r.disease_investigation_id??"")).filter(Boolean));
+  const linkedDiseaseIds=programmeRows("vaccine_research_records")
+   .concat(programmeRows("immunoinformatics_analyses"),programmeRows("diagnostic_research_records"),programmeRows("targets"))
+   .map(r=>String(r.disease_investigation_id??"")).filter(Boolean);
+  const directDiseaseIds=rows("disease_investigations").filter(r=>r.programme_id===p.id).map(r=>String(r.id));
+  const diseaseIds=new Set([...directDiseaseIds,...linkedDiseaseIds]);
   const targetIds=new Set(programmeRows("targets").map(r=>String(r.id)));
-  const biologicalIds=new Set(rows("biological_records").filter(r=>r.programme_id===p.id).map(r=>String(r.id)).concat(programmeRows("vaccine_research_records").concat(programmeRows("immunoinformatics_analyses")).map(r=>String(r.biological_record_id??"")).filter(Boolean)));
+  const linkedBiologicalIds=programmeRows("vaccine_research_records")
+   .concat(programmeRows("immunoinformatics_analyses"))
+   .map(r=>String(r.biological_record_id??"")).filter(Boolean);
+  const directBiologicalIds=rows("biological_records").filter(r=>r.programme_id===p.id).map(r=>String(r.id));
+  const biologicalIds=new Set([...directBiologicalIds,...linkedBiologicalIds]);
   for(const b of rows("biological_records"))if(b.target_id&&targetIds.has(String(b.target_id)))biologicalIds.add(String(b.id));
   const count=(table:string)=>programmeRows(table).length;
   return{id:p.id,name:p.name,diseaseArea:p.disease_area,stage:p.discovery_stage,status:p.status,counts:{
