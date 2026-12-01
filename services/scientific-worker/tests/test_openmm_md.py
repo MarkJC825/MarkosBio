@@ -5,6 +5,11 @@ from openmm_md import decode_amber_inputs, validate_parameters
 
 
 class OpenMMInputTests(unittest.TestCase):
+    def test_openmm_cpu_runtime_is_available(self):
+        import openmm
+        self.assertTrue(openmm.__version__)
+        self.assertEqual(openmm.Platform.getPlatformByName("CPU").getName(), "CPU")
+
     def test_decodes_amber_topology_and_coordinates(self):
         topology = b"%FLAG TITLE\nMARKOS TEST\n"
         coordinates = b"TITLE\nMARKOS TEST\n"
