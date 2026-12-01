@@ -20,7 +20,7 @@ WORKER = os.getenv("SCIENTIFIC_WORKER_ID", "worker-" + str(uuid4()))
 LEASE = min(3600, max(60, int(os.getenv("SCIENTIFIC_WORKER_LEASE_SECONDS", "600"))))
 POLL = max(2, int(os.getenv("SCIENTIFIC_WORKER_POLL_SECONDS", "10")))
 BUCKET = "scientific-artifacts"
-ENGINES = ["alphafold_retrieval", "ligand_preparation", "autodock_vina", "molecular_dynamics", "protein_structure_prediction", "iedb_bcell", "iedb_processing"]
+ENGINES = ["alphafold_retrieval", "ligand_preparation", "autodock_vina", "molecular_dynamics", "protein_structure_prediction", "iedb_bcell"]
 STOP = False
 
 def request(url, method="GET", body=None, headers=None, timeout=90):
@@ -210,7 +210,7 @@ def execute(job):
         warnings = ["The public ESMFold endpoint is rate-limited and is not a dedicated MARKOS BIO GPU deployment.",
                     "Prediction quality may be reduced for long, disordered, multi-domain or oligomeric proteins."]
 
-    elif engine in ("iedb_bcell", "iedb_processing"):
+    elif engine == "iedb_bcell":
         sequence = str(snap.get("sequence", "")).replace(" ", "").replace("\n", "").replace("\r", "").upper()
         if not sequence or len(sequence) > 100000 or any(aa not in "ACDEFGHIKLMNPQRSTVWYBXZJUO*" for aa in sequence):
             raise ValueError("A valid protein sequence of 1 to 100000 residues is required.")
@@ -252,36 +252,6 @@ def execute(job):
                                {"source": "IEDB Analysis Resource", "method": method, "sequence_sha256": hashlib.sha256(sequence.encode()).hexdigest()}))
             warnings = ["Linear sequence-based B-cell predictions do not assess conformational epitopes on a folded antigen.",
                         "Predicted regions require structural, accessibility and experimental validation."]
-        else:
-            allele = str(snap.get("allele", "")).strip()
-            method = str(params.get("method", "netmhcpan"))
-            length = int(params.get("peptide_length", 9))
-            if not allele.startswith("HLA-") or not 8 <= length <= 15 or method not in ("netmhcpan", "netmhcpan_el"):
-                raise ValueError("IEDB processing requires a supported HLA allele, peptide length 8–15 and NetMHCpan method.")
-            form = urllib.parse.urlencode({"method": method, "sequence_text": sequence, "allele": allele, "length": str(length)}).encode()
-            heartbeat(job, 15, "Submitting IEDB antigen-processing prediction")
-            raw = request("https://tools-cluster-interface.iedb.org/tools_api/processing/", "POST", form,
-                          {"Content-Type": "application/x-www-form-urlencoded"}, 150)
-            text_result = raw.decode("utf-8", errors="replace").strip()
-            if not text_result or "\t" not in text_result.splitlines()[0]:
-                raise RuntimeError("IEDB processing service returned a non-tabular response: " + text_result[:300])
-            rows = list(csv.DictReader(io.StringIO(text_result), delimiter="\t"))
-            numeric = ("proteasome_score", "tap_score", "mhc_score", "processing_score", "total_score", "ic50_score")
-            for row in rows:
-                for key in numeric:
-                    try: row[key] = float(row[key])
-                    except (KeyError, ValueError, TypeError): pass
-            rows.sort(key=lambda row: row.get("total_score") if isinstance(row.get("total_score"), (int, float)) else float("-inf"), reverse=True)
-            metadata = {"engine": "IEDB antigen processing", "method": method, "allele": allele,
-                        "peptide_length": length, "prediction_count": len(rows),
-                        "interpretation": "Combined processing scores estimate proteasomal cleavage, TAP transport and MHC-I presentation. These are computational predictions, not measured antigen presentation."}
-            content = json.dumps({"metadata": metadata, "predictions": rows}, separators=(",", ":")).encode()
-            files.append(store(job, "iedb-processing-results.json", content, "application/json", "other",
-                               "IEDB antigen processing prediction table",
-                               {"source": "IEDB Analysis Resource", "method": method, "allele": allele,
-                                "sequence_sha256": hashlib.sha256(sequence.encode()).hexdigest()}))
-            warnings = ["The legacy IEDB processing endpoint is synchronous and may take up to 150 seconds.",
-                        "Combined processing scores are not immunogenicity probabilities or clinical protection estimates."]
         metadata["sequence_sha256"] = hashlib.sha256(sequence.encode()).hexdigest()
         metadata["source"] = "IEDB Analysis Resource"
 
