@@ -20,7 +20,7 @@ ENGINES = ["alphafold_retrieval", "ligand_preparation", "autodock_vina"]
 STOP = False
 
 def request(url, method="GET", body=None, headers=None, timeout=90):
-    data = json.dumps(body).encode() if body is not None else None
+    data = (body if isinstance(body, bytes) else json.dumps(body).encode()) if body is not None else None
     h = {"Accept": "application/json"}
     if body is not None:
         h["Content-Type"] = "application/json"
