@@ -146,3 +146,48 @@ export async function cancelScientificEngineJob(jobId: string) {
   revalidatePath("/scientific-jobs");
   return { ok: true as const };
 }
+
+
+export async function listScientificEngineJobArtifacts(jobId: string) {
+  if (!jobId) return { ok: false as const, message: "A job ID is required.", artifacts: [] };
+  const context = await workspace();
+  if ("error" in context) return { ok: false as const, message: context.error, artifacts: [] };
+  const table = context.supabase.from("research_artifacts" as never) as unknown as {
+    select: (columns: string) => {
+      eq: (column: string, value: string) => {
+        eq: (column: string, value: string) => {
+          order: (column: string, options: { ascending: boolean }) => {
+            limit: (count: number) => Promise<{ data: unknown[] | null; error: unknown }>
+          }
+        }
+      }
+    }
+  };
+  const { data, error } = await table.select("id,label,artifact_type,storage_path,checksum_sha256,mime_type,file_size_bytes,created_at")
+    .eq("source_engine_job_id", jobId).eq("organisation_id", context.organisationId)
+    .order("created_at", { ascending: false }).limit(100);
+  if (error) return { ok: false as const, message: "Could not load job artefacts.", artifacts: [] };
+  return { ok: true as const, artifacts: data ?? [] };
+}
+
+export async function getScientificArtifactDownloadUrl(artifactId: string) {
+  if (!artifactId) return { ok: false as const, message: "An artefact ID is required." };
+  const context = await workspace();
+  if ("error" in context) return { ok: false as const, message: context.error };
+  const table = context.supabase.from("research_artifacts" as never) as unknown as {
+    select: (columns: string) => {
+      eq: (column: string, value: string) => {
+        eq: (column: string, value: string) => {
+          maybeSingle: () => Promise<{ data: { storage_path: string | null } | null; error: unknown }>
+        }
+      }
+    }
+  };
+  const { data, error } = await table.select("storage_path")
+    .eq("id", artifactId).eq("organisation_id", context.organisationId).maybeSingle();
+  if (error || !data?.storage_path) return { ok: false as const, message: "Artefact not found or not accessible." };
+  const { data: signed, error: signedError } = await context.supabase.storage
+    .from("scientific-artifacts").createSignedUrl(data.storage_path, 600);
+  if (signedError || !signed?.signedUrl) return { ok: false as const, message: "Could not create a secure download link." };
+  return { ok: true as const, url: signed.signedUrl };
+}
