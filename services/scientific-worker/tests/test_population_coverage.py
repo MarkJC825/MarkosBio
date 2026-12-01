@@ -16,7 +16,7 @@ class PopulationCoverageTests(unittest.TestCase):
             "epitopes": [{"sequence": "ABCDEFGHI", "alleles": ["HLA-A*02:01", "HLA-B*07:02"]}],
             "populations": [{"name": "Test population", "allele_frequencies": {"HLA-A*02:01": 0.2, "HLA-B*07:02": 0.1}}],
         })
-        self.assertAlmostEqual(result["population_results"][0]["estimated_coverage_percent"], 47.04, places=4)
+        self.assertAlmostEqual(result["population_results"][0]["estimated_coverage_percent"], 48.16, places=4)
 
     def test_rejects_invalid_frequency(self):
         with self.assertRaisesRegex(ValueError, "between 0 and 1"):
