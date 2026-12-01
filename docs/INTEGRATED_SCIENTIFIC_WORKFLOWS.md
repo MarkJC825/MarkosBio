@@ -23,6 +23,13 @@ Every output should become a programme-linked research artefact with checksum, M
 - ESMFold sequence-to-structure prediction is now implemented through the public ESM Atlas inference API, with a 400-residue request limit, PDB output, sequence SHA-256, mean pLDDT summary and private biological-record persistence. A worker adapter also stores PDB outputs as checksummed research artefacts. This is genuine de novo prediction, but it relies on a public external inference endpoint rather than a MARKOS BIO GPU deployment; rate limits, request timeouts and monomer-model limitations remain.
 - Structure-file ingestion into private storage, visualisation, chain selection, biological assembly and confidence-aware review remain required for full end-to-end structure management.
 
+## Phase 2b — Additional immunoinformatics engines
+- IEDB MHC-I and MHC-II methods are selectable through the Next-Generation Tools API integration.
+- A queued BepiPred adapter returns per-residue scores and contiguous linear B-cell epitope regions.
+- Population coverage can be estimated from researcher-supplied HLA allele frequencies using a transparent Hardy-Weinberg, independent-locus approximation.
+- The local population coverage estimate is not the official IEDB implementation: it does not model haplotype linkage disequilibrium or PC90. The supplied frequency source/version and its population representativeness must be reviewed.
+- Structure-based conformational B-cell prediction (ElliPro/DiscoTope) and validated antigen-processing/immunogenicity adapters remain outstanding.
+
 ## Phase 3 — Docking
 - Existing AutoDock Vina execution service accepts prepared PDBQT receptor and ligand inputs.
 - The current web proxy is synchronous and has a short request timeout; it is suitable only for short development runs.
