@@ -122,8 +122,16 @@ export async function createImmunoinformaticsCandidates(input: {
     };
   });
 
-  const { data, error } = await supabase
-    .from("scientific_candidates")
+  const candidatesTable = supabase.from("scientific_candidates" as never) as unknown as {
+    upsert: (values: Record<string, unknown>[], options: {
+      onConflict: string; ignoreDuplicates: boolean;
+    }) => {
+      select: (columns: string) => Promise<{
+        data: { id: string }[] | null; error: unknown;
+      }>;
+    };
+  };
+  const { data, error } = await candidatesTable
     .upsert(rows, {
       onConflict: "organisation_id,source_analysis_id,candidate_key",
       ignoreDuplicates: true,
