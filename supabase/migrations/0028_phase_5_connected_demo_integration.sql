@@ -38,6 +38,7 @@ create index if not exists biological_records_org_programme_idx
 
 -- Persist review state separately from the external engine's execution state.
 alter table public.immunoinformatics_analyses
+  add column if not exists submission_payload jsonb not null default '{}'::jsonb,
   add column if not exists updated_at timestamptz not null default now(),
   add column if not exists review_status text not null default 'not_reviewed',
   add column if not exists reviewed_by uuid references auth.users(id) on delete set null,
