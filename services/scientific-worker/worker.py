@@ -223,9 +223,9 @@ def execute(job):
             raw = request("https://tools-cluster-interface.iedb.org/tools_api/bcell/", "POST", form,
                           {"Content-Type": "application/x-www-form-urlencoded"}, 150)
             text_result = raw.decode("utf-8", errors="replace").strip()
-            if not text_result or "\\t" not in text_result.splitlines()[0]:
+            if not text_result or "\t" not in text_result.splitlines()[0]:
                 raise RuntimeError("IEDB B-cell service returned a non-tabular response: " + text_result[:300])
-            rows = list(csv.DictReader(io.StringIO(text_result), delimiter="\\t"))
+            rows = list(csv.DictReader(io.StringIO(text_result), delimiter="\t"))
             residues = []
             for row in rows:
                 try: score = float(row.get("Score", ""))
@@ -263,9 +263,9 @@ def execute(job):
             raw = request("https://tools-cluster-interface.iedb.org/tools_api/processing/", "POST", form,
                           {"Content-Type": "application/x-www-form-urlencoded"}, 150)
             text_result = raw.decode("utf-8", errors="replace").strip()
-            if not text_result or "\\t" not in text_result.splitlines()[0]:
+            if not text_result or "\t" not in text_result.splitlines()[0]:
                 raise RuntimeError("IEDB processing service returned a non-tabular response: " + text_result[:300])
-            rows = list(csv.DictReader(io.StringIO(text_result), delimiter="\\t"))
+            rows = list(csv.DictReader(io.StringIO(text_result), delimiter="\t"))
             numeric = ("proteasome_score", "tap_score", "mhc_score", "processing_score", "total_score", "ic50_score")
             for row in rows:
                 for key in numeric:
