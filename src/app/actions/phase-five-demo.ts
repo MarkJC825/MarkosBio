@@ -136,6 +136,21 @@ export async function initializePhaseFiveDemo() {
     }, { onConflict: "programme_id" });
     if (charterSaveError) throw new Error("Could not initialise the programme governance charter.");
 
+    const milestones = table(c, "programme_milestones");
+    const { data: existingMilestone, error: milestoneReadError } = await milestones.select("id")
+      .eq("organisation_id", c.organisationId).eq("programme_id", programme.id)
+      .eq("title", "Complete Phase 5 persistence acceptance test").maybeSingle();
+    if (milestoneReadError) throw new Error("Could not load the Phase 5 programme milestone.");
+    if (!existingMilestone) {
+      const { error } = await milestones.insert({
+        organisation_id: c.organisationId, programme_id: programme.id,
+        title: "Complete Phase 5 persistence acceptance test",
+        description: "Researcher acceptance test: sign out, sign back in, reopen the NOVA-26 programme and confirm investigation, biological records, IEDB job history, evidence relationships, audit/version history and reporting remain available.",
+        owner_id: c.user.id, status: "planned", created_by: c.user.id
+      });
+      if (error) throw new Error("Could not create the Phase 5 acceptance-test milestone.");
+    }
+
     await ensureRelationship(c, {
       programme_id: programme.id, source_type: "programme", source_id: programme.id,
       target_type: "disease_investigation", target_id: investigation.id,
