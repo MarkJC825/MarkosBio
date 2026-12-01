@@ -13,7 +13,7 @@ async function getWorkspace(){
  if(memberships.length!==1)return{error:"Select one active research workspace before continuing." as const};
  return{supabase,organisationId:memberships[0].organisation_id};
 }
-export async function submitIedbMhcPrediction(input:{biologicalRecordId:string;analysisType:AnalysisType;alleles:string;peptideLengthMin:number;peptideLengthMax:number}){
+export async function submitIedbMhcPrediction(input:{biologicalRecordId:string;analysisType:AnalysisType;alleles:string;peptideLengthMin:number;peptideLengthMax:number;method?:string}){
  if(!input||!["mhc_i_binding","mhc_ii_binding"].includes(input.analysisType)||!input.biologicalRecordId)return{ok:false as const,message:"Choose a protein sequence and MHC class."};
  const alleles=input.alleles.split(",").map(x=>x.trim()).filter(Boolean);
  if(!alleles.length||alleles.length>30||alleles.some(x=>!/^HLA-[A-Z0-9*:-]+$/.test(x)))return{ok:false as const,message:"Enter 1 to 30 comma-separated HLA allele names, such as HLA-A*02:01."};
@@ -28,14 +28,16 @@ export async function submitIedbMhcPrediction(input:{biologicalRecordId:string;a
  const sequence=record.content_text.replace(/^>[^\n]*\n/gm,"").replace(/\s+/g,"").toUpperCase();
  if(!sequence||sequence.length>100000||/[^ACDEFGHIKLMNPQRSTVWYBXZJUO*]/.test(sequence))return{ok:false as const,message:"The selected record does not contain a supported protein sequence."};
  const group=input.analysisType==="mhc_i_binding"?"mhci":"mhcii";
- const method=input.analysisType==="mhc_i_binding"?"netmhcpan_el":"netmhciipan_el";
+ const allowedMethods=input.analysisType==="mhc_i_binding"?["netmhcpan_el","netmhcpan_ba","netmhcpan","ann","smm","smmpmbec","comblib_sidney2008","consensus","mhcflurry","mhcnp","pickpocket"]:["netmhciipan_el","netmhciipan_ba","netmhciipan","nn_align","smm_align","comblib","tepitope","consensus"];
+ const method=input.method??(input.analysisType==="mhc_i_binding"?"netmhcpan_el":"netmhciipan_el");
+ if(!allowedMethods.includes(method))return{ok:false as const,message:"The selected predictor is not supported for this MHC class."};
  const body={pipeline_id:"",run_stage_range:[1,1],stages:[{stage_number:1,tool_group:group,input_sequence_text:">"+record.label+"\n"+sequence,input_parameters:{alleles:alleles.join(","),peptide_length_range:[min,max],predictors:[{type:"binding",method}]}}]};
  try{
   const response=await fetch(API+"/pipeline",{method:"POST",headers:{"accept":"application/json","content-type":"application/json"},body:JSON.stringify(body),cache:"no-store",signal:AbortSignal.timeout(45000)});
   const payload=await response.json().catch(()=>null);
   if(!response.ok||!payload?.result_id)return{ok:false as const,message:payload?.detail||payload?.message||"IEDB did not accept the prediction request. Review the allele names and input sequence."};
   if(Array.isArray(payload.errors)&&payload.errors.length)return{ok:false as const,message:"IEDB rejected the request: "+JSON.stringify(payload.errors).slice(0,1000)};
-  return{ok:true as const,resultId:String(payload.result_id),pipelineId:String(payload.pipeline_id??""),toolName:method,toolVersion:input.analysisType==="mhc_i_binding"?"NetMHCpan 4.1 EL · IEDB NGT API 0.1":"NetMHCIIpan 4.1 EL · IEDB NGT API 0.1",pipelineSpecId:String(payload.pipeline_spec_id??""),sequenceLabel:record.label,alleles:alleles.join(","),analysisType:input.analysisType,submittedAt:new Date().toISOString(),warnings:Array.isArray(payload.warnings)?payload.warnings:[],submissionPayload:payload,inputSequenceSha256:record.sha256,toolParameters:{alleles:alleles.join(","),peptide_length_range:[min,max],predictor:method,pipeline_spec_id:String(payload.pipeline_spec_id??"")}};
+  return{ok:true as const,resultId:String(payload.result_id),pipelineId:String(payload.pipeline_id??""),toolName:method,toolVersion:method+" · IEDB Next-Generation Tools API",pipelineSpecId:String(payload.pipeline_spec_id??""),sequenceLabel:record.label,alleles:alleles.join(","),analysisType:input.analysisType,submittedAt:new Date().toISOString(),warnings:Array.isArray(payload.warnings)?payload.warnings:[],submissionPayload:payload,inputSequenceSha256:record.sha256,toolParameters:{alleles:alleles.join(","),peptide_length_range:[min,max],predictor:method,pipeline_spec_id:String(payload.pipeline_spec_id??"")}};
  }catch(error){return{ok:false as const,message:error instanceof Error&&error.name==="TimeoutError"?"IEDB submission timed out. Check the IEDB service and retry.":"Could not reach the IEDB prediction service."};}
 }
 export async function getIedbMhcResult(resultId:string){
