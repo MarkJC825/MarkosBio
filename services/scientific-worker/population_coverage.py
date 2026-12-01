@@ -2,7 +2,7 @@ import math
 import re
 from typing import Any
 
-ALLELE = re.compile(r"^HLA-([A-Z0-9]+)\\*([0-9]{2,3}:[0-9]{2,3})$")
+ALLELE = re.compile(r"^HLA-([A-Z0-9]+)\*([0-9]{2,3}:[0-9]{2,3})$")
 
 def calculate_population_coverage(snapshot: dict[str, Any]) -> dict[str, Any]:
     epitopes = snapshot.get("epitopes")
