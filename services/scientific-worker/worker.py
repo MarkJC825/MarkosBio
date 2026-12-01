@@ -107,6 +107,9 @@ def execute(job):
             pdb_url = model.get("pdbUrl")
             if not pdb_url:
                 continue
+            parsed_url = urllib.parse.urlparse(str(pdb_url))
+            if parsed_url.scheme != "https" or parsed_url.hostname != "alphafold.ebi.ac.uk":
+                raise RuntimeError("AlphaFold DB returned a coordinate URL outside the approved host.")
             pdb = request(str(pdb_url), timeout=90)
             entry = "".join(c for c in str(model.get("entryId") or accession) if c.isalnum() or c in "-_")
             files.append(store(job, entry + ".pdb", pdb, "chemical/x-pdb", "protein_structure",
@@ -200,6 +203,8 @@ def main():
     log.info("Worker %s online for %s", WORKER, ", ".join(ENGINES))
     while not STOP:
         try:
+            # Recover expired worker leases before claiming new work.
+            rpc("requeue_expired_scientific_engine_jobs", {})
             jobs = rpc("claim_scientific_engine_jobs_for_engines", {
                 "p_worker_id": WORKER, "p_engine_keys": ENGINES,
                 "p_batch_size": 1, "p_lease_seconds": LEASE
