@@ -18,6 +18,8 @@ export type DiseaseInvestigationInput = {
   priority?: string;
   status?: string;
   createdAt?: string;
+  programmeId?: string;
+  scenarioKey?: string;
 };
 
 async function context() {
@@ -38,7 +40,7 @@ function mapInput(input: DiseaseInvestigationInput) {
     name: input.name.trim(),
     disease: input.disease.trim(),
     pathogen: input.pathogen?.trim() || null,
-    pathogen_type: input.pathogenType || "unknown",
+    pathogen_type: input.pathogenType === "fictional_virus" ? "virus" : input.pathogenType || "unknown",
     geographic_scope: input.geographicScope?.trim() || null,
     population: input.population?.trim() || null,
     research_question: input.researchQuestion?.trim() || null,
@@ -47,6 +49,8 @@ function mapInput(input: DiseaseInvestigationInput) {
     confidence: input.confidence || "unassessed",
     priority: input.priority || "routine",
     status: input.status || "proposed",
+    ...(input.programmeId ? { programme_id: input.programmeId } : {}),
+    ...(input.scenarioKey ? { scenario_key: input.scenarioKey } : {}),
     ...(input.createdAt ? { created_at: input.createdAt } : {}),
   };
 }
