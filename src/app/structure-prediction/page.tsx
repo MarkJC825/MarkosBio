@@ -1,11 +1,13 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { listBiologicalRecords } from "@/app/actions/biological-records";
 import { createBiologicalRecord } from "@/app/actions/biological-records";
 import Link from "next/link";
 import { ArrowLeft, Download, Search, ExternalLink, AlertTriangle } from "lucide-react";
 export default function StructurePredictionPage() {
  const [accession,setAccession]=useState(""); const [busy,setBusy]=useState(false); const [error,setError]=useState(""); const [result,setResult]=useState<any>(null);
- const [sequence,setSequence]=useState(""); const [foldBusy,setFoldBusy]=useState(false); const [foldError,setFoldError]=useState(""); const [foldResult,setFoldResult]=useState<any>(null); const [foldSaved,setFoldSaved]=useState("");
+ const [sequence,setSequence]=useState(""); const [savedSequences,setSavedSequences]=useState<{id:string;label:string;contentText:string;sha256:string}[]>([]); const [foldBusy,setFoldBusy]=useState(false); const [foldError,setFoldError]=useState(""); const [foldResult,setFoldResult]=useState<any>(null); const [foldSaved,setFoldSaved]=useState("");
+ useEffect(()=>{let active=true;void listBiologicalRecords().then(result=>{if(!active||!result.ok)return;const rows=(result.records as Record<string,unknown>[]).filter(row=>row.record_type==="protein_sequence"&&typeof row.content_text==="string"&&typeof row.sha256==="string");const unique=new Map<string,{id:string;label:string;contentText:string;sha256:string}>();for(const row of rows){const hash=String(row.sha256);if(!unique.has(hash))unique.set(hash,{id:String(row.id),label:String(row.label),contentText:String(row.content_text),sha256:hash});}setSavedSequences([...unique.values()]);}).catch(()=>{});return()=>{active=false;};},[]);
  async function lookup(){setBusy(true);setError("");setResult(null);try{const r=await fetch("/api/biology/structure/retrieve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accession})});const d=await r.json();if(!r.ok)throw new Error(d.error??"Structure retrieval failed.");setResult(d);}catch(e){setError(e instanceof Error?e.message:"Could not retrieve structure.");}finally{setBusy(false);}}
  return <main style={{maxWidth:1040,margin:"0 auto",padding:"32px 20px",color:"var(--foreground)"}}>
  <header style={{display:"flex",justifyContent:"space-between",marginBottom:32}}><Link href="/structures"><ArrowLeft size={15}/> Structure inspector</Link><span>MARKOS BIO / STRUCTURE PREDICTION</span></header>
@@ -17,6 +19,7 @@ export default function StructurePredictionPage() {
   <small>DE NOVO COMPUTATIONAL PREDICTION · ESMFOLD</small><h2 style={{fontSize:28,margin:"8px 0"}}>Predict a structure from sequence</h2>
   <p style={{maxWidth:760,opacity:.75}}>Submit a protein sequence to the public ESMFold inference service. MARKOS BIO will return a PDB model, show a 3D preview and let you save the structure and provenance in your biological records.</p>
   <div style={{border:"1px solid var(--border)",borderRadius:10,padding:12,fontSize:13}}><b>External sequence-processing notice</b><p style={{margin:"6px 0 0",opacity:.8}}>Your sequence is sent to the public ESM Atlas inference service for prediction. Do not submit confidential, unpublished restricted or patient-derived sequences unless your institution permits this transfer.</p></div>
+  <label htmlFor="saved-protein">Load a saved protein sequence (optional)</label><select id="saved-protein" defaultValue="" onChange={e=>{const selected=savedSequences.find(item=>item.id===e.target.value);if(selected)setSequence(selected.contentText);}} style={{display:"block",width:"100%",padding:10,margin:"6px 0 14px"}}><option value="">Choose a saved sequence…</option>{savedSequences.map(item=><option key={item.id} value={item.id}>{item.label} · {item.contentText.replace(/^>[^\\n]*\\n/gm,"").replace(/\\s+/g,"").length} aa</option>)}</select>
   <label htmlFor="protein-sequence">Protein sequence (FASTA or raw amino-acid sequence)</label>
   <textarea id="protein-sequence" value={sequence} onChange={e=>setSequence(e.target.value)} rows={8} placeholder={">protein_name\nMKWVTFISLLFLFSSAYS..."} style={{display:"block",width:"100%",marginTop:8,padding:12,borderRadius:8,fontFamily:"monospace"}}/>
   <p style={{fontSize:12,opacity:.7}}>Current limit: 10–400 amino acids per request. Long proteins may require domain-based prediction. No GPU is provisioned by MARKOS BIO; inference uses the public ESM Atlas service.</p>
