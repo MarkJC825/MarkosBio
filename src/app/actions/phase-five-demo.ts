@@ -97,9 +97,11 @@ export async function initializePhaseFiveDemo() {
       } else investigation = created.data;
     }
 
-    const { error: programmeLinkError } = await investigations.update({ programme_id: programme.id })
-      .eq("id", investigation.id).eq("organisation_id", c.organisationId);
-    if (programmeLinkError) throw new Error("Could not attach the investigation to its research programme.");
+    if (investigation.programme_id !== programme.id) {
+      const { error: programmeLinkError } = await investigations.update({ programme_id: programme.id })
+        .eq("id", investigation.id).eq("organisation_id", c.organisationId);
+      if (programmeLinkError) throw new Error("Could not attach the investigation to its research programme.");
+    }
 
     const biological = table(c, "biological_records");
     const { data: oldRecords, error: oldRecordsError } = await biological.select("id,programme_id,disease_investigation_id")
@@ -126,15 +128,17 @@ export async function initializePhaseFiveDemo() {
     const { data: charter, error: charterReadError } = await charters.select("id")
       .eq("organisation_id", c.organisationId).eq("programme_id", programme.id).maybeSingle();
     if (charterReadError) throw new Error("Could not load programme governance.");
-    const { error: charterSaveError } = await charters.upsert({
-      organisation_id: c.organisationId, programme_id: programme.id,
-      programme_lead_id: c.user.id, created_by: c.user.id,
-      review_cadence_days: 90,
-      charter: "Synthetic demonstration programme. All scenario epidemiology and biological inputs are fictional. Computational outputs must retain source provenance and must not be represented as biological or clinical validation.",
-      success_criteria: "Persistent linked investigation and sequence records; reproducible external tool provenance; explicit evidence relationships; reviewable audit and version history.",
-      gate_criteria: "No stage advancement without independent review of pinned record versions and documented evidence."
-    }, { onConflict: "programme_id" });
-    if (charterSaveError) throw new Error("Could not initialise the programme governance charter.");
+    if (!charter) {
+      const { error: charterSaveError } = await charters.upsert({
+        organisation_id: c.organisationId, programme_id: programme.id,
+        programme_lead_id: c.user.id, created_by: c.user.id,
+        review_cadence_days: 90,
+        charter: "Synthetic demonstration programme. All scenario epidemiology and biological inputs are fictional. Computational outputs must retain source provenance and must not be represented as biological or clinical validation.",
+        success_criteria: "Persistent linked investigation and sequence records; reproducible external tool provenance; explicit evidence relationships; reviewable audit and version history.",
+        gate_criteria: "No stage advancement without independent review of pinned record versions and documented evidence."
+      }, { onConflict: "programme_id" });
+      if (charterSaveError) throw new Error("Could not initialise the programme governance charter.");
+    }
 
     const milestones = table(c, "programme_milestones");
     const { data: existingMilestone, error: milestoneReadError } = await milestones.select("id")
@@ -179,10 +183,15 @@ export async function linkPhaseFiveBiologicalRecord(input: { biologicalRecordId:
   const c = await context();
   if ("error" in c) return { ok: false as const, message: c.error };
   const biological = table(c, "biological_records");
-  const { data, error } = await biological.update({
-    programme_id: input.programmeId, disease_investigation_id: input.investigationId
-  }).eq("id", input.biologicalRecordId).eq("organisation_id", c.organisationId).select("id").maybeSingle();
-  if (error || !data) return { ok: false as const, message: "Could not link the sequence to the NOVA-26 programme and investigation." };
+  const { data: current, error: readError } = await biological.select("id,programme_id,disease_investigation_id")
+    .eq("id", input.biologicalRecordId).eq("organisation_id", c.organisationId).maybeSingle();
+  if (readError || !current) return { ok: false as const, message: "Could not find the sequence in this research workspace." };
+  if (current.programme_id !== input.programmeId || current.disease_investigation_id !== input.investigationId) {
+    const { data, error } = await biological.update({
+      programme_id: input.programmeId, disease_investigation_id: input.investigationId
+    }).eq("id", input.biologicalRecordId).eq("organisation_id", c.organisationId).select("id").maybeSingle();
+    if (error || !data) return { ok: false as const, message: "Could not link the sequence to the NOVA-26 programme and investigation." };
+  }
   try {
     await ensureRelationship(c, {
       programme_id: input.programmeId,
