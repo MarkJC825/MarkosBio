@@ -17,7 +17,9 @@ export async function getCandidateDossierData() {
     ["programmes", "programmes"], ["compounds", "compounds"], ["targets", "targets"],
     ["evidence", "evidence_sources"], ["experiments", "experiments"],
     ["observations", "assay_results"], ["screening", "screening_jobs"],
-    ["assessments", "candidate_assessments"], ["relationships", "evidence_relationships"]
+    ["assessments", "candidate_assessments"], ["relationships", "evidence_relationships"],
+    ["engineJobs", "scientific_engine_jobs"], ["scientificCandidates", "scientific_candidates"],
+    ["artifacts", "research_artifacts"], ["artifactLinks", "research_artifact_links"]
   ] as const;
 
   const results = await Promise.all(tables.map(async ([key, table]) => {
