@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { signInWithPassword } from "./actions";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
 
 const messages: Record<string, string> = {
   invalid_email: "Enter a valid email address.",
@@ -10,6 +12,12 @@ const messages: Record<string, string> = {
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const params = await searchParams;
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (user) {
+    const { data: membership } = await supabase.from("organisation_memberships").select("id").eq("user_id", user.id).limit(1).maybeSingle();
+    redirect(membership ? "/programmes" : "/onboarding");
+  }
   return (
     <main className="auth-page">
       <section className="auth-card">
