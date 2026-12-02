@@ -1940,6 +1940,76 @@ export type Database = {
           },
         ]
       }
+      research_project_record_link_events: {
+        Row: {
+          actor_id: string | null
+          event_type: string
+          id: string
+          link_id: string
+          occurred_at: string
+          organisation_id: string
+          project_id: string
+          rationale: string | null
+          record_id: string
+          record_label: string
+          record_type: string
+          record_version_id: string | null
+          relationship: string
+          snapshot: NonNullable<Json>
+          workflow_step_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          event_type: string
+          id?: string
+          link_id: string
+          occurred_at?: string
+          organisation_id: string
+          project_id: string
+          rationale?: string | null
+          record_id: string
+          record_label: string
+          record_type: string
+          record_version_id?: string | null
+          relationship: string
+          snapshot: NonNullable<Json>
+          workflow_step_id?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          event_type?: string
+          id?: string
+          link_id?: string
+          occurred_at?: string
+          organisation_id?: string
+          project_id?: string
+          rationale?: string | null
+          record_id?: string
+          record_label?: string
+          record_type?: string
+          record_version_id?: string | null
+          relationship?: string
+          snapshot?: NonNullable<Json>
+          workflow_step_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "research_project_record_link_events_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "research_project_record_link_events_project_same_org_fk"
+            columns: ["project_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "research_projects"
+            referencedColumns: ["id", "organisation_id"]
+          },
+        ]
+      }
       research_project_record_links: {
         Row: {
           assay_result_id: string | null
