@@ -56,7 +56,7 @@ export function ResearchProjectRecordLinks({ projectId }: { projectId: string })
     setBusy(true);setMessage("");
     const result=await unlinkResearchProjectRecord(id);
     setBusy(false);
-    if(!result.ok){setMessage(result.message);return;}
+    if(!result.ok){setMessage(result.message ?? "Could not remove this project link.");return;}
     setMessage("Project link removed. The original scientific record remains unchanged.");await refresh();
   }
 
