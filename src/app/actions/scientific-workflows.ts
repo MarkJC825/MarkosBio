@@ -180,7 +180,7 @@ export async function recordScientificWorkflowFact(input: FactInput) {
   if (!Array.isArray(evidenceRefs) || evidenceRefs.length > 10 || evidenceRefs.some(ref => !ref || typeof ref !== "object")) {
     return { ok: false as const, message: "Evidence references must be a list of up to 10 structured references." };
   }
-  if (evidenceRefs.some(ref => ref.type === "external_url" && (typeof ref.url !== "string" || !/^https?:\\/\\//i.test(ref.url)))) {
+  if (evidenceRefs.some(ref => ref.type === "external_url" && (typeof ref.url !== "string" || !/^https?:\/\//i.test(ref.url)))) {
     return { ok: false as const, message: "External evidence references must use HTTP or HTTPS URLs." };
   }
 
