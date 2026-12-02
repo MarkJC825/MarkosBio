@@ -256,3 +256,10 @@
   .overview-steps{gap:14px 8px}
 }
 
+
+
+.workspace-signin,.workspace-signout{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;padding:6px 10px;border:1px solid #35545d;border-radius:4px;background:#12252c;color:#c5e7e8;text-decoration:none;font-size:9px;font-weight:600;white-space:nowrap}
+.workspace-signin:hover,.workspace-signout:hover{border-color:#69aeb4;color:#f0ffff}
+.workspace-user{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#a9c5c8;font-size:9px}
+.workspace-auth-loading{width:48px;height:5px;border-radius:8px;background:#24353d;opacity:.8}
+@media(max-width:700px){.workspace-user{display:none}.workspace-signin,.workspace-signout{min-height:28px;padding:5px 7px;font-size:8px}}
