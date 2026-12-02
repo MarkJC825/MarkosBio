@@ -52,7 +52,7 @@ function pathwayFor(active: string) {
 
 export function ResearchWorkflowGuide({ active }: { active: string }) {
   const pathway = pathwayFor(active);
-  const steps = useMemo(() => pathway === "shared" ? shared : pathway === "biology" ? [...shared, ...pathways.biology] : pathway === "vaccine" ? [...shared, ...pathways.vaccine] : pathway === "therapeutic" ? [...shared, ...pathways.therapeutic] : pathway === "diagnostic" ? [...shared, ...pathways.diagnostic] : [...shared, ...pathways.experimental], [pathway]);
+  const steps = useMemo(() => pathway === "shared" ? shared : pathways[pathway], [pathway]);
   const labels: Record<string, string> = { biology: "Biological target discovery", vaccine: "Vaccine and immunoinformatics", therapeutic: "Therapeutic and cheminformatics", diagnostic: "Diagnostic research", experimental: "Experimental research", shared: "Research lifecycle" };
   return <section aria-label="Scientific workflow guidance" style={{ margin: "0 0 22px", padding: "16px 18px", border: "1px solid var(--border, #d8dee8)", borderRadius: 12, background: "var(--panel, #fff)" }}>
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
@@ -65,6 +65,6 @@ export function ResearchWorkflowGuide({ active }: { active: string }) {
         <p style={{ margin: "7px 0 0 30px", fontSize: 11, lineHeight: 1.45, opacity: .78 }}>{step.purpose}</p>
       </li>)}
     </ol>
-    <p style={{ margin: "11px 0 0", fontSize: 11, opacity: .68 }}>Research pathways are conditional and iterative. Skip steps that do not apply only with a recorded scientific rationale. Predictions, imported data and experimental observations must remain clearly distinguished.</p>
+    <p style={{ margin: "11px 0 0", fontSize: 11, lineHeight: 1.5, opacity: .72 }}>This pathway starts from its own scientific objective or an existing input record. Disease investigations and biological context can be linked when relevant, but are not mandatory prerequisites for every project. Steps are conditional and iterative: follow only applicable dependencies, run independent analyses in parallel where appropriate, and return to earlier steps when evidence changes. This guide is not a job-status indicator. Predictions, imported data and experimental observations remain distinct.</p>
   </section>;
 }
