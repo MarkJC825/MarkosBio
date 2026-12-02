@@ -267,6 +267,9 @@ BEGIN
   END IF;
 
   NEW.started_by := auth.uid();
+  NEW.started_at := now();
+  NEW.status := 'active';
+  NEW.completed_at := NULL;
   RETURN NEW;
 END;
 $$;
@@ -296,10 +299,10 @@ BEGIN
     SELECT value FROM jsonb_array_elements(NEW.definition_snapshot->'steps') AS items(value)
   LOOP
     SELECT COALESCE(array_agg(value), ARRAY[]::text[]) INTO v_depends
-    FROM jsonb_array_elements_text(COALESCE(v_step->'dependsOn','[]'::jsonb)) AS values(value);
+    FROM jsonb_array_elements_text(COALESCE(v_step->'dependsOn','[]'::jsonb)) AS dep_items(value);
 
     SELECT COALESCE(array_agg(value), ARRAY[]::text[]) INTO v_required
-    FROM jsonb_array_elements_text(COALESCE(v_step->'requires','[]'::jsonb)) AS values(value);
+    FROM jsonb_array_elements_text(COALESCE(v_step->'requires','[]'::jsonb)) AS dep_items(value);
 
     v_optional := v_step->>'optionalWhen';
     v_status := CASE
@@ -310,10 +313,10 @@ BEGIN
     SELECT COALESCE(jsonb_agg(reason), '[]'::jsonb) INTO v_reasons
     FROM (
       SELECT 'Complete prerequisite step: ' || dependency AS reason
-      FROM unnest(v_depends) AS dependency
+      FROM unnest(v_depends) AS deps(dependency)
       UNION ALL
       SELECT 'Required input has not been established: ' || requirement AS reason
-      FROM unnest(v_required) AS requirement
+      FROM unnest(v_required) AS reqs(requirement)
       UNION ALL
       SELECT 'Applicability has not been established: ' || v_optional AS reason
       WHERE v_optional IS NOT NULL
@@ -349,6 +352,7 @@ BEGIN
     auth.uid()
   );
 
+  PERFORM private.recompute_scientific_workflow_readiness(NEW.organisation_id,NEW.id);
   RETURN NEW;
 END;
 $$;
@@ -380,7 +384,8 @@ BEGIN
     RAISE EXCEPTION 'You are not authorised to record workflow facts';
   END IF;
   IF TG_OP = 'UPDATE' AND (
-    NEW.organisation_id IS DISTINCT FROM OLD.organisation_id
+    NEW.id IS DISTINCT FROM OLD.id
+    OR NEW.organisation_id IS DISTINCT FROM OLD.organisation_id
     OR NEW.workflow_instance_id IS DISTINCT FROM OLD.workflow_instance_id
     OR NEW.fact_key IS DISTINCT FROM OLD.fact_key
   ) THEN
@@ -447,11 +452,11 @@ BEGIN
       SELECT COALESCE(jsonb_agg(reason), '[]'::jsonb) INTO v_reasons
       FROM (
         SELECT 'Complete prerequisite step: ' || dependency AS reason
-        FROM unnest(v_step.depends_on) AS dependency
+        FROM unnest(v_step.depends_on) AS deps(dependency)
         LEFT JOIN public.scientific_workflow_steps prerequisite
           ON prerequisite.organisation_id = p_organisation_id
          AND prerequisite.workflow_instance_id = p_workflow_instance_id
-         AND prerequisite.step_key = dependency
+         AND prerequisite.step_key = deps.dependency
         WHERE prerequisite.id IS NULL
            OR prerequisite.status NOT IN ('completed','waived','not_applicable')
         UNION ALL
@@ -459,11 +464,11 @@ BEGIN
           WHEN fact.value IS FALSE THEN 'Required input is confirmed absent: ' || required_fact || '.'
           ELSE 'Required input has not been established: ' || required_fact || '.'
         END AS reason
-        FROM unnest(v_step.required_facts) AS required_fact
+        FROM unnest(v_step.required_facts) AS reqs(required_fact)
         LEFT JOIN public.scientific_workflow_facts fact
           ON fact.organisation_id = p_organisation_id
          AND fact.workflow_instance_id = p_workflow_instance_id
-         AND fact.fact_key = required_fact
+         AND fact.fact_key = reqs.required_fact
         WHERE fact.id IS NULL OR fact.value IS NOT TRUE
       ) AS blocked;
 
@@ -520,7 +525,9 @@ BEGIN
     jsonb_build_object(
       'factKey',NEW.fact_key,'value',NEW.value,'rationale',NEW.rationale,
       'evidenceRefs',NEW.evidence_refs,'previousValue',
-      CASE WHEN TG_OP='UPDATE' THEN to_jsonb(OLD.value) ELSE 'null'::jsonb END
+      CASE WHEN TG_OP='UPDATE' THEN to_jsonb(OLD.value) ELSE 'null'::jsonb END,
+      'previousRationale',CASE WHEN TG_OP='UPDATE' THEN to_jsonb(OLD.rationale) ELSE 'null'::jsonb END,
+      'previousEvidenceRefs',CASE WHEN TG_OP='UPDATE' THEN OLD.evidence_refs ELSE '[]'::jsonb END
     ),
     auth.uid()
   );
@@ -572,6 +579,15 @@ BEGIN
     RAISE EXCEPTION 'You are not authorised to update this workflow step';
   END IF;
 
+  IF NEW.status IS NOT DISTINCT FROM OLD.status AND (
+    NEW.completed_by IS DISTINCT FROM OLD.completed_by
+    OR NEW.completed_at IS DISTINCT FROM OLD.completed_at
+    OR NEW.started_at IS DISTINCT FROM OLD.started_at
+    OR NEW.created_at IS DISTINCT FROM OLD.created_at
+  ) THEN
+    RAISE EXCEPTION 'Workflow step lifecycle timestamps and actors are system-managed';
+  END IF;
+
   IF NEW.status IS DISTINCT FROM OLD.status THEN
     -- blocked/available/not_applicable are calculated states. They may only be
     -- changed by the nested readiness-recomputation trigger.
@@ -604,9 +620,9 @@ BEGIN
         RAISE EXCEPTION 'Only an organisation owner, administrator or principal investigator may waive a step';
       END IF;
     ELSE
-      IF NEW.step_type='review' AND NEW.status='completed' THEN
+      IF NEW.step_type='review' THEN
         IF NOT private.has_org_role(NEW.organisation_id,ARRAY['owner','admin','principal_investigator','reviewer']) THEN
-          RAISE EXCEPTION 'Only an assigned reviewer or programme lead may complete a review step';
+          RAISE EXCEPTION 'Only a reviewer or programme lead may work on a review step';
         END IF;
       ELSIF NEW.step_type='decision' AND NEW.status='completed' THEN
         IF NOT private.has_org_role(NEW.organisation_id,ARRAY['owner','admin','principal_investigator']) THEN
@@ -628,22 +644,22 @@ BEGIN
       END IF;
       IF EXISTS (
         SELECT 1
-        FROM unnest(NEW.depends_on) AS dependency
+        FROM unnest(NEW.depends_on) AS deps(dependency)
         LEFT JOIN public.scientific_workflow_steps prerequisite
           ON prerequisite.organisation_id=NEW.organisation_id
          AND prerequisite.workflow_instance_id=NEW.workflow_instance_id
-         AND prerequisite.step_key=dependency
+         AND prerequisite.step_key=deps.dependency
         WHERE prerequisite.id IS NULL
            OR prerequisite.status NOT IN ('completed','waived','not_applicable')
       ) THEN
         RAISE EXCEPTION 'Workflow prerequisites are not complete';
       END IF;
       IF EXISTS (
-        SELECT 1 FROM unnest(NEW.required_facts) AS required_fact
+        SELECT 1 FROM unnest(NEW.required_facts) AS reqs(required_fact)
         LEFT JOIN public.scientific_workflow_facts fact
           ON fact.organisation_id=NEW.organisation_id
          AND fact.workflow_instance_id=NEW.workflow_instance_id
-         AND fact.fact_key=required_fact
+         AND fact.fact_key=reqs.required_fact
         WHERE fact.id IS NULL OR fact.value IS NOT TRUE
       ) THEN
         RAISE EXCEPTION 'Required workflow facts have not been established as true';
