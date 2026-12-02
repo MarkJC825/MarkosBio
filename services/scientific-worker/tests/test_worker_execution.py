@@ -7,6 +7,8 @@ from unittest.mock import patch
 
 os.environ.setdefault("SUPABASE_URL", "https://example.supabase.co")
 os.environ.setdefault("SUPABASE_SERVICE_ROLE_KEY", "ci-only-placeholder")
+os.environ.setdefault("CHEMISTRY_SERVICE_URL", "https://chemistry.example.invalid")
+os.environ.setdefault("CHEMISTRY_SERVICE_TOKEN", "ci-only-placeholder")
 
 import worker
 
@@ -35,7 +37,7 @@ class ScientificWorkerExecutionTests(unittest.TestCase):
         stored, completed = [], []
 
         def capture_store(job, filename, content, mime, artifact_type, label, provenance):
-            stored.append({"project_id": job.get("project_id"), "workflow_step_id": job.get("workflow_step_id"), "filename": filename, "content": content, "artifact_type": artifact_type, "provenance": provenance})
+            stored.append({"project_id": job.get("project_id"), "workflow_step_id": job.get("workflow_step_id"), "filename": filename, "content": content, "artifact_type": artifact_type, "label": label, "provenance": provenance})
             return {"artifact_id": filename, "checksum_sha256": "test"}
 
         with patch.object(worker, "heartbeat"), patch.object(worker, "store", side_effect=capture_store), patch.object(worker, "finish", side_effect=lambda *args: completed.append(args)):
