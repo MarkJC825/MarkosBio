@@ -67,6 +67,7 @@ def store(job, filename, content, mime, artifact_type, label, provenance):
     checksum = hashlib.sha256(content).hexdigest()
     row = {
         "organisation_id": org, "programme_id": job.get("programme_id"),
+        "project_id": job.get("project_id"), "workflow_step_id": job.get("workflow_step_id"),
         "artifact_type": artifact_type, "label": label,
         "description": "Produced by MARKOS BIO scientific worker.",
         "source_engine_job_id": job["id"],
