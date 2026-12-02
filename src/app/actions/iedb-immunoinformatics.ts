@@ -47,7 +47,9 @@ export async function getIedbMhcResult(resultId:string){
   const response=await fetch(API+"/results/"+encodeURIComponent(resultId),{headers:{accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(30000)});
   const payload=await response.json().catch(()=>null);
   if(!response.ok||!payload)return{ok:false as const,message:"Could not retrieve the IEDB result."};
-  const status=String(payload.status??payload.data?.status??"unknown").toLowerCase();
+  const apiStatus=String(payload.status??payload.data?.status??"unknown").toLowerCase();
+  const apiErrors=Array.isArray(payload.data?.errors)?payload.data.errors:[];
+  const status=apiErrors.length||apiStatus==="error"||apiStatus==="failed"?"error":apiStatus;
   const rawTables=payload.data?.results;
   const tables=Array.isArray(rawTables)?rawTables.filter((item:unknown)=>Boolean(item)&&typeof item==="object"&&Array.isArray((item as {table_columns?:unknown}).table_columns)&&Array.isArray((item as {table_data?:unknown}).table_data)).map((item:unknown)=>{
    const table=item as {type?:unknown;table_columns:Array<{name?:unknown;display_name?:unknown;description?:unknown;type?:unknown;source?:unknown;hidden?:unknown}>;table_data:unknown[]};
@@ -57,6 +59,6 @@ export async function getIedbMhcResult(resultId:string){
     rows:table.table_data.filter((row):row is unknown[]=>Array.isArray(row))
    };
   }):[];
-  return{ok:true as const,status,payload,tables};
+  return{ok:true as const,status,payload,tables,message:apiErrors.length?apiErrors.map((e:unknown)=>String(e)).join("; ").slice(0,1200):undefined};
  }catch{return{ok:false as const,message:"Could not reach the IEDB results service."};}
 }
