@@ -22,14 +22,15 @@ CREATE INDEX IF NOT EXISTS research_project_record_link_events_project_time_idx
   ON public.research_project_record_link_events(organisation_id,project_id,occurred_at DESC);
 CREATE INDEX IF NOT EXISTS research_project_record_link_events_record_idx
   ON public.research_project_record_link_events(organisation_id,record_type,record_id,occurred_at DESC);
-
 ALTER TABLE public.research_project_record_link_events ENABLE ROW LEVEL SECURITY;
-CREATE POLICY research_project_record_link_events_member_read
-  ON public.research_project_record_link_events FOR SELECT TO authenticated
-  USING (private.is_org_member(organisation_id));
+DO $$ BEGIN
+  CREATE POLICY research_project_record_link_events_member_read
+    ON public.research_project_record_link_events FOR SELECT TO authenticated
+    USING (private.is_org_member(organisation_id));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 REVOKE INSERT,UPDATE,DELETE,TRUNCATE ON public.research_project_record_link_events FROM anon,authenticated;
 GRANT SELECT ON public.research_project_record_link_events TO authenticated;
-
 CREATE OR REPLACE FUNCTION private.capture_research_project_record_link_event()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $$
@@ -62,6 +63,5 @@ DROP TRIGGER IF EXISTS research_project_record_link_event_capture ON public.rese
 CREATE TRIGGER research_project_record_link_event_capture
 AFTER INSERT OR UPDATE OR DELETE ON public.research_project_record_links
 FOR EACH ROW EXECUTE FUNCTION private.capture_research_project_record_link_event();
-
 COMMENT ON TABLE public.research_project_record_link_events IS
   'Append-only audit of project scientific-record link creation, changes and removal. Source scientific records remain in their authoritative registers.';

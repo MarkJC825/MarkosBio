@@ -33,13 +33,13 @@ Optional variables:
 - `CHEMISTRY_SERVICE_URL`
 - `CHEMISTRY_SERVICE_TOKEN`
 
-The chemistry service URL and token are required for the ligand-preparation and Vina adapters. Vina uses the same chemistry service endpoint; there are no separate `DOCKING_SERVICE_URL` or `DOCKING_SERVICE_TOKEN` reads in the current worker implementation.
+The chemistry service URL and token are required for the ligand-preparation and Vina adapters. Ligand preparation uses RDKit ETKDGv3 plus Meeko atom typing/charge assignment to produce a PDBQT artifact when the submitted structure is supported. Vina uses the same chemistry service endpoint; there are no separate `DOCKING_SERVICE_URL` or `DOCKING_SERVICE_TOKEN` reads in the current worker implementation.
 
 The Supabase service-role key must exist only in the worker's server-side secret store. Never add it to `NEXT_PUBLIC` variables, source control, client code or logs.
 
 ## Deployment status
 
-The Docker worker code is present in the repository, but it is not currently deployed. The production Railway project has the RDKit chemistry service only. The worker needs a separate Railway service pointed at this repository and the `services/scientific-worker` root directory (Dockerfile build, no public HTTP domain required). A continuously polling worker consumes compute while running. Provision it only after reviewing the account's available resources and cost implications.
+The Docker worker is deployed as the `scientific-worker` service in the production Railway environment, alongside the `rdkit-cheminformatics` service. Both services track `MarkJC825/MarkosBio` on `main`; the worker uses `services/scientific-worker` as its root directory and has no public HTTP domain. The worker is configured with the Supabase service-role credential, chemistry service URL/token, lease and polling settings in Railway's server-side variable store. The service has one running replica. Monitor queue age, worker heartbeats, failure rates, resource consumption and upstream API availability before increasing throughput.
 
 ## Queue and artifact guarantees
 
@@ -49,7 +49,7 @@ The worker stores artifacts under:
 
 `organisation UUID / programme UUID or unassigned / job UUID / filename`
 
-The artifact registry records source job, programme, checksum, MIME type, size and provenance. A job is marked successful only after its adapter returns and artifact persistence completes. A worker that loses its lease cannot successfully complete the job.
+The artifact registry records source job, programme, project and workflow-step context, checksum, MIME type, size and provenance. Worker-generated artifacts inherit the source job's project/workflow identifiers. A job is marked successful only after its adapter returns and artifact persistence completes. A worker that loses its lease cannot successfully complete the job.
 
 ## Operational and scientific boundaries
 

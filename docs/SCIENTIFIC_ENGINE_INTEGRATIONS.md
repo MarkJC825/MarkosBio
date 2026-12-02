@@ -28,13 +28,13 @@ MARKOS BIO responsibilities:
 
 Still required for a complete workflow:
 - Protein/receptor preparation, including chain selection, missing-residue decisions, hydrogens, protonation, cofactors and water handling.
-- Ligand preparation from the compound registry, including stereochemistry, tautomer/protonation decisions, conformer generation and PDBQT conversion.
+- Ligand preparation from a selected molecular representation, including reproducible RDKit conformer generation and Meeko PDBQT conversion; stereochemistry, tautomer/protonation decisions and parent-compound selection remain explicit researcher review decisions.
 - Structure/ligand selection and binding-site definition with visual inspection.
 - Durable asynchronous job queue, status polling, retries, tenant quotas and isolated workers.
 - Persisted poses, scores, exact input fingerprints, software versions and researcher review.
 - Clear warnings that docking scores are approximate and require experimental corroboration.
 
-**Boundary:** The current Vina endpoint accepts already prepared PDBQT inputs and runs synchronously. It is not yet a complete receptor/ligand preparation-to-docking pipeline or a production long-running job service.
+**Boundary:** Ligand PDBQT generation is now available through the RDKit/Meeko service and the durable worker. Receptor PDBQT preparation, chain/residue selection, protonation, missing atoms, cofactors/waters and binding-site box selection still require a documented, reviewed preparation step. Vina itself runs asynchronously through the durable scientific job ledger; its internal service call is bounded. This remains a partially automated docking workflow, not an end-to-end receptor-preparation pipeline.
 
 ## Molecular dynamics
 
