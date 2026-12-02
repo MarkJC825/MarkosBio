@@ -68,7 +68,7 @@ function FactEditor({ factKey, workflowInstanceId, current, onSaved }: { factKey
       evidenceRefs: evidenceUrl.trim() ? [{ type: "external_url", url: evidenceUrl.trim() }] : [],
     });
     setBusy(false);
-    if (!result.ok) { setMessage(result.message); return; }
+    if (!result.ok) { setMessage(result.message ?? "The operation could not be completed."); return; }
     setMessage("Fact saved. Workflow readiness recalculated.");
     await onSaved();
   }
@@ -109,7 +109,7 @@ function StepCard({ step, onChanged }: { step: AnyRow; onChanged: () => Promise<
       outputUrl,
     });
     setBusy(false);
-    if (!result.ok) { setMessage(result.message); return; }
+    if (!result.ok) { setMessage(result.message ?? "The operation could not be completed."); return; }
     setMessage(status === "completed" ? "Step completed and output recorded." : `Step updated to ${status.replaceAll("_"," ")}.`);
     setRationale(""); setOutputLabel(""); setOutputUrl("");
     await onChanged();
@@ -165,7 +165,7 @@ export function ResearchProjectsModule() {
 
   async function refreshWorkspace() {
     const result = await listResearchWorkspace();
-    if (!result.ok) { setLoadMessage(result.message); return; }
+    if (!result.ok) { setLoadMessage(result.message ?? "Could not load the research workspace."); return; }
     setWorkspace(result);
     setLoadMessage("");
     if (!selectedProjectId && result.projects.length) setSelectedProjectId(result.projects[0].id);
@@ -174,7 +174,7 @@ export function ResearchProjectsModule() {
   async function refreshDetails(projectId = selectedProjectId) {
     if (!projectId) { setDetails(null); return; }
     const result = await getProjectWorkflowDetails(projectId);
-    if (!result.ok) { setNotice(result.message); return; }
+    if (!result.ok) { setNotice(result.message ?? "The operation could not be completed."); return; }
     setDetails(result);
     if (!selectedWorkflowId && result.workflows.length) setSelectedWorkflowId(result.workflows[0].id);
     if (selectedWorkflowId && !result.workflows.some((workflow: AnyRow) => workflow.id === selectedWorkflowId)) {
@@ -189,7 +189,7 @@ export function ResearchProjectsModule() {
     event.preventDefault(); setBusy(true); setNotice("");
     const result = await createResearchProject(form);
     setBusy(false);
-    if (!result.ok) { setNotice(result.message); return; }
+    if (!result.ok) { setNotice(result.message ?? "The operation could not be completed."); return; }
     setForm({ title: "", objective: "", researchQuestion: "", programmeId: "", diseaseInvestigationId: "" });
     setShowProjectForm(false); setSelectedProjectId(result.project.id);
     setNotice("Research project created in Supabase.");
@@ -201,7 +201,7 @@ export function ResearchProjectsModule() {
     setBusy(true); setNotice("");
     const result = await startScientificWorkflow(selectedProjectId, templateId);
     setBusy(false);
-    if (!result.ok) { setNotice(result.message); return; }
+    if (!result.ok) { setNotice(result.message ?? "The operation could not be completed."); return; }
     setSelectedWorkflowId(result.workflowInstanceId);
     setNotice("Workflow instantiated from its published template. Steps and start events were persisted.");
     await refreshDetails(selectedProjectId);
