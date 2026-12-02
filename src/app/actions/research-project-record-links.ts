@@ -46,9 +46,10 @@ async function context() {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return { error: "Authentication required." as const };
   const { data, error } = await supabase.from("organisation_memberships").select("organisation_id,role").eq("user_id", user.id);
-  if (error || !data?.length) return { error: "No accessible research workspace." as const };
-  if (data.length !== 1) return { error: "Select one active research workspace before continuing." as const };
-  return { supabase, user, organisationId: data[0].organisation_id, role: data[0].role };
+  const memberships = (data ?? []) as unknown as { organisation_id: string; role: string }[];
+  if (error || !memberships.length) return { error: "No accessible research workspace." as const };
+  if (memberships.length !== 1) return { error: "Select one active research workspace before continuing." as const };
+  return { supabase, user, organisationId: memberships[0].organisation_id, role: memberships[0].role };
 }
 
 export async function listResearchProjectRecordLinks(projectId: string) {
