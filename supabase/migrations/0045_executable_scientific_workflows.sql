@@ -850,6 +850,29 @@ CREATE TRIGGER scientific_workflow_instances_capture_event
   AFTER UPDATE ON public.scientific_workflow_instances
   FOR EACH ROW EXECUTE FUNCTION private.capture_scientific_workflow_instance_event();
 
+-- Projects with workflow history are archived, not deleted, so their
+-- workflow steps and event ledger cannot be removed by cascading deletion.
+CREATE OR REPLACE FUNCTION private.prevent_research_project_delete_with_workflows()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public.scientific_workflow_instances
+    WHERE project_id=OLD.id AND organisation_id=OLD.organisation_id
+  ) THEN
+    RAISE EXCEPTION 'This project has workflow history. Archive it instead of deleting it.';
+  END IF;
+  RETURN OLD;
+END;
+$$;
+REVOKE ALL ON FUNCTION private.prevent_research_project_delete_with_workflows() FROM PUBLIC, anon, authenticated;
+CREATE TRIGGER research_projects_preserve_workflow_history
+  BEFORE DELETE ON public.research_projects
+  FOR EACH ROW EXECUTE FUNCTION private.prevent_research_project_delete_with_workflows();
+
 -- ---------------------------------------------------------------------------
 -- Publish the first complete set of reusable research workflow templates.
 -- Templates are scaffolds: they express prerequisites and evidence gates, not
