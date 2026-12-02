@@ -164,7 +164,7 @@ BEGIN
     SELECT entity_type,entity_id INTO v_entity_type,v_entity_id FROM public.record_versions
     WHERE id=NEW.record_version_id AND organisation_id=NEW.organisation_id;
     IF NOT FOUND OR v_entity_id IS DISTINCT FROM NEW.record_id THEN RAISE EXCEPTION 'Pinned version must belong to the exact linked record'; END IF;
-    IF v_entity_type IS DISTINCT FROM CASE NEW.record_type
+    IF v_entity_type IS DISTINCT FROM (CASE NEW.record_type
       WHEN 'programme' THEN 'programmes' WHEN 'disease_investigation' THEN 'disease_investigations'
       WHEN 'target' THEN 'targets' WHEN 'compound' THEN 'compounds' WHEN 'evidence_source' THEN 'evidence_sources'
       WHEN 'biological_record' THEN 'biological_records' WHEN 'pathogen_variant' THEN 'pathogen_variants'
@@ -174,7 +174,7 @@ BEGIN
       WHEN 'screening_result' THEN 'screening_results' WHEN 'candidate_assessment' THEN 'candidate_assessments'
       WHEN 'scientific_candidate' THEN 'scientific_candidates' WHEN 'scientific_engine_job' THEN 'scientific_engine_jobs'
       WHEN 'research_artifact' THEN 'research_artifacts' WHEN 'research_file' THEN 'research_files'
-      WHEN 'molecular_analysis' THEN 'molecular_analyses' ELSE NULL END THEN
+      WHEN 'molecular_analysis' THEN 'molecular_analyses' ELSE NULL END) THEN
       RAISE EXCEPTION 'Pinned version entity type does not match the linked record type';
     END IF;
   END IF;
