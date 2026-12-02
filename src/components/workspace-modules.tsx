@@ -1,10 +1,20 @@
 "use client";
 import Link from "next/link";
 import { useEffect,useMemo,useRef,useState,type FormEvent,type ReactNode,type ChangeEvent } from "react";
+import { useRouter } from "next/navigation";
+import { createClient as createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useDemo,makeId,type Store,type Programme } from "@/components/demo-provider";
 import { listResearchRecords,createResearchRecord,deleteResearchRecord } from "@/app/actions/research-records";
 import { Atom,BookOpen,Boxes,FlaskConical,FolderKanban,LayoutDashboard,Target,Workflow,ShieldCheck,Plus,Search,ArrowUpRight,Trash2,Download,Upload,ClipboardCheck,FileSpreadsheet,GitBranch,GitCommit,ClipboardList,Users,Building2,CalendarDays,ChartNoAxesCombined,History } from "lucide-react";
-const links=[["Overview","/",LayoutDashboard],["Flagship outbreak demo","/outbreak-demo",BookOpen],["Disease intelligence","/disease-intelligence",BookOpen],["Biological intelligence","/biological-intelligence",Atom],["Vaccine research","/vaccine-research",ShieldCheck],["Immunoinformatics","/immunoinformatics",Atom],["Diagnostic research","/diagnostic-research",FlaskConical],["Programmes","/programmes",FolderKanban],["Targets","/targets",Target],["Sequence validator","/sequences",Atom],["Structure inspector","/structures",Atom],["Compounds","/compounds",Atom],["Molecular library","/library-manager",FileSpreadsheet],["Compound libraries","/compound-libraries",Boxes],["Molecular workbench","/molecules",Atom],["Ligand analysis","/ligands",Atom],["Similarity screening","/similarity",Search],["Screening","/screening",Workflow],["Docking setup","/docking",Workflow],["Scientific job ledger","/scientific-jobs",Workflow],["Experiments","/experiments",FlaskConical],["Assay results","/assay-results",FlaskConical],["Assay analysis","/assay-analysis",FileSpreadsheet],["Assay QC","/assay-qc",ClipboardCheck],["Dose-response","/dose-response",ClipboardCheck],["Research library","/library",BookOpen],["Candidate decisions","/decisions",ClipboardCheck],["Candidate evidence dossier","/candidate-dossier",BookOpen],["Evidence relationships","/evidence-relationships",GitBranch],["Audit trail","/audit-trail",History],["Record versioning","/record-versioning",GitCommit],["Protocols & SOPs","/protocols",ClipboardList],["Governance & access","/governance",Users],["Organisation & members","/memberships",Building2],["Programme governance","/programme-governance",CalendarDays],["Research governance","/research-governance",ShieldCheck],["Programme portfolio","/programme-portfolio",ChartNoAxesCombined],["Research reporting","/research-reporting",ChartNoAxesCombined],["Scientific stage gates","/research-governance#stage-gates",GitBranch]] as const;
+type WorkspaceNavItem = readonly [string, string, typeof LayoutDashboard];
+const navGroups: { label: string; items: readonly WorkspaceNavItem[] }[] = [
+  { label: "Start here", items: [["Overview","/",LayoutDashboard],["Flagship outbreak demo","/outbreak-demo",BookOpen]] },
+  { label: "Disease & biology", items: [["Disease intelligence","/disease-intelligence",BookOpen],["Biological intelligence","/biological-intelligence",Atom],["Targets","/targets",Target],["Sequence validator","/sequences",Atom],["Structure inspector","/structures",Atom]] },
+  { label: "Countermeasure discovery", items: [["Vaccine research","/vaccine-research",ShieldCheck],["Immunoinformatics","/immunoinformatics",Atom],["Diagnostic research","/diagnostic-research",FlaskConical],["Compounds","/compounds",Atom],["Molecular library","/library-manager",FileSpreadsheet],["Compound libraries","/compound-libraries",Boxes],["Molecular workbench","/molecules",Atom],["Ligand analysis","/ligands",Atom],["Similarity screening","/similarity",Search],["Screening","/screening",Workflow],["Docking setup","/docking",Workflow]] },
+  { label: "Experiments & evidence", items: [["Scientific job ledger","/scientific-jobs",Workflow],["Experiments","/experiments",FlaskConical],["Assay results","/assay-results",FlaskConical],["Assay analysis","/assay-analysis",FileSpreadsheet],["Assay QC","/assay-qc",ClipboardCheck],["Dose-response","/dose-response",ClipboardCheck],["Research library","/library",BookOpen],["Candidate decisions","/decisions",ClipboardCheck],["Candidate evidence dossier","/candidate-dossier",BookOpen],["Evidence relationships","/evidence-relationships",GitBranch]] },
+  { label: "Governance & reporting", items: [["Programmes","/programmes",FolderKanban],["Audit trail","/audit-trail",History],["Record versioning","/record-versioning",GitCommit],["Protocols & SOPs","/protocols",ClipboardList],["Governance & access","/governance",Users],["Organisation & members","/memberships",Building2],["Programme governance","/programme-governance",CalendarDays],["Research governance","/research-governance",ShieldCheck],["Programme portfolio","/programme-portfolio",ChartNoAxesCombined],["Research reporting","/research-reporting",ChartNoAxesCombined],["Scientific stage gates","/research-governance#stage-gates",GitBranch]] }
+];
+const links = navGroups.flatMap(group => group.items);
 type Field={name:string;label:string;placeholder?:string;required?:boolean;wide?:boolean;type?:"textarea"|"select";options?:readonly string[]};
 const configs={
  targets:{title:"Biological targets",intro:"A structured registry of molecular targets, organism context and supporting biological rationale.",key:"targets",noun:"target",fields:[{name:"name",label:"Target name",placeholder:"e.g. Dihydrofolate reductase",required:true},{name:"gene",label:"Gene symbol",placeholder:"e.g. DHFR"},{name:"organism",label:"Organism",placeholder:"e.g. Plasmodium falciparum",required:true},{name:"uniprot",label:"UniProt accession",placeholder:"e.g. P13922"},{name:"targetClass",label:"Target class",placeholder:"e.g. Enzyme / kinase / receptor"},{name:"taxonId",label:"NCBI Taxonomy ID",placeholder:"e.g. 36329"},{name:"diseaseInvestigationId",label:"Disease investigation UUID",placeholder:"Link a disease investigation record"},{name:"proteinSequence",label:"Protein sequence (FASTA amino-acid sequence)",placeholder:"Paste sequence letters only or FASTA header plus sequence",type:"textarea",wide:true},{name:"sequenceSource",label:"Sequence source / accession version",placeholder:"e.g. UniProt P13922, reviewed entry, release date"},{name:"structureAccession",label:"Protein structure accession",placeholder:"e.g. PDB ID or AlphaFold DB accession"},{name:"structureSource",label:"Structure source",placeholder:"PDB / AlphaFold DB / experimental partner data"},{name:"structureVersion",label:"Structure version / retrieval date",placeholder:"Record version and retrieval date"},{name:"programmeId",label:"Programme ID",placeholder:"Link to a programme ID"},{name:"rationale",label:"Biological rationale",placeholder:"Describe the hypothesis and biological role",type:"textarea",wide:true},{name:"evidenceStatus",label:"Evidence status",type:"select",options:["unassessed","literature_supported","computational_hypothesis","experimentally_observed","independently_replicated"]}]},
@@ -39,106 +49,89 @@ function fromDatabase(key: ModuleKey, row: Record<string, unknown>): Record<stri
   return result;
 }
 
-export function WorkspaceShell({children,active,dataMode="local"}:{children:ReactNode;active:string;dataMode?:"local"|"supabase"}){const {data,importData}=useDemo();const fileRef=useRef<HTMLInputElement>(null);const [notice,setNotice]=useState("");function exportWorkspace(){const payload={format:"markos-bio-workspace",version:1,exportedAt:new Date().toISOString(),data};const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="markos-bio-workspace-"+new Date().toISOString().slice(0,10)+".json";a.click();URL.revokeObjectURL(url);setNotice("Workspace backup exported.");}async function handleImport(e:ChangeEvent<HTMLInputElement>){const file=e.target.files?.[0];if(!file)return;try{const result=importData(JSON.parse(await file.text()));setNotice(result.message ?? "Workspace import could not be completed.");}catch{setNotice("Could not read this JSON file. No data was changed.");}e.target.value="";}return <main className="workspace-shell"><aside className="workspace-sidebar"><Link href="/" className="workspace-logo"><span>MB</span><b>MARKOS <i>BIO</i><small>DISCOVERY OS</small></b></Link><div className="workspace-caption">RESEARCH WORKSPACE</div><nav>{links.map(([label,url,Icon])=><Link key={label} href={url} className={active===label?"workspace-nav active":"workspace-nav"}><Icon size={16}/>{label}</Link>)}</nav><div className="workspace-sidebar-bottom"><ShieldCheck size={17}/><b>Evidence-first research</b><small>Record provenance. Preserve uncertainty. Reproduce decisions.</small><span>{dataMode==="local"?"DEVELOPMENT MODE · LOCAL DATA":"AUTHENTICATED RESEARCH WORKSPACE"}</span></div></aside><section className="workspace-main"><header className="workspace-topbar"><span>MARKOS BIO <i>/</i> {active.toUpperCase()}</span><div className="workspace-top-actions">{dataMode==="local"?<><button onClick={exportWorkspace}><Download size={13}/> Export</button><button onClick={()=>fileRef.current?.click()}><Upload size={13}/> Import</button><input ref={fileRef} type="file" accept="application/json,.json" onChange={handleImport} hidden/><span className="workspace-demo">LOCAL DATA · THIS BROWSER</span></>:<span className="workspace-demo">SUPABASE · ORGANISATION SCOPED</span>}</div></header><div className="workspace-content">{notice&&<div className="workspace-transfer-notice" role="status">{notice}<button onClick={()=>setNotice("")}>Dismiss</button></div>}{children}<footer className="workspace-footer">MARKOS BIO DISCOVERY OS <span>SCIENTIFIC RECORDS REQUIRE TRACEABLE EVIDENCE</span></footer></div></section></main>}
+export function WorkspaceShell({children,active,dataMode="local"}:{children:ReactNode;active:string;dataMode?:"local"|"supabase"}){const {data,importData}=useDemo();const router=useRouter();const fileRef=useRef<HTMLInputElement>(null);const [notice,setNotice]=useState("");const [authEmail,setAuthEmail]=useState<string|null>(null);const [authReady,setAuthReady]=useState(false);const supabaseRef=useRef<ReturnType<typeof createSupabaseBrowserClient>|null>(null);useEffect(()=>{let active=true;const supabase=createSupabaseBrowserClient();supabaseRef.current=supabase;supabase.auth.getUser().then(({data:{user}})=>{if(active){setAuthEmail(user?.email??null);setAuthReady(true);}}).catch(()=>{if(active)setAuthReady(true);});const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{setAuthEmail(session?.user?.email??null);setAuthReady(true);});return()=>{active=false;subscription.unsubscribe();supabaseRef.current=null;};},[]);async function handleSignOut(){const supabase=supabaseRef.current;if(supabase)await supabase.auth.signOut();setAuthEmail(null);router.replace("/login");router.refresh();}function exportWorkspace(){const payload={format:"markos-bio-workspace",version:1,exportedAt:new Date().toISOString(),data};const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="markos-bio-workspace-"+new Date().toISOString().slice(0,10)+".json";a.click();URL.revokeObjectURL(url);setNotice("Workspace backup exported.");}async function handleImport(e:ChangeEvent<HTMLInputElement>){const file=e.target.files?.[0];if(!file)return;try{const result=importData(JSON.parse(await file.text()));setNotice(result.message ?? "Workspace import could not be completed.");}catch{setNotice("Could not read this JSON file. No data was changed.");}e.target.value="";}return <main className="workspace-shell"><aside className="workspace-sidebar"><Link href="/" className="workspace-logo"><span>MB</span><b>MARKOS <i>BIO</i><small>DISCOVERY OS</small></b></Link><div className="workspace-caption">RESEARCH WORKSPACE</div><nav className="workspace-nav-groups">{navGroups.map((group,index)=><section className="workspace-nav-group" key={group.label}>{index===0?<><div className="workspace-nav-group-label">{group.label}</div>{group.items.map(([label,url,Icon])=><Link key={label} href={url} className={active===label?"workspace-nav active":"workspace-nav"}><Icon size={16}/><span>{label}</span></Link>)}</>:<details><summary>{group.label}<span>{group.items.length}</span></summary><div className="workspace-nav-group-items">{group.items.map(([label,url,Icon])=><Link key={label} href={url} className={active===label?"workspace-nav active":"workspace-nav"}><Icon size={16}/><span>{label}</span></Link>)}</div></details>}</section>)}</nav><div className="workspace-sidebar-bottom"><ShieldCheck size={17}/><b>Evidence-first research</b><small>Record provenance. Preserve uncertainty. Reproduce decisions.</small><span>{dataMode==="local"?"DEVELOPMENT MODE · LOCAL DATA":"AUTHENTICATED RESEARCH WORKSPACE"}</span></div></aside><section className="workspace-main"><header className="workspace-topbar"><span>MARKOS BIO <i>/</i> {active.toUpperCase()}</span><div className="workspace-top-actions">{authReady?(authEmail?<><span className="workspace-user" title={authEmail}>{authEmail}</span><button type="button" className="workspace-signout" onClick={()=>void handleSignOut()}>Sign out</button></>:<Link href="/login" className="workspace-signin">Sign in <ArrowUpRight size={13}/></Link>):<span className="workspace-auth-loading" aria-label="Checking session"/>}{dataMode==="local"?<><button onClick={exportWorkspace}><Download size={13}/> Export</button><button onClick={()=>fileRef.current?.click()}><Upload size={13}/> Import</button><input ref={fileRef} type="file" accept="application/json,.json" onChange={handleImport} hidden/><span className="workspace-demo">LOCAL DATA · THIS BROWSER</span></>:<span className="workspace-demo">SUPABASE · ORGANISATION SCOPED</span>}</div></header><div className="workspace-content">{notice&&<div className="workspace-transfer-notice" role="status">{notice}<button onClick={()=>setNotice("")}>Dismiss</button></div>}{children}<footer className="workspace-footer">MARKOS BIO DISCOVERY OS <span>SCIENTIFIC RECORDS REQUIRE TRACEABLE EVIDENCE</span></footer></div></section></main>}
 function FieldInput({field,value,onChange,relatedOptions}:{field:Field;value:string;onChange:(value:string)=>void;relatedOptions?:{value:string;label:string}[]}){return <label className={field.wide?"workspace-field wide":"workspace-field"}><span>{field.label}{field.required?" *":""}</span>{field.type==="textarea"?<textarea required={field.required} value={value} onChange={e=>onChange(e.target.value)} placeholder={field.placeholder} rows={3}/>:field.type==="select"||relatedOptions?<select value={value} onChange={e=>onChange(e.target.value)}><option value="">Select…</option>{(relatedOptions||field.options?.map(o=>({value:o,label:o.replaceAll("_"," ")}))||[]).map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>:<input required={field.required} value={value} onChange={e=>onChange(e.target.value)} placeholder={field.placeholder}/>}</label>}
 function Registry({moduleKey}:{moduleKey:keyof typeof configs}){const cfg=configs[moduleKey];const [related,setRelated]=useState<{programmes:{id:string;name:string}[];targets:{id:string;name:string;organism:string}[];compounds:{id:string;name:string;inchiKey:string}[]}>({programmes:[],targets:[],compounds:[]});const [records,setRecords]=useState<Record<string,string>[]>([]);const [loading,setLoading]=useState(true);const [notice,setNotice]=useState("");const [form,setForm]=useState<Record<string,string>>({});const [open,setOpen]=useState(false);const [query,setQuery]=useState("");useEffect(()=>{let active=true;Promise.all([listResearchRecords("programmes"),listResearchRecords("targets"),listResearchRecords("compounds")]).then(([p,t,c])=>{if(!active)return;setRelated({programmes:p.ok?p.records.map((r:Record<string,unknown>)=>({id:String(r.id),name:String(r.name)})):[],targets:t.ok?t.records.map((r:Record<string,unknown>)=>({id:String(r.id),name:String(r.preferred_name),organism:String(r.organism)})):[],compounds:c.ok?c.records.map((r:Record<string,unknown>)=>({id:String(r.id),name:String(r.preferred_name),inchiKey:String(r.inchikey??"")})):[]});});return()=>{active=false;};},[]);useEffect(()=>{if(!isPersistedRegistryKey(moduleKey)){setLoading(false);return;}let active=true;setLoading(true);listResearchRecords(registryActionKey(moduleKey)).then(result=>{if(!active)return;if(result.ok)setRecords(result.records.map(row=>fromDatabase(moduleKey,row as Record<string,unknown>)));else setNotice(result.message ?? "Unable to load records.");}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[moduleKey]);const filtered=useMemo(()=>records.filter(r=>Object.values(r).join(" ").toLowerCase().includes(query.toLowerCase())),[records,query]);async function submit(e:FormEvent){e.preventDefault();setNotice("");if(!isPersistedRegistryKey(moduleKey)){setNotice("This module is not yet connected to database persistence.");return;}const result=await createResearchRecord(registryActionKey(moduleKey),form);if(!result.ok){setNotice(result.message ?? "Workspace import could not be completed.");return;}const refreshed=await listResearchRecords(registryActionKey(moduleKey));if(refreshed.ok)setRecords(refreshed.records.map(row=>fromDatabase(moduleKey,row as Record<string,unknown>)));setForm({});setOpen(false);setNotice("Record saved to the MARKOS BIO research database.");}return <WorkspaceShell active={cfg.title==="Research library"?"Research library":cfg.title==="Experiments & assays"?"Experiments":cfg.title==="Computational screening"?"Screening":cfg.title==="Biological targets"?"Targets":cfg.title==="Candidate assessments"?"Candidate decisions":"Compounds"}><div className="workspace-eyebrow">SCIENTIFIC DATA MANAGEMENT</div><div className="workspace-title-row"><div><h1>{cfg.title}</h1><p>{cfg.intro}</p></div><button className="workspace-primary" onClick={()=>setOpen(!open)}><Plus size={15}/> Add {cfg.noun}</button></div><div className="workspace-toolbar"><div><b>{records.length}</b> records in the MARKOS BIO database</div><label><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={"Search "+cfg.title.toLowerCase()+"…"}/></label></div>{open&&<form className="workspace-form" onSubmit={submit}><div className="workspace-form-head"><div><b>New {cfg.noun}</b><small>Fields marked * are required. Records are saved to the organisation database.</small></div><button type="button" onClick={()=>setOpen(false)}>Close</button></div><div className="workspace-fields">{cfg.fields.map(field=><FieldInput key={field.name} field={field as Field} value={form[field.name]||""} onChange={v=>setForm(p=>({...p,[field.name]:v}))} relatedOptions={field.name==="programmeId"&&related.programmes.length?related.programmes.map(p=>({value:p.id,label:p.name})):field.name==="targetId"&&related.targets.length?related.targets.map(t=>({value:t.id,label:t.name+" ("+t.organism+")"})):field.name==="compoundId"&&related.compounds.length?related.compounds.map(x=>({value:x.id,label:x.name+(x.inchiKey?" · "+x.inchiKey:"")})):undefined}/>)}</div><button className="workspace-primary" type="submit">Save {cfg.noun}</button></form>}<div className="workspace-records">{loading?<div className="workspace-empty"><b>Loading organisation records…</b></div>:filtered.length===0?<div className="workspace-empty"><div>◎</div><b>{query?"No matching records":"No "+cfg.title.toLowerCase()+" yet"}</b><p>{query?"Try a different search.":"Create the first record. You can connect it to a programme and add supporting evidence."}</p>{!open&&<button onClick={()=>setOpen(true)}>Create first record <ArrowUpRight size={14}/></button>}</div>:filtered.map(r=><article className="workspace-record" key={r.id}><div className="workspace-record-main"><small>{r.organism||r.type?.replaceAll("_"," ")||r.method?.replaceAll("_"," ")||r.source?.replaceAll("_"," ")||"RESEARCH RECORD"}</small><h3>{r.name||r.title||"Untitled record"}</h3><p>{r.rationale||r.summary||r.notes||r.result||r.parameters||r.smiles||r.question||"No additional description provided."}</p><div className="workspace-tags">{Object.entries(r).filter(([k,v])=>v&&["gene","uniprot","taxonId","structureAccession","inchiKey","formula","evidenceStatus","status","stage","programmeId","targetId"].includes(k)).slice(0,5).map(([k,v])=><span key={k}>{k==="evidenceStatus"?v.replaceAll("_"," "):k+": "+v}</span>)}</div></div><button className="workspace-delete" onClick={async()=>{if(!isPersistedRegistryKey(moduleKey)){setNotice("This module is not yet connected to database persistence.");return;}const result=await deleteResearchRecord(registryActionKey(moduleKey),r.id);if(!result.ok){setNotice(result.message ?? "The requested operation could not be completed.");return;}setRecords(previous=>previous.filter(item=>item.id!==r.id));setNotice("Record deleted from the MARKOS BIO database.");}} aria-label="Delete record"><Trash2 size={15}/></button></article>)}</div><p className="workspace-disclaimer">{isPersistedRegistryKey(moduleKey)?"Records in this registry are loaded from the authenticated MARKOS BIO organisation database.":"This module remains in local development storage until its dedicated database mapping is completed."}</p></WorkspaceShell>}
 export function RegistryModule({moduleKey}:{moduleKey:keyof typeof configs}){return <Registry moduleKey={moduleKey}/>}
 export function ProgrammeModule(){const {data}=useDemo();const [records,setRecords]=useState<Programme[]>([]);const [loading,setLoading]=useState(true);const [notice,setNotice]=useState("");const [open,setOpen]=useState(false);const [form,setForm]=useState({name:"",diseaseArea:"",stage:"discovery",question:"",rationale:""});const [query,setQuery]=useState("");useEffect(()=>{let active=true;listResearchRecords("programmes").then(result=>{if(!active)return;if(result.ok)setRecords(result.records.map(row=>fromDatabase("programmes",row as Record<string,unknown>) as unknown as Programme));else setNotice(result.message ?? "The requested operation could not be completed.");}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[]);const filtered=records.filter(p=>(p.name+" "+p.diseaseArea+" "+p.question).toLowerCase().includes(query.toLowerCase()));async function submit(e:FormEvent){e.preventDefault();const result=await createResearchRecord("programmes",form);if(!result.ok){setNotice(result.message ?? "The requested operation could not be completed.");return;}const refreshed=await listResearchRecords("programmes");if(refreshed.ok)setRecords(refreshed.records.map(row=>fromDatabase("programmes",row as Record<string,unknown>) as unknown as Programme));setForm({name:"",diseaseArea:"",stage:"discovery",question:"",rationale:""});setOpen(false);setNotice("Programme saved to the MARKOS BIO research database.");}return <WorkspaceShell active="Programmes"><div className="workspace-eyebrow">RESEARCH PORTFOLIO</div><div className="workspace-title-row"><div><h1>Discovery programmes</h1><p>Organise disease-focused research from target assessment through experimental validation.</p></div><button className="workspace-primary" onClick={()=>setOpen(!open)}><Plus size={15}/> New programme</button></div><div className="workspace-toolbar"><div><b>{records.length}</b> programmes in the MARKOS BIO database</div><label><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search programmes…"/></label></div>{open&&<form className="workspace-form" onSubmit={submit}><div className="workspace-form-head"><div><b>Create a discovery programme</b><small>Define the research question and scientific rationale before screening.</small></div><button type="button" onClick={()=>setOpen(false)}>Close</button></div><div className="workspace-fields"><FieldInput field={{name:"name",label:"Programme name",placeholder:"e.g. Antimalarial target discovery",required:true}} value={form.name} onChange={v=>setForm(p=>({...p,name:v}))}/><FieldInput field={{name:"diseaseArea",label:"Disease area",placeholder:"e.g. Malaria",required:true}} value={form.diseaseArea} onChange={v=>setForm(p=>({...p,diseaseArea:v}))}/><FieldInput field={{name:"stage",label:"Discovery stage",type:"select",options:["discovery","target_assessment","hit_identification","hit_to_lead","lead_optimisation","preclinical","paused"]}} value={form.stage} onChange={v=>setForm(p=>({...p,stage:v}))}/><FieldInput field={{name:"question",label:"Research question",placeholder:"What therapeutic or biological question will be investigated?",type:"textarea",wide:true}} value={form.question} onChange={v=>setForm(p=>({...p,question:v}))}/><FieldInput field={{name:"rationale",label:"Scientific rationale and uncertainties",placeholder:"Summarise the evidence, rationale and major unknowns.",type:"textarea",wide:true}} value={form.rationale} onChange={v=>setForm(p=>({...p,rationale:v}))}/></div><button className="workspace-primary" type="submit">Create programme</button></form>}<div className="workspace-records">{loading?<div className="workspace-empty"><b>Loading organisation programmes…</b></div>:filtered.length===0?<div className="workspace-empty"><div>◎</div><b>No discovery programmes yet</b><p>Create the first programme. Targets, compounds, evidence and experiments can then be associated with it.</p><button onClick={()=>setOpen(true)}>Create first programme <ArrowUpRight size={14}/></button></div>:filtered.map(p=><article className="workspace-record" key={p.id}><div className="workspace-record-main"><small>{p.diseaseArea} · {p.stage.replaceAll("_"," ")}</small><h3>{p.name}</h3><p>{p.question||p.rationale||"No research question added yet."}</p><div className="workspace-tags"><span>{p.status}</span><span>Created {new Date(p.createdAt).toLocaleDateString()}</span><span>{data.targets.filter(t=>t.programmeId===p.id).length} targets</span><span>{data.compounds.filter(c=>c.programmeId===p.id).length} compounds</span></div></div><button className="workspace-delete" onClick={async()=>{const result=await deleteResearchRecord("programmes",p.id);if(!result.ok){setNotice(result.message ?? "The requested operation could not be completed.");return;}setRecords(previous=>previous.filter(item=>item.id!==p.id));setNotice("Programme deleted from the MARKOS BIO database.");}} aria-label="Delete programme"><Trash2 size={15}/></button></article>)}</div><p className="workspace-disclaimer">Programmes are stored in the authenticated MARKOS BIO organisation database. Deletion follows database relationships and access policies.</p></WorkspaceShell>}
 export function OverviewModule() {
-  const { data } = useDemo();
-  const stats = [
-    ["Disease investigations", data.diseaseInvestigations.length, "/disease-intelligence"],
-    ["Programmes", data.programmes.length, "/programmes"],
-    ["Targets", data.targets.length, "/targets"],
-    ["Compounds", data.compounds.length, "/compounds"],
-    ["Evidence sources", data.evidence.length, "/library"],
-    ["Experiments", data.experiments.length, "/experiments"],
-    ["Screening workflows", data.screenJobs.length, "/screening"],
-    ["Candidate decisions", data.candidateAssessments.length, "/decisions"],
-  ] as const;
-  const descriptions = [
-    "Define disease investigations, pathogen context and sourced research priorities.",
-    "Validate, fingerprint and store pathogen and target sequences or structures.",
-    "Define disease area, research question and stage.",
-    "Curate biological targets and target evidence.",
-    "Validate protein sequence alphabet, formatting and fingerprint.",
-    "Inspect protein structure coordinate records and provenance.",
-    "Register molecules, identifiers and provenance.",
-    "Manage molecular libraries and versions.",
-    "Analyse structures, descriptors and molecular fingerprints.",
-    "Record ligand preparation and analysis.",
-    "Compare molecular similarity across curated libraries.",
-    "Record screening methods, inputs and parameters.",
-    "Prepare docking workflows with reproducible inputs.",
-    "Capture protocols, controls, replicates and results.",
-    "Review assay observations and quality flags.",
-    "Analyse assay measurements and dose-response relationships.",
-    "Assess assay quality and replicate consistency.",
-    "Fit exploratory dose-response models.",
-    "Index publications, datasets, patents and protocols.",
-    "Record advance, hold or reject decisions with explicit rationale.",
-    "Assemble traceable candidate evidence dossiers.",
-    "Link evidence sources to scientific records.",
-    "Review audit history and record changes.",
-    "Track scientific record versions and reviews.",
-    "Manage protocols and standard operating procedures.",
-    "Administer research governance and access.",
-    "Manage organisation members and roles.",
-    "Review programme oversight and milestones.",
-    "Compare the research programme portfolio.",
-    "Review scientific stage-gate decisions.",
-  ];
   return (
     <WorkspaceShell active="Overview">
-      <div className="workspace-eyebrow">RESEARCH OPERATIONS PLATFORM</div>
-      <div className="workspace-title-row">
-        <div>
-          <h1>Disease to countermeasure research, connected by evidence.</h1>
-          <p>An integrated research environment for disease investigations, biological intelligence, countermeasure discovery and experimental evidence.</p>
-        </div>
-        <span className="workspace-demo">BUILD 0.2 · DEVELOPMENT MODE</span>
-      </div>
-      <div className="workspace-callout">
-        <ShieldCheck size={20} />
-        <div>
-          <b>Evidence-first development workspace</b>
-          <p>Scientific workflows are being modelled, not executed. No docking scores, assay results or AI-generated scientific findings are fabricated.</p>
-        </div>
-      </div>
-      <div className="workspace-stat-grid">
-        {stats.map(([label, count, url]) => (
-          <Link href={url} key={label} className="workspace-stat">
-            <small>{label}</small><b>{count}</b><span>Open module →</span>
-          </Link>
-        ))}
-      </div>
-      <div className="workspace-overview-grid">
-        <section>
-          <div className="workspace-section-heading">
-            <h2>Research lifecycle</h2>
-            <p>Start with a programme, then build a traceable evidence chain.</p>
+      <section className="overview-hero">
+        <div className="workspace-eyebrow">AFRICA-FOCUSED SCIENTIFIC DISCOVERY</div>
+        <div className="overview-hero-copy">
+          <div>
+            <h1>From biological question to research evidence.</h1>
+            <p>MARKOS BIO brings disease investigation, biological intelligence, countermeasure research and scientific evidence into one connected workspace.</p>
+            <div className="overview-actions">
+              <Link href="/outbreak-demo" className="workspace-primary"><BookOpen size={15}/> Explore the flagship demonstration</Link>
+              <Link href="/programmes" className="overview-secondary"><FolderKanban size={15}/> Browse research programmes</Link>
+            </div>
           </div>
-          {links.slice(1).map(([label, url, Icon], index) => (
-            <Link href={url} className="workspace-lifecycle" key={label}>
-              <span className="workspace-lifecycle-icon"><Icon size={17} /></span>
-              <span><b>{label}</b><small>{descriptions[index] ?? "Open this research module to manage its records and workflow."}</small></span>
-              <ArrowUpRight size={15} />
-            </Link>
-          ))}
-        </section>
-        <aside className="workspace-integrity">
-          <ShieldCheck size={20} />
-          <h2>Scientific integrity by design</h2>
-          <p>Every candidate hypothesis should be traceable to its input data, methods, assumptions and experimental evidence.</p>
-          <ul>
-            <li>Separate computational hypotheses from experimental observations.</li>
-            <li>Record software and protocol versions.</li>
-            <li>Preserve negative results and assay limitations.</li>
-            <li>Do not infer validation from docking or prediction scores.</li>
-          </ul>
+          <div className="overview-hero-mark" aria-hidden="true"><Atom size={58}/><span>RESEARCH<br/>CONNECTED</span></div>
+        </div>
+      </section>
+
+      <section className="overview-section">
+        <div className="overview-section-heading">
+          <div><div className="workspace-eyebrow">YOUR RESEARCH JOURNEY</div><h2>What would you like to work on?</h2><p>Start with a research area. Each workspace brings together the relevant records, methods and tools.</p></div>
+        </div>
+        <div className="overview-workstreams">
+          <article className="overview-workstream">
+            <div className="overview-workstream-icon"><BookOpen size={20}/></div>
+            <div className="overview-workstream-kicker">01 · UNDERSTAND THE PROBLEM</div>
+            <h3>Disease intelligence</h3>
+            <p>Define a disease question, capture pathogen and population context, and organise the evidence behind the investigation.</p>
+            <div className="overview-card-links"><Link href="/disease-intelligence">Disease investigations <ArrowUpRight size={13}/></Link><Link href="/outbreak-demo">Explore NOVA-26 demonstration <ArrowUpRight size={13}/></Link></div>
+          </article>
+          <article className="overview-workstream">
+            <div className="overview-workstream-icon"><Atom size={20}/></div>
+            <div className="overview-workstream-kicker">02 · STUDY THE BIOLOGY</div>
+            <h3>Biological intelligence</h3>
+            <p>Work with genes, proteins, sequences, structures and biological targets while retaining their source information.</p>
+            <div className="overview-card-links"><Link href="/biological-intelligence">Biological records <ArrowUpRight size={13}/></Link><Link href="/targets">Target registry <ArrowUpRight size={13}/></Link><Link href="/structure-prediction">Structure prediction <ArrowUpRight size={13}/></Link></div>
+          </article>
+          <article className="overview-workstream">
+            <div className="overview-workstream-icon"><FlaskConical size={20}/></div>
+            <div className="overview-workstream-kicker">03 · EXPLORE COUNTERMEASURES</div>
+            <h3>Countermeasure research</h3>
+            <p>Organise therapeutic, vaccine and diagnostic research as distinct scientific tracks with their own evidence requirements.</p>
+            <div className="overview-card-links"><Link href="/molecules">Therapeutic discovery <ArrowUpRight size={13}/></Link><Link href="/vaccine-research">Vaccine research <ArrowUpRight size={13}/></Link><Link href="/diagnostic-research">Diagnostic research <ArrowUpRight size={13}/></Link></div>
+          </article>
+          <article className="overview-workstream">
+            <div className="overview-workstream-icon"><Workflow size={20}/></div>
+            <div className="overview-workstream-kicker">04 · ANALYSE AND LEARN</div>
+            <h3>Scientific execution</h3>
+            <p>Run supported computational analyses, monitor scientific jobs and inspect generated outputs with their methods and limitations.</p>
+            <div className="overview-card-links"><Link href="/scientific-jobs">Scientific job ledger <ArrowUpRight size={13}/></Link><Link href="/immunoinformatics">Immunoinformatics <ArrowUpRight size={13}/></Link><Link href="/screening">Computational screening <ArrowUpRight size={13}/></Link></div>
+          </article>
+        </div>
+      </section>
+
+      <section className="overview-lifecycle">
+        <div className="overview-lifecycle-main">
+          <div className="workspace-eyebrow">A CONNECTED RESEARCH PROCESS</div>
+          <h2>Keep the evidence connected at every step.</h2>
+          <div className="overview-steps">
+            <div><span>1</span><b>Investigate</b><small>Frame the question and context.</small></div>
+            <div><span>2</span><b>Characterise</b><small>Build biological and molecular understanding.</small></div>
+            <div><span>3</span><b>Evaluate</b><small>Compare hypotheses using appropriate methods.</small></div>
+            <div><span>4</span><b>Document</b><small>Preserve results, provenance and decisions.</small></div>
+          </div>
+        </div>
+        <aside className="overview-integrity">
+          <ShieldCheck size={21}/>
+          <h3>Scientific integrity is built in.</h3>
+          <p>MARKOS BIO distinguishes computational predictions, literature evidence and experimental observations. A model or prediction is not presented as experimental validation.</p>
+          <Link href="/research-reporting">Explore research reporting <ArrowUpRight size={13}/></Link>
+          <Link href="/research-governance">Review research governance <ArrowUpRight size={13}/></Link>
         </aside>
-      </div>
-      <p className="workspace-disclaimer">Development mode: not every module has been connected to persistent storage. Use only the database-backed modules for records requiring persistence.</p>
+      </section>
+
+      <section className="overview-advanced">
+        <div><div className="workspace-eyebrow">FOR ADVANCED USERS</div><h2>Research operations and specialist tools</h2><p>Access the detailed workspaces when you need more control over methods, records and execution.</p></div>
+        <div className="overview-advanced-links"><Link href="/scientific-jobs"><Workflow size={16}/> Scientific job ledger <ArrowUpRight size={13}/></Link><Link href="/library"><BookOpen size={16}/> Research library <ArrowUpRight size={13}/></Link><Link href="/research-governance"><ShieldCheck size={16}/> Governance and stage gates <ArrowUpRight size={13}/></Link></div>
+      </section>
     </WorkspaceShell>
   );
 }
