@@ -63,7 +63,7 @@ def store(job, filename, content, mime, artifact_type, label, provenance):
     path = "/".join([org, programme, job["id"], filename])
     encoded = urllib.parse.quote(path, safe="/")
     request(BASE + "/storage/v1/object/" + BUCKET + "/" + encoded, "POST", content,
-            headers({"Content-Type": mime, "x-upsert": "false"}), 90)
+            headers({"Content-Type": mime, "x-upsert": "true"}), 90)
     checksum = hashlib.sha256(content).hexdigest()
     row = {
         "organisation_id": org, "programme_id": job.get("programme_id"),
