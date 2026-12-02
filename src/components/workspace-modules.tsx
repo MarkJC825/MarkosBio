@@ -4,13 +4,14 @@ import { useEffect,useMemo,useRef,useState,type FormEvent,type ReactNode,type Ch
 import { useDemo,makeId,type Store,type Programme } from "@/components/demo-provider";
 import { listResearchRecords,createResearchRecord,deleteResearchRecord } from "@/app/actions/research-records";
 import { Atom,BookOpen,Boxes,FlaskConical,FolderKanban,LayoutDashboard,Target,Workflow,ShieldCheck,Plus,Search,ArrowUpRight,Trash2,Download,Upload,ClipboardCheck,FileSpreadsheet,GitBranch,GitCommit,ClipboardList,Users,Building2,CalendarDays,ChartNoAxesCombined,History } from "lucide-react";
-const navGroups = [
+type WorkspaceNavItem = readonly [string, string, typeof LayoutDashboard];
+const navGroups: { label: string; items: readonly WorkspaceNavItem[] }[] = [
   { label: "Start here", items: [["Overview","/",LayoutDashboard],["Flagship outbreak demo","/outbreak-demo",BookOpen]] },
   { label: "Disease & biology", items: [["Disease intelligence","/disease-intelligence",BookOpen],["Biological intelligence","/biological-intelligence",Atom],["Targets","/targets",Target],["Sequence validator","/sequences",Atom],["Structure inspector","/structures",Atom]] },
   { label: "Countermeasure discovery", items: [["Vaccine research","/vaccine-research",ShieldCheck],["Immunoinformatics","/immunoinformatics",Atom],["Diagnostic research","/diagnostic-research",FlaskConical],["Compounds","/compounds",Atom],["Molecular library","/library-manager",FileSpreadsheet],["Compound libraries","/compound-libraries",Boxes],["Molecular workbench","/molecules",Atom],["Ligand analysis","/ligands",Atom],["Similarity screening","/similarity",Search],["Screening","/screening",Workflow],["Docking setup","/docking",Workflow]] },
   { label: "Experiments & evidence", items: [["Scientific job ledger","/scientific-jobs",Workflow],["Experiments","/experiments",FlaskConical],["Assay results","/assay-results",FlaskConical],["Assay analysis","/assay-analysis",FileSpreadsheet],["Assay QC","/assay-qc",ClipboardCheck],["Dose-response","/dose-response",ClipboardCheck],["Research library","/library",BookOpen],["Candidate decisions","/decisions",ClipboardCheck],["Candidate evidence dossier","/candidate-dossier",BookOpen],["Evidence relationships","/evidence-relationships",GitBranch]] },
   { label: "Governance & reporting", items: [["Programmes","/programmes",FolderKanban],["Audit trail","/audit-trail",History],["Record versioning","/record-versioning",GitCommit],["Protocols & SOPs","/protocols",ClipboardList],["Governance & access","/governance",Users],["Organisation & members","/memberships",Building2],["Programme governance","/programme-governance",CalendarDays],["Research governance","/research-governance",ShieldCheck],["Programme portfolio","/programme-portfolio",ChartNoAxesCombined],["Research reporting","/research-reporting",ChartNoAxesCombined],["Scientific stage gates","/research-governance#stage-gates",GitBranch]] }
-] as const;
+];
 const links = navGroups.flatMap(group => group.items);
 type Field={name:string;label:string;placeholder?:string;required?:boolean;wide?:boolean;type?:"textarea"|"select";options?:readonly string[]};
 const configs={
