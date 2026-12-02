@@ -41,6 +41,8 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
   const [demoLoading,setDemoLoading]=useState(false);
   const [parameters,setParameters]=useState("{}");
   const [programmeId,setProgrammeId]=useState("");
+  const [projectId,setProjectId]=useState("");
+  const [workflowStepId,setWorkflowStepId]=useState("");
   const [message,setMessage]=useState("");
   const [events,setEvents]=useState<Record<string,Event[]>>({});
   const [artifacts,setArtifacts]=useState<Record<string,Artifact[]>>({});
@@ -109,7 +111,9 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
     startTransition(async()=>{
       const result=await createScientificEngineJob({
         engineKey:engine, inputSnapshot:parsedSnapshot, parameters:parsedParameters,
-        programmeId:programmeId.trim()||undefined
+        programmeId:programmeId.trim()||undefined,
+        projectId:projectId.trim()||undefined,
+        workflowStepId:workflowStepId.trim()||undefined
       });
       if(!result.ok){setMessage(result.message ?? "Could not complete the requested action.");return;}
       setJobs(current=>[result.job as Job,...current]);
@@ -174,6 +178,12 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
       <p style={{fontSize:13,opacity:.7,marginTop:-4}}>{selected.description}</p>
       <label style={{display:"grid",gap:6,marginBottom:12}}>Programme ID (optional)
         <input value={programmeId} onChange={e=>setProgrammeId(e.target.value)} placeholder="Existing programme UUID"/>
+      </label>
+      <label style={{display:"grid",gap:6,marginBottom:12}}>Research project ID (optional)
+        <input value={projectId} onChange={e=>setProjectId(e.target.value)} placeholder="Existing research project UUID"/>
+      </label>
+      <label style={{display:"grid",gap:6,marginBottom:12}}>Workflow step ID (optional)
+        <input value={workflowStepId} onChange={e=>setWorkflowStepId(e.target.value)} placeholder="Existing step UUID from the selected project"/>
       </label>
       {engine==="molecular_dynamics"?<>
         <button type="button" onClick={()=>void loadOpenMMDemo()} disabled={demoLoading||busy} style={{marginBottom:12}}>{demoLoading?"Loading example system…":"Load small OpenMM demonstration system"}</button>
