@@ -13,7 +13,8 @@ The platform is a research and development layer. It does not replace national p
 3. **Countermeasure research tracks** — distinct scientific workflows for therapeutic discovery, vaccine research, diagnostic research and, as specialist capability is established, antibody or host-directed approaches. Each track retains its own methods, evidence types and decision criteria.
 4. **Experimental research and validation** — protocols, study plans, samples and assay records, controls, replicates, quality checks, dose-response analysis, deviations and negative findings.
 5. **Product development and translation** — candidate assessment, formulation and process development records, analytical and stability evidence, manufacturing capability mapping, technology transfer and regulatory planning.
-6. **Research governance and collaboration** — programmes, institutional workspaces, roles, supervision, provenance, record versions, audit history, scientific review, stage gates and research dossiers.
+6. **Research project and workflow orchestration** — project objectives, immutable versioned workflow templates, typed step dependencies, explicit prerequisite facts, conditional branches, state transitions and append-only workflow history.
+7. **Research governance and collaboration** — programmes, institutional workspaces, roles, supervision, provenance, record versions, audit history, scientific review, stage gates and research dossiers.
 
 ## Architecture principles
 
@@ -48,6 +49,14 @@ The application must clearly distinguish:
 - development-mode workflows;
 - planned capabilities requiring specialist partners, datasets, facilities or funding.
 
+## P1 scientific workflow foundation
+
+The executable workflow foundation is persisted in Supabase. Research projects carry the objective and optional programme/disease-investigation context. Each workflow instance pins an immutable published template version and a complete definition snapshot. Typed `depends_on`, `required_facts` and `optional_when` fields drive step readiness. Unknown facts remain distinct from explicit negative findings. Readiness is recalculated deterministically; state transitions are guarded by database rules and create append-only events in the same transaction.
+
+The first published templates cover biological target assessment, vaccine antigen and immunoinformatics assessment, therapeutic and molecular discovery, diagnostic assay development and experimental validation. These are workflow scaffolds, not evidence that the underlying analysis or experiment has been executed. See [Scientific Workflow Foundation](SCIENTIFIC_WORKFLOW_FOUNDATION.md) for the data model, transition rules and P1 acceptance criteria.
+
+Workflow step input/output references are currently structured JSON references. P2 will connect them to typed scientific entities and artefacts; P3 will connect specialist steps to real scientific engines; P4 will validate complete pathways using representative inputs and independently reviewable outputs.
+
 ## Scientific engine integration roadmap
 
 See [Scientific Engine Integration Plan](SCIENTIFIC_ENGINE_INTEGRATIONS.md) for the proposed structure-prediction, complete docking, molecular-dynamics and experimental-validation workflows, their deployment requirements and scientific boundaries. Existing docking code is an execution component, not yet a complete preparation-to-analysis pipeline.
@@ -63,12 +72,15 @@ See [Scientific Engine Integration Plan](SCIENTIFIC_ENGINE_INTEGRATIONS.md) for 
 
 ## Delivery sequence
 
-1. Stabilise the current repository, build and scientific regression tests.
-2. Establish the disease-intelligence and biological-intelligence workflows while preserving the existing therapeutic-discovery foundation.
-3. Complete and validate the therapeutic research workflow, including reproducible computational jobs and experimental evidence handling.
-4. Add separate vaccine and diagnostic research tracks with appropriate specialist methods and provenance.
-5. Connect shared programmes, evidence, governance, reporting and data persistence across tracks.
-6. Prepare an end-to-end, evidence-labelled demonstration and validate it with research partners.
+The implementation programme follows the natural scientific research process and is executed one phase at a time. Each phase must meet its acceptance criteria before the next begins.
+
+1. **P0 – Database and integrity corrections:** reconcile migration history, tenant-aware relationships, indexes, RLS and persistence-mode boundaries.
+2. **P1 – Scientific workflow foundation:** implement research projects, versioned templates, workflow instances, typed dependencies, explicit facts, guarded step states and event history.
+3. **P2 – Shared scientific data model:** connect diseases, organisms, targets, sequences, structures, compounds, candidates, evidence, computational artefacts and experimental records across research disciplines.
+4. **P3 – Specialist pathway completion:** complete the scientific processes for immunoinformatics, cheminformatics, structural bioinformatics, molecular modelling, diagnostics, therapeutic discovery, vaccine research and experimental research.
+5. **P4 – Scientific acceptance testing:** prove each supported pathway with representative inputs, actual engine execution, persisted outputs, provenance, failure handling and independent scientific review.
+
+A phase is complete only when its implementation, tests, persistence, security controls and deployment evidence meet the phase-specific definition of done. A schema, static screen or successful build alone is not phase completion.
 
 ## Explicit exclusions
 

@@ -16,7 +16,10 @@ const definition = {
 test("validates and topologically orders a dependency graph", () => {
   const result = validateWorkflowDefinition(definition);
   assert.equal(result.valid, true);
-  assert.deepEqual(result.order, ["sequence_acquisition","sequence_validation","mhc_prediction","population_coverage","structure_analysis"]);
+  assert.ok(result.order.indexOf("sequence_acquisition") < result.order.indexOf("sequence_validation"));
+  assert.ok(result.order.indexOf("sequence_validation") < result.order.indexOf("mhc_prediction"));
+  assert.ok(result.order.indexOf("mhc_prediction") < result.order.indexOf("population_coverage"));
+  assert.equal(result.order.length, definition.steps.length);
 });
 
 test("blocks downstream steps when prerequisites are unknown", () => {
@@ -81,4 +84,33 @@ test("waived prerequisites require an audited reason at persistence boundary", (
   ] };
   const result = evaluateWorkflowReadiness(graph, { stepStates: { upstream_step: "waived" } });
   assert.equal(result.steps[1].status, "available");
+});
+
+test("recalculates persisted blocked and available states instead of rejecting or preserving stale readiness", () => {
+  const result = evaluateWorkflowReadiness(definition, {
+    facts: { "sequence.submitted": true },
+    stepStates: { sequence_acquisition: "available", sequence_validation: "blocked" }
+  });
+  assert.equal(result.valid, true);
+  assert.equal(result.steps[0].status, "available");
+  assert.equal(result.steps[1].status, "blocked");
+  assert.match(result.steps[1].blockedReasons[0], /Complete prerequisite step/);
+});
+
+test("recalculates a persisted blocked optional step when applicability is explicitly false", () => {
+  const result = evaluateWorkflowReadiness(definition, {
+    facts: { "structure.analysis_requested": false },
+    stepStates: { structure_analysis: "blocked" }
+  });
+  assert.equal(result.valid, true);
+  assert.equal(result.steps[4].status, "not_applicable");
+});
+
+test("does not treat an explicitly false required fact as satisfied", () => {
+  const result = evaluateWorkflowReadiness(definition, {
+    facts: { "sequence.submitted": false },
+    stepStates: { sequence_acquisition: "completed" }
+  });
+  assert.equal(result.steps[1].status, "blocked");
+  assert.match(result.steps[1].blockedReasons[0], /confirmed absent/);
 });

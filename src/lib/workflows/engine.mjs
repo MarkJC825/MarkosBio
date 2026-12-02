@@ -7,7 +7,8 @@
  * @typedef {{schemaVersion:number,steps:WorkflowStep[]}} WorkflowDefinition
  */
 const STEP_TYPES = new Set(["research","computation","experiment","review","decision","external_analysis"]);
-const PERSISTED_STATES = new Set(["in_progress","queued","running","review_required","completed","failed","waived","not_applicable"]);
+const PERSISTED_STATES = new Set(["blocked","available","in_progress","queued","running","review_required","completed","failed","waived","not_applicable"]);
+const DERIVED_STATES = new Set(["blocked","available"]);
 
 /** @param {WorkflowDefinition} definition */
 export function validateWorkflowDefinition(definition) {
@@ -52,16 +53,16 @@ export function evaluateWorkflowReadiness(definition, context = {}) {
   if (!validation.valid) return { valid: false, errors: validation.errors, steps: [] };
   const facts = context.facts ?? {}, persisted = context.stepStates ?? {};
   const definitions = new Map(definition.steps.map(step => [step.key, step]));
-  const evaluated = new Map(), results = [];
+  const evaluated = new Map();
   for (const key of validation.order) {
     const step = definitions.get(key), prior = persisted[key];
     if (prior !== undefined && !PERSISTED_STATES.has(prior)) return { valid: false, errors: [`Step ${key} has an unsupported persisted state.`], steps: [] };
     if (step.optionalWhen) {
       if (facts[step.optionalWhen] === false) {
-        const result = { key, status: "not_applicable", blockedReasons: [] }; evaluated.set(key,result); results.push(result); continue;
+        const result = { key, status: "not_applicable", blockedReasons: [] }; evaluated.set(key,result); continue;
       }
       if (facts[step.optionalWhen] !== true) {
-        const result = { key, status: "blocked", blockedReasons: [`Applicability has not been established: ${step.optionalWhen}.`] }; evaluated.set(key,result); results.push(result); continue;
+        const result = { key, status: "blocked", blockedReasons: [`Applicability has not been established: ${step.optionalWhen}.`] }; evaluated.set(key,result); continue;
       }
     }
     const blockedReasons = [];
@@ -70,9 +71,9 @@ export function evaluateWorkflowReadiness(definition, context = {}) {
       if (!["completed","waived","not_applicable"].includes(dependencyState)) blockedReasons.push(`Complete prerequisite step: ${dependency}.`);
     }
     for (const requirement of step.requires ?? []) if (facts[requirement] !== true) blockedReasons.push(facts[requirement] === false ? `Required input is confirmed absent: ${requirement}.` : `Required input has not been established: ${requirement}.`);
-    const status = prior && ["in_progress","queued","running","review_required","completed","failed","waived"].includes(prior) ? prior : blockedReasons.length ? "blocked" : "available";
+    const status = prior && !DERIVED_STATES.has(prior) && ["in_progress","queued","running","review_required","completed","failed","waived"].includes(prior) ? prior : blockedReasons.length ? "blocked" : "available";
     const result = { key, status, blockedReasons: status === "blocked" ? blockedReasons : [] };
-    evaluated.set(key,result); results.push(result);
+    evaluated.set(key,result);
   }
-  return { valid: true, errors: [], steps: results };
+  return { valid: true, errors: [], steps: definition.steps.map(step => evaluated.get(step.key)) };
 }
