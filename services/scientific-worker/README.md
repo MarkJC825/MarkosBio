@@ -63,4 +63,5 @@ The GitHub Actions workflow runs the Next.js production build, RDKit regression 
 - An RDKit conformer is not a docking-ready PDBQT ligand.
 - Vina requires prepared PDBQT inputs and a reviewed binding-site box.
 - Docking scores are approximate scoring-function outputs, not measured binding free energies.
-- OpenMM runs are capped CPU development simulations. They do not replace validated production protocols, replicate runs, convergence assessment or specialist interpretation.\n- Wet-lab experiments are not executed by this worker.
+- OpenMM runs are capped CPU development simulations. They do not replace validated production protocols, replicate runs, convergence assessment or specialist interpretation.
+- Wet-lab experiments are not executed by this worker.
