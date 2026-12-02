@@ -67,6 +67,9 @@ class MolecularInformaticsTests(unittest.TestCase):
         self.assertEqual(conformer["random_seed"], 2026)
         self.assertIn("V2000", conformer["mol_block"])
         self.assertEqual(result["fingerprint"]["radius"], 2)
+        self.assertTrue(result["docking_preparation"]["pdbqt_generated"])
+        self.assertIn("ROOT", result["docking_preparation"]["pdbqt"])
+        self.assertEqual(result["docking_preparation"]["preparation_engine"], "Meeko")
 
     def test_ligand_analysis_can_skip_conformer(self):
         result = main.analyse_ligand(

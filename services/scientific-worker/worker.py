@@ -68,6 +68,7 @@ def store(job, filename, content, mime, artifact_type, label, provenance):
     row = {
         "organisation_id": org, "programme_id": job.get("programme_id"),
         "project_id": job.get("project_id"), "workflow_step_id": job.get("workflow_step_id"),
+        "project_id": job.get("project_id"), "workflow_step_id": job.get("workflow_step_id"),
         "artifact_type": artifact_type, "label": label,
         "description": "Produced by MARKOS BIO scientific worker.",
         "source_engine_job_id": job["id"],
@@ -157,12 +158,26 @@ def execute(job):
                 "other", "RDKit 3D conformer", {"engine": "RDKit",
                 "version": (result.get("software") or {}).get("version"),
                 "input": result.get("input"), "random_seed": conformer.get("random_seed")}))
+        docking = result.get("docking_preparation") or {}
+        pdbqt = docking.get("pdbqt")
+        if pdbqt:
+            files.append(store(job, "ligand-prepared.pdbqt", pdbqt.encode(), "chemical/x-pdbqt",
+                "ligand_pdbqt", "Meeko-prepared ligand PDBQT", {
+                    "engine": "Meeko", "input": result.get("input"),
+                    "random_seed": docking.get("random_seed"),
+                    "preparation": "RDKit ETKDGv3 conformer plus Meeko atom typing and charge assignment"
+                }))
         warnings = list(result.get("limitations") or [])
-        warnings.append("A MolBlock conformer is not PDBQT and is not docking-ready.")
+        if not pdbqt:
+            warnings.append(docking.get("preparation_warning") or "Meeko did not produce a docking-ready ligand PDBQT.")
+        warnings.append("The receptor must still be independently prepared and reviewed; ligand PDBQT alone is not sufficient for docking.")
         metadata = {"software": result.get("software"), "identifiers": result.get("identifiers"),
                     "descriptors": result.get("descriptors"),
                     "three_dimensional_conformer": {"generated": bool(mol),
-                    "force_field": conformer.get("force_field"), "warning": conformer.get("warning")}}
+                    "force_field": conformer.get("force_field"), "warning": conformer.get("warning")},
+                    "docking_preparation": {"pdbqt_generated": bool(pdbqt),
+                    "preparation_engine": docking.get("preparation_engine"),
+                    "preparation_warning": docking.get("preparation_warning")}}
 
     elif engine == "autodock_vina":
         # AutoDock Vina is hosted by the existing molecular-informatics service.

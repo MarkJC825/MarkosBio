@@ -9,6 +9,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 from rdkit import Chem, DataStructs, rdBase
+from meeko import MoleculePreparation, PDBQTWriterLegacy
 from rdkit.Chem import (
     AllChem,
     Crippen,
@@ -343,6 +344,8 @@ def analyse_ligand(
     conformer_block = None
     conformer_warning = None
     force_field = None
+    ligand_pdbqt = None
+    pdbqt_warning = None
     if payload.generate_3d:
         hydrogenated = Chem.AddHs(molecule)
         parameters = AllChem.ETKDGv3()
@@ -365,6 +368,16 @@ def analyse_ligand(
                     "unavailable; the geometry was not force-field optimised."
                 )
             conformer_block = Chem.MolToMolBlock(hydrogenated)
+            try:
+                prepared = MoleculePreparation().prepare(hydrogenated)
+                if not prepared:
+                    raise ValueError("Meeko produced no prepared ligand setup.")
+                pdbqt_text, is_ok, error_message = PDBQTWriterLegacy.write_string(prepared[0])
+                if not is_ok or not pdbqt_text:
+                    raise ValueError(str(error_message or "Meeko could not serialise PDBQT."))
+                ligand_pdbqt = pdbqt_text
+            except Exception as exc:
+                pdbqt_warning = ("RDKit generated a conformer, but Meeko could not produce PDBQT: " + type(exc).__name__ + ". Review the ligand chemistry and preparation.")
         else:
             conformer_warning = "RDKit could not generate a 3D conformer for this structure."
 
@@ -405,10 +418,18 @@ def analyse_ligand(
             "force_field": force_field,
             "warning": conformer_warning,
         },
+        "docking_preparation": {
+            "pdbqt_generated": ligand_pdbqt is not None,
+            "pdbqt_format": "AutoDock PDBQT" if ligand_pdbqt else None,
+            "pdbqt": ligand_pdbqt,
+            "preparation_engine": "Meeko" if ligand_pdbqt else None,
+            "preparation_warning": pdbqt_warning,
+            "random_seed": payload.random_seed if ligand_pdbqt else None,
+        },
         "limitations": [
             "Descriptors and fingerprints are calculated from the submitted molecular graph; they do not predict efficacy or safety.",
             "No pH-dependent protonation-state enumeration, tautomer enumeration, salt stripping, stereochemical review or medicinal-chemistry curation was performed.",
-            "A generated 3D conformer is not a prepared docking ligand and is not PDBQT. Dedicated preparation and charge assignment remain necessary.",
+            "PDBQT generation uses Meeko atom typing and partial-charge preparation from the submitted molecular graph; receptor preparation, protonation review, tautomer selection and binding-site definition remain researcher responsibilities.",
             "Lipinski-style descriptors are descriptive heuristics, not a drug-likeness verdict.",
         ],
     }
