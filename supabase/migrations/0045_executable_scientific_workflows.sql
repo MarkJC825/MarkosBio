@@ -67,11 +67,11 @@ ALTER TABLE public.scientific_workflow_events
     'step_started','step_queued','step_running','step_completed','step_failed',
     'step_waived','step_marked_not_applicable','inputs_attached','outputs_attached',
     'engine_job_linked','fact_recorded','review_requested','review_completed',
-    'workflow_blocked','workflow_completed','workflow_cancelled'
+    'workflow_blocked','workflow_activated','workflow_failed','workflow_completed','workflow_cancelled'
   )),
   ADD CONSTRAINT scientific_workflow_events_check CHECK (
     workflow_step_id IS NOT NULL OR event_type IN (
-      'workflow_started','workflow_blocked','workflow_completed','workflow_cancelled','fact_recorded'
+      'workflow_started','workflow_blocked','workflow_activated','workflow_failed','workflow_completed','workflow_cancelled','fact_recorded'
     )
   );
 
@@ -566,17 +566,28 @@ BEGIN
   IF ROW(
     NEW.organisation_id,NEW.workflow_instance_id,NEW.step_key,NEW.title,
     NEW.discipline,NEW.step_type,NEW.definition_snapshot,NEW.depends_on,
-    NEW.required_facts,NEW.optional_when,NEW.prerequisite_snapshot
+    NEW.required_facts,NEW.optional_when,NEW.prerequisite_snapshot,NEW.created_at
   ) IS DISTINCT FROM ROW(
     OLD.organisation_id,OLD.workflow_instance_id,OLD.step_key,OLD.title,
     OLD.discipline,OLD.step_type,OLD.definition_snapshot,OLD.depends_on,
-    OLD.required_facts,OLD.optional_when,OLD.prerequisite_snapshot
+    OLD.required_facts,OLD.optional_when,OLD.prerequisite_snapshot,OLD.created_at
   ) THEN
     RAISE EXCEPTION 'Workflow step identity and definition snapshot are immutable';
   END IF;
 
   IF auth.uid() IS NULL OR NOT private.is_org_member(NEW.organisation_id) THEN
     RAISE EXCEPTION 'You are not authorised to update this workflow step';
+  END IF;
+
+  IF NEW.blocked_reasons IS DISTINCT FROM OLD.blocked_reasons AND pg_trigger_depth() <= 1 THEN
+    RAISE EXCEPTION 'Workflow blocked reasons are system-managed';
+  END IF;
+  IF OLD.status='waived' AND NEW.waiver_rationale IS DISTINCT FROM OLD.waiver_rationale THEN
+    RAISE EXCEPTION 'A recorded waiver rationale is immutable';
+  END IF;
+  IF OLD.status='completed' AND NEW.output_refs IS DISTINCT FROM OLD.output_refs
+     AND NOT (NEW.output_refs @> OLD.output_refs) THEN
+    RAISE EXCEPTION 'Completed workflow outputs are append-only';
   END IF;
 
   IF NEW.status IS NOT DISTINCT FROM OLD.status AND (
@@ -677,9 +688,12 @@ BEGIN
       NEW.completed_at := NULL;
     END IF;
 
-    IF NEW.status IN ('in_progress','queued','running') AND NEW.started_at IS NULL THEN
-      NEW.started_at := now();
+    IF NEW.status IN ('in_progress','queued','running') THEN
+      NEW.started_at := COALESCE(OLD.started_at,now());
+    ELSE
+      NEW.started_at := OLD.started_at;
     END IF;
+    IF NEW.status <> 'waived' THEN NEW.waiver_rationale := NULL; END IF;
   END IF;
 
   IF NEW.input_refs IS DISTINCT FROM OLD.input_refs
@@ -782,6 +796,8 @@ BEGIN
   IF NEW.status IS DISTINCT FROM OLD.status THEN
     v_event_type := CASE NEW.status
       WHEN 'blocked' THEN 'workflow_blocked'
+      WHEN 'active' THEN CASE WHEN OLD.status='blocked' THEN 'workflow_activated' ELSE NULL END
+      WHEN 'failed' THEN 'workflow_failed'
       WHEN 'completed' THEN 'workflow_completed'
       WHEN 'cancelled' THEN 'workflow_cancelled'
       ELSE NULL
