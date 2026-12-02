@@ -80,15 +80,17 @@ ALTER TABLE public.scientific_workflow_events
 
 -- Remove broad legacy grants and restore only the operations used by the
 -- workflow application. RLS remains the row-level authorisation boundary.
-REVOKE ALL PRIVILEGES ON public.scientific_workflow_templates FROM PUBLIC, anon;
+REVOKE ALL PRIVILEGES ON public.scientific_workflow_templates FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.scientific_workflow_templates TO authenticated;
 
 REVOKE ALL PRIVILEGES ON public.scientific_workflow_instances FROM PUBLIC, anon;
+REVOKE UPDATE, DELETE, TRUNCATE ON public.scientific_workflow_instances FROM authenticated;
 GRANT SELECT, INSERT ON public.scientific_workflow_instances TO authenticated;
 DROP POLICY IF EXISTS scientific_workflow_instances_researcher_update ON public.scientific_workflow_instances;
 DROP POLICY IF EXISTS scientific_workflow_instances_admin_delete ON public.scientific_workflow_instances;
 
 REVOKE ALL PRIVILEGES ON public.scientific_workflow_steps FROM PUBLIC, anon;
+REVOKE INSERT, DELETE, TRUNCATE ON public.scientific_workflow_steps FROM authenticated;
 GRANT SELECT, UPDATE ON public.scientific_workflow_steps TO authenticated;
 DROP POLICY IF EXISTS scientific_workflow_steps_researcher_insert ON public.scientific_workflow_steps;
 DROP POLICY IF EXISTS scientific_workflow_steps_admin_delete ON public.scientific_workflow_steps;
@@ -98,10 +100,11 @@ CREATE POLICY scientific_workflow_steps_authorised_update
   USING (private.has_org_role(organisation_id, ARRAY['owner','admin','principal_investigator','researcher','reviewer']))
   WITH CHECK (private.has_org_role(organisation_id, ARRAY['owner','admin','principal_investigator','researcher','reviewer']));
 
-REVOKE ALL PRIVILEGES ON public.scientific_workflow_events FROM PUBLIC, anon;
+REVOKE ALL PRIVILEGES ON public.scientific_workflow_events FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.scientific_workflow_events TO authenticated;
 
 REVOKE ALL PRIVILEGES ON public.scientific_workflow_facts FROM PUBLIC, anon;
+REVOKE DELETE, TRUNCATE ON public.scientific_workflow_facts FROM authenticated;
 GRANT SELECT, INSERT, UPDATE ON public.scientific_workflow_facts TO authenticated;
 
 -- ---------------------------------------------------------------------------
