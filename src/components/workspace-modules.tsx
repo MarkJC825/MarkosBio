@@ -127,7 +127,7 @@ export function OverviewModule() {
 
       <section className="overview-advanced">
         <div><div className="workspace-eyebrow">FOR ADVANCED USERS</div><h2>Research operations and specialist tools</h2><p>Access the detailed workspaces when you need more control over methods, records and execution.</p></div>
-        <div className="overview-advanced-links"><Link href="/scientific-jobs"><Workflow size={16}/> Scientific job ledger <ArrowUpRight size={13}/></Link><Link href="/research-library"><BookOpen size={16}/> Research library <ArrowUpRight size={13}/></Link><Link href="/research-governance"><ShieldCheck size={16}/> Governance and stage gates <ArrowUpRight size={13}/></Link></div>
+        <div className="overview-advanced-links"><Link href="/scientific-jobs"><Workflow size={16}/> Scientific job ledger <ArrowUpRight size={13}/></Link><Link href="/library"><BookOpen size={16}/> Research library <ArrowUpRight size={13}/></Link><Link href="/research-governance"><ShieldCheck size={16}/> Governance and stage gates <ArrowUpRight size={13}/></Link></div>
       </section>
     </WorkspaceShell>
   );
