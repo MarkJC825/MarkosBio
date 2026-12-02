@@ -19,24 +19,22 @@ test("validates and topologically orders a dependency graph", () => {
   assert.deepEqual(result.order, ["sequence_acquisition","sequence_validation","mhc_prediction","population_coverage","structure_analysis"]);
 });
 
-test("makes only the first step available when prerequisites are unknown", () => {
+test("blocks downstream steps when prerequisites are unknown", () => {
   const result = evaluateWorkflowReadiness(definition);
   assert.equal(result.steps[0].status, "available");
   assert.equal(result.steps[1].status, "blocked");
-  assert.match(result.steps[1].blockedReasons[0], /Complete prerequisite/);
   assert.match(result.steps[1].blockedReasons[1], /not been established/);
   assert.equal(result.steps[2].status, "blocked");
   assert.equal(result.steps[3].status, "blocked");
+  assert.equal(result.steps[4].status, "blocked");
+  assert.match(result.steps[4].blockedReasons[0], /Applicability has not been established/);
 });
 
 test("unblocks downstream work only when explicit prerequisites are satisfied", () => {
   const result = evaluateWorkflowReadiness(definition, {
     facts: {
-      "sequence.submitted": true,
-      "sequence.validated": true,
-      "hla.alleles_selected": true,
-      "epitopes.reviewed": true,
-      "population.hla_frequency_dataset_available": true,
+      "sequence.submitted": true, "sequence.validated": true, "hla.alleles_selected": true,
+      "epitopes.reviewed": true, "population.hla_frequency_dataset_available": true,
       "structure.analysis_requested": false
     },
     stepStates: { sequence_acquisition: "completed", sequence_validation: "completed", mhc_prediction: "completed" }
@@ -46,10 +44,7 @@ test("unblocks downstream work only when explicit prerequisites are satisfied", 
 });
 
 test("does not overwrite an active or reviewed persisted state", () => {
-  const result = evaluateWorkflowReadiness(definition, {
-    facts: { "sequence.submitted": true },
-    stepStates: { sequence_acquisition: "completed", sequence_validation: "in_progress" }
-  });
+  const result = evaluateWorkflowReadiness(definition, { facts: { "sequence.submitted": true }, stepStates: { sequence_acquisition: "completed", sequence_validation: "in_progress" } });
   assert.equal(result.steps[1].status, "in_progress");
 });
 
@@ -63,7 +58,27 @@ test("rejects unknown prerequisites and dependency cycles", () => {
   assert.match(validateWorkflowDefinition(cyclic).errors[0], /cycle/);
 });
 
-test("rejects malformed persisted step states", () => {
+test("rejects malformed persisted states", () => {
   const result = evaluateWorkflowReadiness(definition, { stepStates: { sequence_acquisition: "done" } });
   assert.equal(result.valid, false);
+});
+
+test("allows independent branches to be available concurrently", () => {
+  const graph = { schemaVersion: 1, steps: [
+    { key: "protein_sequence", title: "Protein sequence", discipline: "biology", stepType: "research" },
+    { key: "compound_library", title: "Compound library", discipline: "cheminformatics", stepType: "research" },
+    { key: "structure_prediction", title: "Structure prediction", discipline: "structural_bioinformatics", stepType: "computation", dependsOn: ["protein_sequence"] },
+    { key: "descriptor_analysis", title: "Descriptor analysis", discipline: "cheminformatics", stepType: "computation", dependsOn: ["compound_library"] }
+  ] };
+  const result = evaluateWorkflowReadiness(graph, { stepStates: { protein_sequence: "completed", compound_library: "completed" } });
+  assert.deepEqual(result.steps.map(step => step.status), ["completed","completed","available","available"]);
+});
+
+test("waived prerequisites require an audited reason at persistence boundary", () => {
+  const graph = { schemaVersion: 1, steps: [
+    { key: "upstream_step", title: "Upstream", discipline: "biology", stepType: "research" },
+    { key: "downstream_step", title: "Downstream", discipline: "biology", stepType: "research", dependsOn: ["upstream_step"] }
+  ] };
+  const result = evaluateWorkflowReadiness(graph, { stepStates: { upstream_step: "waived" } });
+  assert.equal(result.steps[1].status, "available");
 });
