@@ -34,7 +34,7 @@ export function ResearchProjectRecordLinks({ projectId }: { projectId: string })
   async function refresh() {
     const result=await listResearchProjectRecordLinks(projectId);
     if(result.ok)setRows(result.records as LinkRow[]);
-    else setMessage(result.message);
+    else setMessage(result.message ?? "Could not load linked scientific records.");
   }
   useEffect(()=>{void refresh();},[projectId]);
 
@@ -47,7 +47,7 @@ export function ResearchProjectRecordLinks({ projectId }: { projectId: string })
       rationale:rationale.trim()||undefined
     });
     setBusy(false);
-    if(!result.ok){setMessage(result.message);return;}
+    if(!result.ok){setMessage(result.message ?? "Could not link this scientific record.");return;}
     setRecordId("");setLabel("");setStepId("");setRationale("");
     setMessage("Scientific record linked to this project.");await refresh();
   }
