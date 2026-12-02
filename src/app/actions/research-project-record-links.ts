@@ -104,7 +104,10 @@ export async function linkResearchProjectRecord(input: LinkInput) {
 
   if (input.recordVersionId) {
     const config = RECORDS[input.recordType];
-    const { data: version, error } = await c.supabase.from("record_versions").select("id,entity_type,entity_id")
+    const versionQuery = c.supabase.from("record_versions" as never) as unknown as {
+      select: (columns: string) => { eq: (column: string, value: string) => { eq: (column: string, value: string) => { maybeSingle: () => Promise<{ data: { entity_type: string; entity_id: string } | null; error: unknown }> } } }
+    };
+    const { data: version, error } = await versionQuery.select("id,entity_type,entity_id")
       .eq("id", input.recordVersionId).eq("organisation_id", c.organisationId).maybeSingle();
     if (error || !version || version.entity_type !== config.versionType || version.entity_id !== input.recordId) {
       return { ok: false as const, message: "The selected immutable version must belong to this exact scientific record." };
