@@ -11,7 +11,8 @@ A CPU-oriented consumer for the shared scientific engine job ledger.
 - IEDB MHC-NP: calls the documented naturally processed ligand endpoint for its supported allele/length combinations and preserves the full returned prediction table.
 - Population coverage estimate: calculates an explicitly labelled Hardy-Weinberg, independent-locus approximation from researcher-supplied HLA allele frequencies and epitope restrictions. This is not the official IEDB Population Coverage algorithm.
 - RDKit ligand analysis: calls the existing RDKit service to calculate identifiers/descriptors and generate a 3D MolBlock conformer. This is not PDBQT and is not docking-ready.
-- AutoDock Vina: submits already prepared receptor and ligand PDBQT inputs to the shared molecular-informatics service and stores returned poses.\n- OpenMM molecular dynamics: executes bounded CPU simulations from already parameterised Amber prmtop/inpcrd systems and stores DCD trajectories, final-frame PDB and thermodynamic time series.
+- AutoDock Vina: submits already prepared receptor and ligand PDBQT inputs to the shared molecular-informatics service and stores returned poses.
+- OpenMM molecular dynamics: executes bounded CPU simulations from already parameterised Amber prmtop/inpcrd systems and stores DCD trajectories, final-frame PDB and thermodynamic time series.
 
 MHC-I/MHC-II binding prediction remains available in the dedicated IEDB workspace through the IEDB Next-Generation Tools API. The selectable methods are documented in the application. MHC-I processing and MHC-NP use the official documented legacy REST endpoints; MHC-NP has a restricted supported allele set. Conformational B-cell prediction (ElliPro/DiscoTope) remains unimplemented. The population coverage adapter is an independent-locus approximation and must not be represented as equivalent to IEDB outputs. The OpenMM adapter does not parameterise systems: receptor/ligand force-field assignment, protonation, solvent/ion preparation and Amber topology generation must be completed and reviewed upstream.
 
@@ -43,7 +44,15 @@ Build from this directory:
 - docker build -t markos-scientific-worker .
 - docker run --rm --env-file .env markos-scientific-worker
 
-This worker is not deployed by this repository change. A continuously polling Railway worker may consume compute; no paid service or additional resource has been provisioned. Configure required secrets and confirm the current plan/usage before deployment.
+## Production deployment and verification
+
+The repository's production Railway environment currently runs this worker from `main` under `/services/scientific-worker`. The deployed service is configured with `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SCIENTIFIC_WORKER_ID`, `SCIENTIFIC_WORKER_POLL_SECONDS`, `SCIENTIFIC_WORKER_LEASE_SECONDS`, `CHEMISTRY_SERVICE_URL`, `CHEMISTRY_SERVICE_TOKEN` and `LOG_LEVEL`. Secret values are intentionally not documented here.
+
+The worker polls the `scientific_engine_jobs` ledger and currently claims `alphafold_retrieval`, `ligand_preparation`, `autodock_vina`, `molecular_dynamics`, `protein_structure_prediction`, `iedb_bcell`, `iedb_processing`, `iedb_mhcnp` and `population_coverage`. MHC-I/MHC-II binding prediction is handled by the dedicated IEDB workspace integration, not this worker queue.
+
+Infrastructure health and scientific execution are separate checks. A live Railway service and successful container deployment do not prove that a particular engine has completed a production job. At the latest audit, the production ledger contained no scientific jobs, lifecycle events or registered research artefacts. Do not claim end-to-end production execution until a representative job has been submitted, claimed, completed and its output retrieved from private storage and the research workspace.
+
+The GitHub Actions workflow runs the Next.js production build, RDKit regression tests, scientific-worker compilation, OpenMM CPU tests and the scientific-worker Docker build on pushes to `main`. Run locally from the repository root with `python -m unittest discover -s services/scientific-worker/tests -v` after installing `openmm==8.2.0`.
 
 ## Scientific limits
 
