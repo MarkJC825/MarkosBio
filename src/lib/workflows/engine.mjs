@@ -7,7 +7,8 @@
  * @typedef {{schemaVersion:number,steps:WorkflowStep[]}} WorkflowDefinition
  */
 const STEP_TYPES = new Set(["research","computation","experiment","review","decision","external_analysis"]);
-const PERSISTED_STATES = new Set(["in_progress","queued","running","review_required","completed","failed","waived","not_applicable"]);
+const PERSISTED_STATES = new Set(["blocked","available","in_progress","queued","running","review_required","completed","failed","waived","not_applicable"]);
+const DERIVED_STATES = new Set(["blocked","available"]);
 
 /** @param {WorkflowDefinition} definition */
 export function validateWorkflowDefinition(definition) {
@@ -70,7 +71,7 @@ export function evaluateWorkflowReadiness(definition, context = {}) {
       if (!["completed","waived","not_applicable"].includes(dependencyState)) blockedReasons.push(`Complete prerequisite step: ${dependency}.`);
     }
     for (const requirement of step.requires ?? []) if (facts[requirement] !== true) blockedReasons.push(facts[requirement] === false ? `Required input is confirmed absent: ${requirement}.` : `Required input has not been established: ${requirement}.`);
-    const status = prior && ["in_progress","queued","running","review_required","completed","failed","waived"].includes(prior) ? prior : blockedReasons.length ? "blocked" : "available";
+    const status = prior && !DERIVED_STATES.has(prior) && ["in_progress","queued","running","review_required","completed","failed","waived"].includes(prior) ? prior : blockedReasons.length ? "blocked" : "available";
     const result = { key, status, blockedReasons: status === "blocked" ? blockedReasons : [] };
     evaluated.set(key,result); results.push(result);
   }
