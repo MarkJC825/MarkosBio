@@ -319,6 +319,8 @@ export function ResearchProjectsModule() {
           {workflowSteps.map(step=><StepCard key={step.id} step={step} onChanged={()=>refreshDetails()}/>)}
         </section>}
 
+        {selectedProject && <ResearchProjectRecordLinks projectId={selectedProject.id}/>}
+
         {activeWorkflow && <section className="workflow-panel">
           <h2>Prerequisite facts</h2>
           <p className="workflow-muted">Record explicit Yes/No findings with a rationale. Unknown is not the same as No. Changing a fact recalculates only steps that have not started.</p>
