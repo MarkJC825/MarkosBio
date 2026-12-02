@@ -43,7 +43,7 @@ function formatDate(value?: string) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
 }
 
-function FactEditor({ factKey, current, onSaved }: { factKey: string; current?: AnyRow; onSaved: () => Promise<void> }) {
+function FactEditor({ factKey, workflowInstanceId, current, onSaved }: { factKey: string; workflowInstanceId: string; current?: AnyRow; onSaved: () => Promise<void> }) {
   const [value, setValue] = useState(current ? String(current.value) : "");
   const [rationale, setRationale] = useState(current?.rationale ?? "");
   const [evidenceUrl, setEvidenceUrl] = useState(current?.evidence_refs?.[0]?.url ?? "");
@@ -61,7 +61,7 @@ function FactEditor({ factKey, current, onSaved }: { factKey: string; current?: 
     if (value !== "true" && value !== "false") { setMessage("Choose Yes or No."); return; }
     setBusy(true); setMessage("");
     const result = await recordScientificWorkflowFact({
-      workflowInstanceId: current?.workflow_instance_id ?? "",
+      workflowInstanceId,
       factKey,
       value: value === "true",
       rationale,
@@ -98,7 +98,7 @@ function StepCard({ step, onChanged }: { step: AnyRow; onChanged: () => Promise<
   const [message, setMessage] = useState("");
   const active = ["in_progress", "queued", "running", "review_required"].includes(step.status);
 
-  async function transition(status: "in_progress" | "completed" | "failed" | "waived") {
+  async function transition(status: "in_progress" | "running" | "review_required" | "completed" | "failed" | "waived") {
     setBusy(true); setMessage("");
     const result = await transitionScientificWorkflowStep({
       workflowInstanceId: step.workflow_instance_id,
@@ -126,10 +126,12 @@ function StepCard({ step, onChanged }: { step: AnyRow; onChanged: () => Promise<
     {Array.isArray(step.blocked_reasons) && step.blocked_reasons.length > 0 && <ul className="workflow-blocked-reasons">{step.blocked_reasons.map((reason: string) => <li key={reason}>{reason}</li>)}</ul>}
     {step.status === "available" && <button className="workspace-primary" disabled={busy} onClick={() => transition("in_progress")}><Play size={14}/> Start step</button>}
     {step.status === "failed" && <button className="workspace-secondary" disabled={busy} onClick={() => transition("in_progress")}><RefreshCw size={14}/> Retry step</button>}
-    {active && <div className="workflow-step-actions">
+    {step.status === "queued" && <button className="workspace-secondary" disabled={busy} onClick={() => transition("running")}>Mark running</button>}
+    {active && step.status !== "queued" && <div className="workflow-step-actions">
       <input value={outputLabel} onChange={event => setOutputLabel(event.target.value)} placeholder="Output description required to complete"/>
       <input value={outputUrl} onChange={event => setOutputUrl(event.target.value)} placeholder="Output URL (optional)"/>
       <button className="workspace-primary" disabled={busy || outputLabel.trim().length < 3} onClick={() => transition("completed")}><CheckCircle2 size={14}/> Complete with output</button>
+      {(step.status === "in_progress" || step.status === "running") && <button className="workspace-secondary" disabled={busy} onClick={() => transition("review_required")}>Request review</button>}
       <div className="workflow-failure-row">
         <input value={rationale} onChange={event => setRationale(event.target.value)} placeholder="Failure reason (if this step fails)"/>
         <button className="workspace-secondary" disabled={busy || rationale.trim().length < 8} onClick={() => transition("failed")}><XCircle size={14}/> Mark failed</button>
@@ -319,7 +321,7 @@ export function ResearchProjectsModule() {
         {activeWorkflow && <section className="workflow-panel">
           <h2>Prerequisite facts</h2>
           <p className="workflow-muted">Record explicit Yes/No findings with a rationale. Unknown is not the same as No. Changing a fact recalculates only steps that have not started.</p>
-          {requiredFactKeys.map(key=><FactEditor key={key} factKey={key} current={factMap.get(key)} onSaved={()=>refreshDetails()}/>)}
+          {requiredFactKeys.map(key=><FactEditor key={key} factKey={key} workflowInstanceId={activeWorkflow.id} current={factMap.get(key)} onSaved={()=>refreshDetails()}/>)}
         </section>}
 
         {activeWorkflow && <section className="workflow-panel">
