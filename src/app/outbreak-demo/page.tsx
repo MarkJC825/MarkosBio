@@ -57,6 +57,9 @@ export default function OutbreakDemonstrationPage() {
   const [sequenceBusy, setSequenceBusy] = useState(false);
   const [molecularBusy, setMolecularBusy] = useState(false);
   const [iedbBusy, setIedbBusy] = useState(false);
+  const [iedbPolling, setIedbPolling] = useState(false);
+  const [iedbPollStartedAt, setIedbPollStartedAt] = useState<number | null>(null);
+  const [iedbPollTimedOut, setIedbPollTimedOut] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [chemistrySmiles, setChemistrySmiles] = useState("CCO");
@@ -87,6 +90,42 @@ export default function OutbreakDemonstrationPage() {
   const inputTables = iedbTables.filter(table => table.type === "input_sequence_table");
   const supportingTables = iedbTables.filter(table => !["peptide_table", "input_sequence_table"].includes(table.type));
   const peptideRowCount = peptideTables.reduce((total, table) => total + table.rows.length, 0);
+  useEffect(() => {
+    if (!iedbJob || iedbStatus === "done" || iedbStatus === "error" || iedbStatus === "failed" || iedbPollTimedOut) return;
+    let active = true;
+    let inFlight = false;
+    const started = iedbPollStartedAt ?? Date.now();
+    if (iedbPollStartedAt === null) setIedbPollStartedAt(started);
+    setIedbPolling(true);
+    const tick = async () => {
+      if (!active || inFlight) return;
+      if (Date.now() - started >= 30 * 60 * 1000) {
+        setIedbPollTimedOut(true); setIedbPolling(false);
+        setNotice("Automatic IEDB polling paused after 30 minutes. Your job is retained. Select Retrieve result to resume checks.");
+        return;
+      }
+      inFlight = true;
+      try {
+        const result = await getIedbMhcResult(iedbJob.resultId);
+        if (!active) return;
+        if (!result.ok) { setError(result.message ?? "Could not check IEDB status. Automatic polling will retry."); return; }
+        const persisted = await updatePhaseFiveIedbResult({ resultId: iedbJob.resultId, status: result.status, payload: result.payload as Record<string, unknown> });
+        if (!active) return;
+        if (!persisted.ok) { setError(persisted.message); return; }
+        setIedbPayload(result.payload); setIedbTables(result.tables ?? []);
+        const status = String(result.status).toLowerCase(); setIedbStatus(status);
+        if (status === "done") setNotice("IEDB prediction completed automatically. Review the peptide-level results before saving.");
+        else if (status === "error" || status === "failed") setError(result.message ?? "IEDB reported a terminal prediction error. Review the raw response before submitting a corrected job.");
+        else setNotice("IEDB is still processing. Last checked " + new Date().toLocaleTimeString() + ". Automatic checks continue every 5 seconds.");
+      } catch {
+        if (active) setError("Temporary connection problem while checking IEDB. Automatic polling will retry.");
+      } finally { inFlight = false; }
+    };
+    void tick();
+    const timer = setInterval(() => void tick(), 5000);
+    return () => { active = false; clearInterval(timer); setIedbPolling(false); };
+  }, [iedbJob?.resultId, iedbStatus, iedbPollStartedAt, iedbPollTimedOut]);
+
 
   useEffect(() => {
     let active = true;
@@ -194,7 +233,7 @@ export default function OutbreakDemonstrationPage() {
 
   async function runIedb() {
     if (!proteinRecordId) { setError("Save the validated synthetic protein record before submitting an IEDB job."); return; }
-    setError(""); setNotice(""); setIedbJob(null); setIedbStatus("submitting"); setIedbPayload(null); setIedbTables([]); setIedbSaved(false); setIedbBusy(true);
+    setError(""); setNotice(""); setIedbJob(null); setIedbPollStartedAt(null); setIedbPollTimedOut(false); setIedbStatus("submitting"); setIedbPayload(null); setIedbTables([]); setIedbSaved(false); setIedbBusy(true);
     const result = await submitIedbMhcPrediction({
       biologicalRecordId: proteinRecordId, analysisType: iedbClass, alleles,
       peptideLengthMin: Number(peptideMin), peptideLengthMax: Number(peptideMax)
@@ -202,7 +241,9 @@ export default function OutbreakDemonstrationPage() {
     setIedbBusy(false);
     if (!result.ok) { setError(result.message ?? "IEDB submission failed."); return; }
     setIedbJob(result);
-    setIedbStatus("submitted");
+    setIedbStatus("pending");
+    setIedbPollStartedAt(Date.now());
+    setIedbPollTimedOut(false);
     const persisted = await persistPhaseFiveIedbSubmission({
       programmeId, investigationId, biologicalRecordId: proteinRecordId,
       analysisType: result.analysisType as "mhc_i_binding" | "mhc_ii_binding",
@@ -212,11 +253,12 @@ export default function OutbreakDemonstrationPage() {
       toolParameters: result.toolParameters, submittedPayload: result.submissionPayload as Record<string, unknown>
     });
     if (!persisted.ok) { setError(persisted.message); return; }
-    setNotice("IEDB accepted the request. Its external identifiers, parameters, input fingerprint and submitted state are now persisted in the NOVA-26 programme.");
+    setNotice("IEDB accepted the request. Its provenance is saved, and MARKOS BIO is checking automatically every 5 seconds.");
   }
 
   async function retrieveIedb() {
     if (!iedbJob) return;
+    setIedbPollTimedOut(false); setIedbPollStartedAt(Date.now());
     setError(""); setIedbBusy(true);
     const result = await getIedbMhcResult(iedbJob.resultId);
     setIedbBusy(false);
@@ -226,7 +268,7 @@ export default function OutbreakDemonstrationPage() {
     setIedbPayload(result.payload);
     setIedbTables(result.tables ?? []);
     setIedbStatus(result.status);
-    setNotice(result.status === "done" ? "IEDB returned a completed prediction payload. Review it before saving." : "IEDB status: " + result.status + ". Retrieve again when processing advances.");
+    setNotice(result.status === "done" ? "IEDB returned a completed prediction payload. Review it before saving." : result.status === "error" || result.status === "failed" ? "IEDB reported a terminal prediction error. Review the technical response." : "IEDB status: " + result.status + ". Automatic checks continue every 5 seconds.");
   }
 
   async function saveIedbResult() {
@@ -346,8 +388,8 @@ export default function OutbreakDemonstrationPage() {
           <label>Peptide length minimum<input type="number" min="8" max="25" value={peptideMin} onChange={e=>setPeptideMin(e.target.value)}/></label>
           <label>Peptide length maximum<input type="number" min="8" max="25" value={peptideMax} onChange={e=>setPeptideMax(e.target.value)}/></label>
         </div>
-        <div className="outbreak-button-row"><button className="outbreak-primary" onClick={()=>void runIedb()} disabled={iedbBusy || !proteinRecordId || !programmeId || !investigationId}>{iedbBusy ? "Submitting…" : "Submit to IEDB"} <ArrowRight size={14}/></button><button onClick={()=>void retrieveIedb()} disabled={iedbBusy || !iedbJob}><RefreshCw size={14}/> Retrieve result</button><button onClick={()=>void saveIedbResult()} disabled={iedbBusy || !iedbJob || iedbStatus !== "done" || peptideTables.length === 0 || iedbSaved}><Save size={14}/> {iedbSaved ? "Saved to register" : "Save reviewed result"}</button></div>
-        {iedbJob && <div className="outbreak-engine-result"><b>External job provenance</b><div className="outbreak-result-metrics"><span><small>Status</small><strong>{iedbStatus || "submitted"}</strong></span><span><small>Tool</small><strong>{iedbJob.toolName}</strong></span></div><p>Pipeline: <code>{iedbJob.pipelineId || "not returned"}</code></p><p>Result ID: <code>{iedbJob.resultId}</code></p><p>Input SHA-256: <code>{iedbJob.inputSequenceSha256}</code></p>{Boolean(iedbPayload) && <div className="outbreak-iedb-results">
+        <div className="outbreak-button-row"><button className="outbreak-primary" onClick={()=>void runIedb()} disabled={iedbBusy || !proteinRecordId || !programmeId || !investigationId}>{iedbBusy ? "Submitting…" : "Submit to IEDB"} <ArrowRight size={14}/></button><button onClick={()=>void retrieveIedb()} disabled={iedbBusy || !iedbJob}><RefreshCw size={14}/> {iedbBusy ? "Checking…" : iedbPolling ? "Auto-checking · Check now" : "Retrieve result"}</button><button onClick={()=>void saveIedbResult()} disabled={iedbBusy || !iedbJob || iedbStatus !== "done" || peptideTables.length === 0 || iedbSaved}><Save size={14}/> {iedbSaved ? "Saved to register" : "Save reviewed result"}</button></div>
+        {iedbJob && <div className="outbreak-engine-result"><b>External job provenance</b><div className="outbreak-result-metrics"><span><small>Status</small><strong>{iedbStatus || "submitted"}</strong></span><span><small>Tool</small><strong>{iedbJob.toolName}</strong></span></div><p>Pipeline: <code>{iedbJob.pipelineId || "not returned"}</code></p><p>Result ID: <code>{iedbJob.resultId}</code></p><p>Input SHA-256: <code>{iedbJob.inputSequenceSha256}</code></p><p className="outbreak-iedb-poll-status">{iedbStatus === "done" ? "Prediction complete." : iedbStatus === "error" || iedbStatus === "failed" ? "Prediction failed. Review the technical response." : iedbPollTimedOut ? "Automatic polling paused after 30 minutes. Retrieve result to resume." : "Status is checked automatically every 5 seconds for up to 30 minutes."}</p>{Boolean(iedbPayload) && <div className="outbreak-iedb-results">
             <div className="outbreak-iedb-results-heading"><b>IEDB job output</b><span>{iedbStatus.toUpperCase()} · {peptideRowCount} predicted peptide rows</span></div>
             {iedbStatus === "pending" && <div className="outbreak-iedb-status pending" role="status"><b>Prediction is still processing at IEDB.</b><span>The table below, if present, confirms the submitted sequence only. Select “Retrieve result” again after the external job advances to DONE. Peptide-level predictions are not available yet.</span></div>}
             {iedbStatus === "done" && peptideTables.length === 0 && <div className="outbreak-iedb-status warning" role="status"><b>IEDB reports the job as complete, but no peptide prediction table was returned.</b><span>We will not treat the input sequence or supporting metadata as predicted epitopes. Review the technical response below to diagnose the result.</span></div>}
