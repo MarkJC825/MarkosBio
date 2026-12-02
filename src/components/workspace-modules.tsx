@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect,useMemo,useRef,useState,type FormEvent,type ReactNode,type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createClient as createSupabaseBrowserClient } from "@/lib/supabase/client";
-import { useDemo,makeId,type Store,type Programme } from "@/components/demo-provider";
+import { useDemo,type Programme } from "@/components/demo-provider";
 import { listResearchRecords,createResearchRecord,deleteResearchRecord } from "@/app/actions/research-records";
 import { Atom,BookOpen,Boxes,FlaskConical,FolderKanban,LayoutDashboard,Target,Workflow,ShieldCheck,Plus,Search,ArrowUpRight,Trash2,Download,Upload,ClipboardCheck,FileSpreadsheet,GitBranch,GitCommit,ClipboardList,Users,Building2,CalendarDays,ChartNoAxesCombined,History } from "lucide-react";
 type WorkspaceNavItem = readonly [string, string, typeof LayoutDashboard];
