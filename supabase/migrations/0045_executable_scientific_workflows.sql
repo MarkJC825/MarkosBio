@@ -335,7 +335,7 @@ BEGIN
     ) VALUES (
       NEW.organisation_id, NEW.id, v_step->>'key', v_step->>'title',
       v_step->>'discipline', v_step->>'stepType', v_step, v_status,
-      jsonb_build_object('dependsOn',to_jsonb(v_depends),'requires',to_jsonb(v_required),'optionalWhen',v_optional),
+      jsonb_build_array(jsonb_build_object('dependsOn',to_jsonb(v_depends),'requires',to_jsonb(v_required),'optionalWhen',v_optional)),
       CASE WHEN v_status='blocked' THEN v_reasons ELSE '[]'::jsonb END,
       v_depends, v_required, v_optional
     ) RETURNING id INTO v_step_id;
@@ -817,7 +817,7 @@ BEGIN
     v_event_type := CASE NEW.status
       WHEN 'blocked' THEN 'workflow_blocked'
       WHEN 'completed' THEN 'workflow_completed'
-      WHEN 'active' THEN CASE WHEN OLD.status='blocked' THEN 'workflow_activated' ELSE NULL END
+      WHEN 'active' THEN CASE WHEN OLD.status IN ('blocked','failed') THEN 'workflow_activated' ELSE NULL END
       WHEN 'failed' THEN 'workflow_failed'
       WHEN 'cancelled' THEN 'workflow_cancelled'
       ELSE NULL
