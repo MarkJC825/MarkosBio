@@ -64,6 +64,19 @@ export async function listResearchProjectRecordLinks(projectId: string) {
   return { ok: true as const, records: data ?? [] };
 }
 
+export async function listResearchProjectRecordLinkEvents(projectId: string) {
+  if (!uuid.test(projectId)) return { ok: false as const, message: "Invalid research project." };
+  const c = await context();
+  if ("error" in c) return { ok: false as const, message: c.error };
+  const table = c.supabase.from("research_project_record_link_events" as never) as unknown as {
+    select: (columns: string) => { eq: (column: string, value: string) => { eq: (column: string, value: string) => { order: (column: string, options: { ascending: boolean }) => { limit: (count: number) => Promise<{ data: unknown[] | null; error: unknown }> } } } }
+  };
+  const { data, error } = await table.select("*").eq("organisation_id", c.organisationId)
+    .eq("project_id", projectId).order("occurred_at", { ascending: false }).limit(100);
+  if (error) return { ok: false as const, message: "Could not load project record history." };
+  return { ok: true as const, events: data ?? [] };
+}
+
 export async function linkResearchProjectRecord(input: LinkInput) {
   if (!input || !uuid.test(input.projectId) || !uuid.test(input.recordId) ||
       !Object.prototype.hasOwnProperty.call(RECORDS, input.recordType)) {
