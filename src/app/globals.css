@@ -202,11 +202,11 @@
   .workspace-nav-group details{position:relative;border:0;padding:0}
   .workspace-nav-group summary{display:flex;align-items:center;gap:9px;white-space:nowrap;border:1px solid #2b424c;border-radius:5px;background:#101c24;padding:8px 10px;font-size:9px;letter-spacing:.35px}
   .workspace-nav-group summary:after{content:'⌄';font-size:12px;margin-left:0}
+  .workspace-nav-group details[open]{flex:0 0 calc(100vw - 24px);min-width:0}
   .workspace-nav-group details[open] summary{border-color:#5c9399;color:#e4f3f3;background:#142a31}
   .workspace-nav-group details[open] summary:after{content:'⌃'}
   .workspace-nav-group summary span{font-size:8px;margin:0;color:#8fa6af}
-  .workspace-nav-group-items{position:absolute;z-index:30;top:calc(100% + 7px);left:0;width:min(82vw,310px);max-height:min(58dvh,440px);overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:8px;border:1px solid #344c56;border-radius:8px;background:#0c151c;box-shadow:0 16px 40px #0009}
-  .workspace-nav-group:nth-child(n+4) .workspace-nav-group-items{left:auto;right:0}
+  .workspace-nav-group-items{position:static;width:100%;max-height:min(42dvh,340px);overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:1fr 1fr;gap:3px;margin-top:6px;padding:7px;border:1px solid #344c56;border-radius:8px;background:#0c151c;box-shadow:none}
   .workspace-nav{display:flex;align-items:center;gap:7px;min-width:0;padding:9px 7px;font-size:9px;line-height:1.35}
   .workspace-nav svg{flex:0 0 14px;width:14px;height:14px}
   .workspace-nav span{overflow-wrap:anywhere}
