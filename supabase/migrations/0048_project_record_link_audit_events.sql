@@ -28,6 +28,7 @@ CREATE POLICY research_project_record_link_events_member_read
   ON public.research_project_record_link_events FOR SELECT TO authenticated
   USING (private.is_org_member(organisation_id));
 REVOKE INSERT,UPDATE,DELETE,TRUNCATE ON public.research_project_record_link_events FROM anon,authenticated;
+GRANT SELECT ON public.research_project_record_link_events TO authenticated;
 
 CREATE OR REPLACE FUNCTION private.capture_research_project_record_link_event()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
