@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { ArrowRight, CheckCircle2, CircleHelp, Clock3, FolderPlus, GitBranch, History, Play, Plus, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
+import { CheckCircle2, FolderPlus, History, Play, Plus, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-modules";
 import {
   createResearchProject,
