@@ -1,57 +1,64 @@
 # Scientific execution worker and artifact contract
 
-## What is implemented
+## Implemented worker adapters
 
-Migrations 0033–0036 add:
-- bounded retry counters, priority, availability time, worker lease owner/expiry, heartbeat and progress fields to scientific_engine_jobs;
-- append-only organisation-scoped job lifecycle events;
-- atomic queue claiming using PostgreSQL row locks and SKIP LOCKED;
-- lease expiry recovery with bounded exponential backoff;
-- service-role-only PostgREST RPCs for claiming, heartbeat and completion;
-- an engine allow-list claim function so a CPU worker cannot claim GPU/MD jobs it does not support;
-- a private scientific-artifacts Storage bucket with organisation-scoped object policies.
+The dedicated worker process is implemented in `services/scientific-worker` and built from its Dockerfile. It polls the durable scientific job ledger, claims only its configured engine allow-list, renews worker leases, records lifecycle progress and persists output artifacts to the private `scientific-artifacts` bucket.
 
-The SQL lifecycle was exercised against the connected Supabase project with a temporary job: claim, heartbeat, completion, event history, lease expiry recovery and worker-only RPC privileges passed. Test rows were deleted after the check.
+The current CPU worker code includes these adapters:
 
-## CPU worker adapters
+1. **AlphaFold DB retrieval** (`alphafold_retrieval`): retrieves an existing UniProt-linked model from AlphaFold Protein Structure Database. This is database retrieval, not de novo folding.
+2. **Ligand preparation** (`ligand_preparation`): calls the configured RDKit chemistry service to analyse SMILES and request a 3D MolBlock conformer. The MolBlock is not docking-ready PDBQT.
+3. **AutoDock Vina** (`autodock_vina`): calls the configured chemistry service for docking when prepared receptor and ligand PDBQT inputs and a reviewed binding-site box are supplied.
+4. **ESMFold** (`protein_structure_prediction`): submits a validated protein sequence to the public ESM Atlas inference API and stores the returned PDB model. This is externally hosted inference, not a MARKOS BIO GPU deployment.
+5. **IEDB B-cell analysis** (`iedb_bcell`): calls the IEDB Analysis Resource B-cell endpoint and stores per-residue scores and predicted linear regions.
+6. **IEDB MHC processing and MHC-NP** (`iedb_processing`, `iedb_mhcnp`): calls the corresponding IEDB Tools API endpoints and stores returned prediction tables.
+7. **Population coverage estimate** (`population_coverage`): runs MARKOS BIO's explicitly labelled Hardy-Weinberg independent-locus approximation using researcher-supplied HLA frequency data. This is not the official IEDB Population Coverage implementation.
+8. **OpenMM molecular dynamics** (`molecular_dynamics`): runs bounded CPU MD for a supplied, already parameterised Amber prmtop/inpcrd system. It does not parameterise ligands, prepare systems, select force fields for the researcher or validate a production MD protocol.
 
-The worker container at services/scientific-worker supports:
-1. AlphaFold DB retrieval by UniProt accession, including downloading PDB coordinate files and registering them as private research artifacts.
-2. RDKit ligand graph analysis and 3D MolBlock conformer generation through the existing RDKit service.
-3. AutoDock Vina execution for already prepared receptor and ligand PDBQT inputs, with pose-file persistence.
+The IEDB Next-Generation Tools MHC class I/II pipeline used by the interactive immunoinformatics workspace is a separate synchronous submit/retrieve integration. Saving its result creates a persistent immunoinformatics analysis record; the worker's IEDB adapters are separate job-ledger pathways.
 
-It does not perform de novo structure prediction, MHC/epitope prediction, full ligand/receptor PDBQT preparation or molecular dynamics. The IEDB workflow remains a separate external prediction submission. These unsupported job types are deliberately not claimed by the CPU worker.
+## Worker deployment configuration
 
-## Required worker deployment configuration
+Required server-side environment variables:
 
-A separate worker process requires:
-- SUPABASE_URL
-- SUPABASE_SERVICE_ROLE_KEY
-- SCIENTIFIC_WORKER_ID
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `SCIENTIFIC_WORKER_ID` (optional in code; a unique ID is generated when omitted, but an explicit stable service identity is recommended)
 
-Optional:
-- CHEMISTRY_SERVICE_URL and CHEMISTRY_SERVICE_TOKEN
-- DOCKING_SERVICE_URL and DOCKING_SERVICE_TOKEN
+Optional variables:
 
-The service-role key must only exist in the worker's server-side secret store. Never add it to NEXT_PUBLIC variables, source control, client code or logs.
+- `SCIENTIFIC_WORKER_LEASE_SECONDS` (default 600; bounded 60–3600)
+- `SCIENTIFIC_WORKER_POLL_SECONDS` (default 10; minimum 2)
+- `LOG_LEVEL`
+- `CHEMISTRY_SERVICE_URL`
+- `CHEMISTRY_SERVICE_TOKEN`
 
-The worker has not been deployed. The current Railway project contains the RDKit service only. A continuously polling worker can consume compute, so it has not been provisioned without a verified no-cost allowance. The worker code and Dockerfile are ready for deployment once the current plan and resource impact are confirmed.
+The chemistry service URL and token are required for the ligand-preparation and Vina adapters. Vina uses the same chemistry service endpoint; there are no separate `DOCKING_SERVICE_URL` or `DOCKING_SERVICE_TOKEN` reads in the current worker implementation.
 
-## Artifact storage
+The Supabase service-role key must exist only in the worker's server-side secret store. Never add it to `NEXT_PUBLIC` variables, source control, client code or logs.
 
-The private bucket is scientific-artifacts. Object paths are:
-organisation UUID / programme UUID or unassigned / job UUID / filename.
+## Deployment status
 
-The database artifact registry stores the source job, programme, checksum, MIME type, size and provenance. Authenticated access is scoped by the organisation UUID in the object path. The worker uploads files and then creates their research_artifacts row.
+The Docker worker code is present in the repository, but it is not currently deployed. The production Railway project has the RDKit chemistry service only. The worker needs a separate Railway service pointed at this repository and the `services/scientific-worker` root directory (Dockerfile build, no public HTTP domain required). A continuously polling worker consumes compute while running. Provision it only after reviewing the account's available resources and cost implications.
 
-## Operational boundaries
+## Queue and artifact guarantees
+
+Migrations 0033–0036 add bounded retries, priority, availability time, worker leases, heartbeat and progress fields; append-only organisation-scoped job lifecycle events; atomic queue claiming using PostgreSQL row locks and `SKIP LOCKED`; lease-expiry recovery; service-role-only worker RPCs; engine allow-list claiming; and a private organisation-scoped artifact bucket.
+
+The worker stores artifacts under:
+
+`organisation UUID / programme UUID or unassigned / job UUID / filename`
+
+The artifact registry records source job, programme, checksum, MIME type, size and provenance. A job is marked successful only after its adapter returns and artifact persistence completes. A worker that loses its lease cannot successfully complete the job.
+
+## Operational and scientific boundaries
 
 - A queued job is not evidence that an engine has run.
-- A job can only be marked succeeded after an adapter returns successfully and output metadata/artifacts are persisted.
-- Worker lease loss prevents stale workers from writing a completion result.
-- Expired leases are recoverable; the worker must not blindly resubmit a timed-out upstream call.
 - AlphaFold DB retrieval is not de novo prediction.
+- ESMFold uses a public external inference endpoint and is subject to its availability and limits.
 - RDKit conformers are not docking-ready PDBQT.
-- Vina requires prepared PDBQT inputs and a reviewed binding-site box.
-- Docking scores are approximate computational estimates, not measured affinities or proof of efficacy.
-- MD and wet-lab experiments require separate specialist engines, facilities, personnel, approvals and validated methods.
+- Vina requires prepared PDBQT inputs and a reviewed binding-site box. Docking scores are approximate computational estimates, not measured affinities or proof of efficacy.
+- IEDB predictions are hypotheses and do not establish antigen processing, immunogenicity, clinical protection or vaccine efficacy.
+- Population coverage depends on supplied frequency data and modelling assumptions; it is not the official IEDB method.
+- OpenMM requires a fully parameterised Amber system. A stable trajectory, RMSD or potential-energy value does not establish binding affinity, efficacy, safety or biological function.
+- GPU-scale structure prediction, broad immunoinformatics workflows, full ligand/receptor preparation and wet-lab experiments require separate specialist engines, facilities, personnel, approvals and validated methods.
