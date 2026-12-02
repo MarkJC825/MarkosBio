@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import type { Database } from "@/lib/supabase/database.types";
 
 const RECORDS = {
   programme: { table: "programmes", fk: "programme_record_id", label: "name", versionType: "programmes" },
@@ -56,7 +57,8 @@ export async function listResearchProjectRecordLinks(projectId: string) {
   if (!uuid.test(projectId)) return { ok: false as const, message: "Invalid research project." };
   const c = await context();
   if ("error" in c) return { ok: false as const, message: c.error };
-  const { data, error } = await c.supabase.from("research_project_record_links").select("*")
+  const linkTable = c.supabase.from("research_project_record_links" as never) as unknown as { select: (columns: string) => { eq: (column: string, value: string) => { eq: (column: string, value: string) => { order: (column: string, options: { ascending: boolean }) => Promise<{ data: unknown[] | null; error: unknown }> } } } };
+  const { data, error } = await linkTable.select("*")
     .eq("organisation_id", c.organisationId).eq("project_id", projectId).order("created_at", { ascending: false });
   if (error) return { ok: false as const, message: "Could not load linked scientific records." };
   return { ok: true as const, records: data ?? [] };
@@ -124,7 +126,8 @@ export async function linkResearchProjectRecord(input: LinkInput) {
     rationale: input.rationale?.trim() || null, linked_by: c.user.id,
     [config.fk]: input.recordId,
   };
-  const { data, error } = await (c.supabase as any).from("research_project_record_links").insert(row).select("*").single();
+  const linkTable = (c.supabase as any).from("research_project_record_links");
+  const { data, error } = await linkTable.insert(row).select("*").single();
   if (error) return { ok: false as const, message: error.code === "23505" ? "This record is already linked to the selected project." : "Could not link this scientific record. Verify the record and workflow context." };
   revalidatePath("/research-projects");
   revalidatePath("/research-reporting");
@@ -136,7 +139,8 @@ export async function unlinkResearchProjectRecord(linkId: string) {
   const c = await context();
   if ("error" in c) return { ok: false as const, message: c.error };
   if (!["owner", "admin", "principal_investigator"].includes(c.role)) return { ok: false as const, message: "Only workspace leads can remove project record links." };
-  const { data, error } = await c.supabase.from("research_project_record_links").delete()
+  const linkTable = c.supabase.from("research_project_record_links" as never) as unknown as { delete: () => { eq: (column: string, value: string) => { eq: (column: string, value: string) => { select: (columns: string) => { maybeSingle: () => Promise<{ data: { id: string } | null; error: unknown }> } } } } };
+  const { data, error } = await linkTable.delete()
     .eq("id", linkId).eq("organisation_id", c.organisationId).select("id").maybeSingle();
   if (error || !data) return { ok: false as const, message: "Project record link not found or removal not permitted." };
   revalidatePath("/research-projects");
