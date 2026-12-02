@@ -699,7 +699,11 @@ BEGIN
   IF NEW.input_refs IS DISTINCT FROM OLD.input_refs
      OR NEW.output_refs IS DISTINCT FROM OLD.output_refs
      OR NEW.engine_job_id IS DISTINCT FROM OLD.engine_job_id THEN
-    IF NOT private.has_org_role(NEW.organisation_id,ARRAY['owner','admin','principal_investigator','researcher']) THEN
+    IF NEW.step_type='review' THEN
+      IF NOT private.has_org_role(NEW.organisation_id,ARRAY['owner','admin','principal_investigator','researcher','reviewer']) THEN
+        RAISE EXCEPTION 'Your organisation role cannot attach review evidence';
+      END IF;
+    ELSIF NOT private.has_org_role(NEW.organisation_id,ARRAY['owner','admin','principal_investigator','researcher']) THEN
       RAISE EXCEPTION 'Your organisation role cannot attach workflow inputs or outputs';
     END IF;
   END IF;
