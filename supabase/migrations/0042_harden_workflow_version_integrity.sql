@@ -8,7 +8,7 @@ alter table public.scientific_workflow_templates
 
 alter table public.scientific_workflow_instances
   drop constraint if exists scientific_workflow_instances_template_id_fkey,
-  drop constraint if exists scientific_workflow_instances_project_id_template_key_template_version_id_key;
+  drop constraint if exists scientific_workflow_instances_project_id_template_key_templ_key;
 
 alter table public.scientific_workflow_instances
   add constraint scientific_workflow_instances_template_version_fk
@@ -61,6 +61,12 @@ $$;
 create trigger scientific_workflow_templates_immutable
   before update or delete on public.scientific_workflow_templates
   for each row execute function public.guard_scientific_workflow_template_version();
+
+-- Workflow event rows are authoritative audit history. Do not permit direct
+-- client inserts: state transitions must be written atomically by a trusted
+-- server-side workflow transition function. service_role bypasses RLS.
+drop policy if exists scientific_workflow_events_researcher_insert on public.scientific_workflow_events;
+revoke insert, update, delete on public.scientific_workflow_events from authenticated;
 
 comment on constraint scientific_workflow_instances_template_version_fk
   on public.scientific_workflow_instances is
