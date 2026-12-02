@@ -33,6 +33,22 @@ type IedbResultTable = {
   columns: { name: string; displayName: string; description: string; dataType: string; source: string; hidden: boolean }[];
   rows: unknown[][];
 };
+function findIedbColumn(columns: IedbResultTable["columns"], kind: "peptide" | "rank" | "position" | "allele" | "score" | "affinity", method = "netmhcpan_el") {
+  const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  const fields = columns.map(column => ({ name: normalize(column.name), display: normalize(column.displayName) }));
+  const exact = (candidate: string) => fields.findIndex(field => field.name === candidate || field.display === candidate);
+  if (kind === "peptide") { for (const candidate of ["peptide", "peptide_sequence", "sequence"]) { const index = exact(candidate); if (index >= 0) return index; } return -1; }
+  if (kind === "rank") {
+    const predictor = normalize(method);
+    for (const candidate of [predictor + "_percentile", "binding_" + predictor + "_percentile", "median_percentile", "percentile", "percentile_rank", "binding_percentile"]) { const index = exact(candidate); if (index >= 0) return index; }
+    return fields.findIndex(field => /(^|_)percentile($|_)/.test(field.name) || /(^|_)percentile($|_)/.test(field.display));
+  }
+  if (kind === "position") { for (const candidate of ["start", "position", "start_position", "peptide_start"]) { const index = exact(candidate); if (index >= 0) return index; } return -1; }
+  if (kind === "allele") { for (const candidate of ["allele", "hla_allele"]) { const index = exact(candidate); if (index >= 0) return index; } return fields.findIndex(field => /(^|_)allele($|_)/.test(field.name)); }
+  if (kind === "score") { const predictor = normalize(method); for (const candidate of [predictor + "_score", "binding_" + predictor + "_score", "score", "el_score", "prediction_score"]) { const index = exact(candidate); if (index >= 0) return index; } return -1; }
+  return fields.findIndex(field => /ic50|affinity/.test(field.name + " " + field.display));
+}
+
 type ChemistryResult = {
   submitted_smiles: string; canonical_isomeric_smiles: string; canonical_smiles: string;
   inchi: string | null; inchikey: string | null; formula: string;
@@ -397,13 +413,12 @@ export default function OutbreakDemonstrationPage() {
               <div className="outbreak-iedb-section-heading"><b>Predicted peptide fragments</b><span>Actual IEDB output · {peptideRowCount} peptide–allele rows</span></div>
               <p>Each row represents a peptide prediction for an allele. The returned columns identify peptide sequence, position, HLA allele, EL score and percentile rank where supplied by IEDB. Lower percentile ranks generally indicate stronger predicted binding; EL scores are model scores, not probabilities.</p>
               {peptideTables.map((table, tableIndex) => {
-                const columnIndex = (pattern: RegExp) => table.columns.findIndex(column => pattern.test(column.name + " " + column.displayName));
-                const peptideIndex = columnIndex(/peptide|sequence/i);
-                const positionIndex = columnIndex(/start|position/i);
-                const alleleIndex = columnIndex(/hla|allele/i);
-                const rankIndex = columnIndex(/percentile.*rank|rank.*percentile/i);
-                const scoreIndex = columnIndex(/el.*score|prediction.*score|score/i);
-                const affinityIndex = columnIndex(/ic50|affinity|nm\b/i);
+                const peptideIndex = findIedbColumn(table.columns, "peptide", iedbJob?.toolName);
+                const positionIndex = findIedbColumn(table.columns, "position", iedbJob?.toolName);
+                const alleleIndex = findIedbColumn(table.columns, "allele", iedbJob?.toolName);
+                const rankIndex = findIedbColumn(table.columns, "rank", iedbJob?.toolName);
+                const scoreIndex = findIedbColumn(table.columns, "score", iedbJob?.toolName);
+                const affinityIndex = findIedbColumn(table.columns, "affinity", iedbJob?.toolName);
                 const rankedRows = table.rows.map((row, index) => ({
                   row, index,
                   rank: rankIndex >= 0 ? Number(String(row[rankIndex] ?? "").replace("%", "").trim()) : Number.NaN
