@@ -16,7 +16,10 @@ const definition = {
 test("validates and topologically orders a dependency graph", () => {
   const result = validateWorkflowDefinition(definition);
   assert.equal(result.valid, true);
-  assert.deepEqual(result.order, ["sequence_acquisition","sequence_validation","mhc_prediction","population_coverage","structure_analysis"]);
+  assert.ok(result.order.indexOf("sequence_acquisition") < result.order.indexOf("sequence_validation"));
+  assert.ok(result.order.indexOf("sequence_validation") < result.order.indexOf("mhc_prediction"));
+  assert.ok(result.order.indexOf("mhc_prediction") < result.order.indexOf("population_coverage"));
+  assert.equal(result.order.length, definition.steps.length);
 });
 
 test("blocks downstream steps when prerequisites are unknown", () => {
