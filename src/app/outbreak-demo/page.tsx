@@ -104,38 +104,9 @@ export default function OutbreakDemonstrationPage() {
       if (state.initialized) {
         const sequence = state.sequences[0];
         if (sequence) setProteinRecordId(sequence.id);
-        const job = state.jobs[0];
-        if (job?.external_result_id) {
-          const parameters = (job.tool_parameters ?? {}) as Record<string, unknown>;
-          const allelesFromDb = String(job.hla_allele ?? parameters.alleles ?? "");
-          setIedbJob({
-            resultId: job.external_result_id,
-            pipelineId: job.external_pipeline_id ?? "",
-            toolName: job.tool_name,
-            toolVersion: job.tool_version ?? "",
-            analysisType: job.analysis_type,
-            inputSequenceSha256: job.input_sequence_sha256 ?? "",
-            toolParameters: parameters,
-            alleles: allelesFromDb
-          });
-          setIedbStatus(job.result_status);
-          setIedbSaved(job.review_status === "reviewed");
-          const restored = await getIedbMhcResult(job.external_result_id);
-          if (!active) return;
-          if (restored.ok) {
-            const persisted = await updatePhaseFiveIedbResult({
-              resultId: job.external_result_id, status: restored.status,
-              payload: restored.payload as Record<string, unknown>
-            });
-            if (active && persisted.ok) {
-              setIedbPayload(restored.payload);
-              setIedbTables(restored.tables ?? []);
-              setIedbStatus(restored.status);
-            }
-          } else if (job.prediction_result) {
-            setIedbPayload(job.prediction_result);
-          }
-        }
+        // Historical IEDB jobs remain persisted in the programme, but are not
+        // silently attached to a fresh demo session. A result appears only after
+        // the researcher explicitly submits and retrieves that job.
       }
       if (active) setInitializing(false);
     }
@@ -148,8 +119,16 @@ export default function OutbreakDemonstrationPage() {
     const isProtein = kind === "protein";
     const input = isProtein ? protein : nucleotide;
     const endpoint = isProtein ? "/api/biology/sequence/validate" : "/api/biology/nucleotide/validate";
-    if (isProtein) setProteinResult(null); else setNucleotideResult(null);
-    if (isProtein) setSequenceBusy(true); else setSequenceBusy(true);
+    if (isProtein) {
+      setProteinResult(null);
+      setProteinRecordId("");
+      setIedbJob(null);
+      setIedbStatus("");
+      setIedbPayload(null);
+      setIedbTables([]);
+      setIedbSaved(false);
+    } else setNucleotideResult(null);
+    setSequenceBusy(true);
     try {
       const response = await fetch(endpoint, {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -215,7 +194,7 @@ export default function OutbreakDemonstrationPage() {
 
   async function runIedb() {
     if (!proteinRecordId) { setError("Save the validated synthetic protein record before submitting an IEDB job."); return; }
-    setError(""); setNotice(""); setIedbPayload(null); setIedbTables([]); setIedbSaved(false); setIedbBusy(true);
+    setError(""); setNotice(""); setIedbJob(null); setIedbStatus("submitting"); setIedbPayload(null); setIedbTables([]); setIedbSaved(false); setIedbBusy(true);
     const result = await submitIedbMhcPrediction({
       biologicalRecordId: proteinRecordId, analysisType: iedbClass, alleles,
       peptideLengthMin: Number(peptideMin), peptideLengthMax: Number(peptideMax)
@@ -376,13 +355,43 @@ export default function OutbreakDemonstrationPage() {
               <div className="outbreak-iedb-section-heading"><b>Predicted peptide fragments</b><span>Actual IEDB output · {peptideRowCount} peptide–allele rows</span></div>
               <p>Each row represents a peptide prediction for an allele. The returned columns identify peptide sequence, position, HLA allele, EL score and percentile rank where supplied by IEDB. Lower percentile ranks generally indicate stronger predicted binding; EL scores are model scores, not probabilities.</p>
               {peptideTables.map((table, tableIndex) => {
-                const visibleColumns = table.columns.map((column, index) => ({ ...column, index })).filter(column => !column.hidden);
+                const columnIndex = (pattern: RegExp) => table.columns.findIndex(column => pattern.test(column.name + " " + column.displayName));
+                const peptideIndex = columnIndex(/peptide|sequence/i);
+                const positionIndex = columnIndex(/start|position/i);
+                const alleleIndex = columnIndex(/hla|allele/i);
+                const rankIndex = columnIndex(/percentile.*rank|rank.*percentile/i);
+                const scoreIndex = columnIndex(/el.*score|prediction.*score|score/i);
+                const affinityIndex = columnIndex(/ic50|affinity|nm\b/i);
+                const rankedRows = table.rows.map((row, index) => ({
+                  row, index,
+                  rank: rankIndex >= 0 ? Number(String(row[rankIndex] ?? "").replace("%", "").trim()) : Number.NaN
+                }));
+                if (rankIndex >= 0) rankedRows.sort((a, b) =>
+                  (Number.isFinite(a.rank) ? a.rank : Number.POSITIVE_INFINITY) -
+                  (Number.isFinite(b.rank) ? b.rank : Number.POSITIVE_INFINITY) || a.index - b.index
+                );
+                const shortlist = rankedRows.slice(0, 10);
+                const compactColumns = [
+                  { label: "Peptide", index: peptideIndex },
+                  { label: "Position", index: positionIndex },
+                  { label: "HLA allele", index: alleleIndex },
+                  { label: "Percentile rank", index: rankIndex },
+                  { label: "Prediction score", index: scoreIndex },
+                  { label: "Binding affinity", index: affinityIndex }
+                ].filter(column => column.index >= 0);
                 return <section className="outbreak-iedb-table-card" key={table.type + "-" + tableIndex}>
-                  <div className="outbreak-iedb-table-heading"><b>Peptide prediction table</b><span>{table.rows.length} rows · {visibleColumns.length} columns</span></div>
+                  <div className="outbreak-iedb-table-heading"><b>{rankIndex >= 0 ? "Top predicted binders" : "Peptide predictions"}</b><span>{rankIndex >= 0 ? "Top 10 · lowest percentile rank first" : "First 10 rows · no percentile-rank field found"} · {table.rows.length.toLocaleString()} total rows</span></div>
+                  <p>{rankIndex >= 0 ? "Prioritised by IEDB percentile rank only. Lower values indicate stronger predicted binding within the selected predictor; this is not a measure of immunogenicity." : "IEDB did not return a recognised percentile-rank field, so candidates are not automatically ranked. These rows are shown in their original order."}</p>
                   <div className="outbreak-iedb-table-scroll"><table>
-                    <thead><tr>{visibleColumns.map(column => <th key={column.name || column.index} title={column.description}>{column.displayName}</th>)}</tr></thead>
-                    <tbody>{table.rows.map((row, rowIndex) => <tr key={rowIndex}>{visibleColumns.map(column => <td key={column.name || column.index}>{row[column.index] === null || row[column.index] === undefined || row[column.index] === "" ? "—" : String(row[column.index])}</td>)}</tr>)}</tbody>
+                    <thead><tr><th>Display order</th>{compactColumns.map(column => <th key={column.label}>{column.label}</th>)}</tr></thead>
+                    <tbody>{shortlist.map((item, displayIndex) => <tr key={item.index}><td>{rankIndex >= 0 ? displayIndex + 1 : item.index + 1}</td>{compactColumns.map(column => <td key={column.label}>{item.row[column.index] === null || item.row[column.index] === undefined || item.row[column.index] === "" ? "—" : String(item.row[column.index])}</td>)}</tr>)}</tbody>
                   </table></div>
+                  <details><summary>View complete peptide dataset · {table.rows.length.toLocaleString()} rows · {table.columns.filter(column => !column.hidden).length} source columns</summary>
+                    <div className="outbreak-iedb-table-scroll"><table>
+                      <thead><tr>{table.columns.map((column, index) => ({ ...column, index })).filter(column => !column.hidden).map(column => <th key={column.name || column.index} title={column.description}>{column.displayName}</th>)}</tr></thead>
+                      <tbody>{table.rows.map((row, rowIndex) => <tr key={rowIndex}>{table.columns.map((column, index) => ({ ...column, index })).filter(column => !column.hidden).map(column => <td key={column.name || column.index}>{row[column.index] === null || row[column.index] === undefined || row[column.index] === "" ? "—" : String(row[column.index])}</td>)}</tr>)}</tbody>
+                    </table></div>
+                  </details>
                 </section>;
               })}
             </section>}
