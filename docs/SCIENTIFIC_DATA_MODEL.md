@@ -15,7 +15,8 @@ The production schema includes the therapeutic-discovery core, disease investiga
 - **Scientific engine execution:** submitted to independently deployed compute services through the durable scientific job ledger. A queued job is not evidence that execution completed.
 - **Workflow definitions and runs:** versioned templates, project/workflow instances, typed steps and append-only transition events are stored in PostgreSQL. Published template versions are immutable and instances pin their definition snapshot.
 - **Legacy routes:** `/programme-governance` and `/stage-gates` redirect to the persisted `/research-governance` workspace. The candidate dossier is loaded through authenticated server actions and exports a client-generated JSON snapshot; it is not a separate local-storage database.
-- **Browser state:** transient interface state (filters, open panels, unsaved form values) is not a system of record. Do not persist authoritative scientific records only in browser storage.
+- **Local prototype data:** the legacy DemoProvider still persists explicitly local-mode prototype records in browser localStorage and supports JSON import/export. These records are browser-local, not shared, not the production system of record and must not be used for confidential, patient-identifiable or regulated research data. Persisted programme and registry modules explicitly use Supabase mode; local-mode modules must remain visibly labelled as such.
+- **Transient browser state:** filters, open panels and unsaved form values are interface state, not authoritative research records.
 
 Do not use the development workspace for confidential, patient-identifiable or regulated research data until institutional security, backup/restore, retention, access review and operational controls have been completed.
 
