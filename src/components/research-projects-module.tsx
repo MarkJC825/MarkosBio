@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { CheckCircle2, FolderPlus, History, Play, Plus, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-modules";
+import { ResearchProjectRecordLinks } from "@/components/research-project-record-links";
 import {
   createResearchProject,
   getProjectWorkflowDetails,
