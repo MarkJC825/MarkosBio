@@ -31,8 +31,16 @@ def request(url, method="GET", body=None, headers=None, timeout=90):
         h["Content-Type"] = "application/json"
     h.update(headers or {})
     req = urllib.request.Request(url, data=data, headers=h, method=method)
-    with urllib.request.urlopen(req, timeout=timeout) as res:
-        raw = res.read(50 * 1024 * 1024 + 1)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as res:
+            raw = res.read(50 * 1024 * 1024 + 1)
+    except urllib.error.HTTPError as exc:
+        # Preserve upstream diagnostics (especially private artifact-storage errors)
+        # without exposing request headers or bearer credentials in the job ledger.
+        detail = exc.read(4096).decode("utf-8", errors="replace").strip()
+        host = urllib.parse.urlparse(url).hostname or "upstream service"
+        suffix = (": " + detail[:1200]) if detail else ""
+        raise RuntimeError(f"HTTP {exc.code} from {host}{suffix}") from None
     if len(raw) > 50 * 1024 * 1024:
         raise RuntimeError("Response exceeds 50 MB artifact limit.")
     return raw
