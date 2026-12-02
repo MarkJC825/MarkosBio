@@ -572,11 +572,11 @@ BEGIN
   IF ROW(
     NEW.organisation_id,NEW.workflow_instance_id,NEW.step_key,NEW.title,
     NEW.discipline,NEW.step_type,NEW.definition_snapshot,NEW.depends_on,
-    NEW.required_facts,NEW.optional_when,NEW.prerequisite_snapshot
+    NEW.required_facts,NEW.optional_when,NEW.prerequisite_snapshot,NEW.created_at
   ) IS DISTINCT FROM ROW(
     OLD.organisation_id,OLD.workflow_instance_id,OLD.step_key,OLD.title,
     OLD.discipline,OLD.step_type,OLD.definition_snapshot,OLD.depends_on,
-    OLD.required_facts,OLD.optional_when,OLD.prerequisite_snapshot
+    OLD.required_facts,OLD.optional_when,OLD.prerequisite_snapshot,OLD.created_at
   ) THEN
     RAISE EXCEPTION 'Workflow step identity and definition snapshot are immutable';
   END IF;
