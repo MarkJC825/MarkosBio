@@ -17,7 +17,7 @@ export type Database = {
       assay_results: {
         Row: {
           analysis_method: string | null
-          assay_conditions: Json
+          assay_conditions: NonNullable<Json>
           compound_id: string | null
           control_role: string
           created_at: string
@@ -40,9 +40,10 @@ export type Database = {
           value_numeric: number | null
           value_text: string | null
         }
+        ComputedFields: never
         Insert: {
           analysis_method?: string | null
-          assay_conditions?: Json
+          assay_conditions?: NonNullable<Json>
           compound_id?: string | null
           control_role?: string
           created_at?: string
@@ -67,7 +68,7 @@ export type Database = {
         }
         Update: {
           analysis_method?: string | null
-          assay_conditions?: Json
+          assay_conditions?: NonNullable<Json>
           compound_id?: string | null
           control_role?: string
           created_at?: string
@@ -92,11 +93,11 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "assay_results_compound_id_fkey"
-            columns: ["compound_id"]
+            foreignKeyName: "assay_results_compound_same_org_fk"
+            columns: ["compound_id", "organisation_id"]
             isOneToOne: false
             referencedRelation: "compounds"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "organisation_id"]
           },
           {
             foreignKeyName: "assay_results_experiment_id_fkey"
@@ -120,18 +121,18 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "assay_results_programme_id_fkey"
-            columns: ["programme_id"]
+            foreignKeyName: "assay_results_programme_same_org_fk"
+            columns: ["programme_id", "organisation_id"]
             isOneToOne: false
             referencedRelation: "programmes"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "organisation_id"]
           },
           {
-            foreignKeyName: "assay_results_target_id_fkey"
-            columns: ["target_id"]
+            foreignKeyName: "assay_results_target_same_org_fk"
+            columns: ["target_id", "organisation_id"]
             isOneToOne: false
             referencedRelation: "targets"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "organisation_id"]
           },
         ]
       }
@@ -139,17 +140,18 @@ export type Database = {
         Row: {
           action: string
           actor_id: string | null
-          change_summary: Json
+          change_summary: NonNullable<Json>
           entity_id: string | null
           entity_type: string
           id: string
           occurred_at: string
           organisation_id: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id?: string | null
-          change_summary?: Json
+          change_summary?: NonNullable<Json>
           entity_id?: string | null
           entity_type: string
           id?: string
@@ -159,7 +161,7 @@ export type Database = {
         Update: {
           action?: string
           actor_id?: string | null
-          change_summary?: Json
+          change_summary?: NonNullable<Json>
           entity_id?: string | null
           entity_type?: string
           id?: string
@@ -176,51 +178,154 @@ export type Database = {
           },
         ]
       }
+      biological_records: {
+        Row: {
+          accession: string | null
+          content_text: string
+          created_at: string
+          created_by: string | null
+          disease_investigation_id: string | null
+          gene_symbol: string | null
+          id: string
+          label: string
+          organisation_id: string
+          organism: string | null
+          programme_id: string | null
+          record_type: string
+          retrieved_at: string | null
+          sha256: string
+          source_name: string | null
+          source_url: string | null
+          source_version: string | null
+          target_id: string | null
+          updated_at: string
+          validation_method: string
+          validation_summary: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          accession?: string | null
+          content_text: string
+          created_at?: string
+          created_by?: string | null
+          disease_investigation_id?: string | null
+          gene_symbol?: string | null
+          id?: string
+          label: string
+          organisation_id: string
+          organism?: string | null
+          programme_id?: string | null
+          record_type: string
+          retrieved_at?: string | null
+          sha256: string
+          source_name?: string | null
+          source_url?: string | null
+          source_version?: string | null
+          target_id?: string | null
+          updated_at?: string
+          validation_method: string
+          validation_summary?: NonNullable<Json>
+        }
+        Update: {
+          accession?: string | null
+          content_text?: string
+          created_at?: string
+          created_by?: string | null
+          disease_investigation_id?: string | null
+          gene_symbol?: string | null
+          id?: string
+          label?: string
+          organisation_id?: string
+          organism?: string | null
+          programme_id?: string | null
+          record_type?: string
+          retrieved_at?: string | null
+          sha256?: string
+          source_name?: string | null
+          source_url?: string | null
+          source_version?: string | null
+          target_id?: string | null
+          updated_at?: string
+          validation_method?: string
+          validation_summary?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "biological_records_disease_investigation_id_organisation_i_fkey"
+            columns: ["disease_investigation_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "disease_investigations"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "biological_records_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "biological_records_programme_id_organisation_id_fkey"
+            columns: ["programme_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "programmes"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "biological_records_target_id_organisation_id_fkey"
+            columns: ["target_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "targets"
+            referencedColumns: ["id", "organisation_id"]
+          },
+        ]
+      }
       candidate_assessments: {
         Row: {
           assessment_stage: string
           compound_id: string
           created_at: string
           decision: string
-          evidence_summary: Json
+          evidence_summary: NonNullable<Json>
           id: string
-          known_liabilities: Json
+          known_liabilities: NonNullable<Json>
           organisation_id: string
           programme_id: string
           rationale: string
           reviewed_at: string | null
           reviewed_by: string | null
-          unresolved_questions: Json
+          unresolved_questions: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           assessment_stage: string
           compound_id: string
           created_at?: string
           decision: string
-          evidence_summary?: Json
+          evidence_summary?: NonNullable<Json>
           id?: string
-          known_liabilities?: Json
+          known_liabilities?: NonNullable<Json>
           organisation_id: string
           programme_id: string
           rationale: string
           reviewed_at?: string | null
           reviewed_by?: string | null
-          unresolved_questions?: Json
+          unresolved_questions?: NonNullable<Json>
         }
         Update: {
           assessment_stage?: string
           compound_id?: string
           created_at?: string
           decision?: string
-          evidence_summary?: Json
+          evidence_summary?: NonNullable<Json>
           id?: string
-          known_liabilities?: Json
+          known_liabilities?: NonNullable<Json>
           organisation_id?: string
           programme_id?: string
           rationale?: string
           reviewed_at?: string | null
           reviewed_by?: string | null
-          unresolved_questions?: Json
+          unresolved_questions?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -272,6 +377,7 @@ export type Database = {
           limitations: string | null
           organisation_id: string
         }
+        ComputedFields: never
         Insert: {
           compound_id: string
           confidence?: string
@@ -359,6 +465,7 @@ export type Database = {
           submitted_smiles: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           canonical_smiles?: string | null
           created_at?: string
@@ -435,6 +542,211 @@ export type Database = {
           },
         ]
       }
+      diagnostic_research_records: {
+        Row: {
+          analytical_sample_count: number | null
+          analytical_sensitivity: number | null
+          analytical_specificity: number | null
+          analytical_study_design: string | null
+          assay_format: string | null
+          biomarker_name: string
+          biomarker_type: string
+          clinical_sample_count: number | null
+          clinical_sensitivity: number | null
+          clinical_specificity: number | null
+          clinical_validation_reference: string | null
+          clinical_validation_status: string
+          confidence_interval: string | null
+          created_at: string
+          created_by: string | null
+          disease_investigation_id: string | null
+          evidence_class: string
+          id: string
+          limit_of_detection: string | null
+          limitations: string | null
+          organisation_id: string
+          organism: string | null
+          programme_id: string | null
+          reference_method: string | null
+          source_references: string | null
+          specimen_type: string | null
+          target_record_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          analytical_sample_count?: number | null
+          analytical_sensitivity?: number | null
+          analytical_specificity?: number | null
+          analytical_study_design?: string | null
+          assay_format?: string | null
+          biomarker_name: string
+          biomarker_type?: string
+          clinical_sample_count?: number | null
+          clinical_sensitivity?: number | null
+          clinical_specificity?: number | null
+          clinical_validation_reference?: string | null
+          clinical_validation_status?: string
+          confidence_interval?: string | null
+          created_at?: string
+          created_by?: string | null
+          disease_investigation_id?: string | null
+          evidence_class?: string
+          id?: string
+          limit_of_detection?: string | null
+          limitations?: string | null
+          organisation_id: string
+          organism?: string | null
+          programme_id?: string | null
+          reference_method?: string | null
+          source_references?: string | null
+          specimen_type?: string | null
+          target_record_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          analytical_sample_count?: number | null
+          analytical_sensitivity?: number | null
+          analytical_specificity?: number | null
+          analytical_study_design?: string | null
+          assay_format?: string | null
+          biomarker_name?: string
+          biomarker_type?: string
+          clinical_sample_count?: number | null
+          clinical_sensitivity?: number | null
+          clinical_specificity?: number | null
+          clinical_validation_reference?: string | null
+          clinical_validation_status?: string
+          confidence_interval?: string | null
+          created_at?: string
+          created_by?: string | null
+          disease_investigation_id?: string | null
+          evidence_class?: string
+          id?: string
+          limit_of_detection?: string | null
+          limitations?: string | null
+          organisation_id?: string
+          organism?: string | null
+          programme_id?: string | null
+          reference_method?: string | null
+          source_references?: string | null
+          specimen_type?: string | null
+          target_record_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "diagnostic_research_records_disease_investigation_id_organ_fkey"
+            columns: ["disease_investigation_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "disease_investigations"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "diagnostic_research_records_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "diagnostic_research_records_programme_id_organisation_id_fkey"
+            columns: ["programme_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "programmes"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "diagnostic_research_records_target_record_id_organisation__fkey"
+            columns: ["target_record_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "targets"
+            referencedColumns: ["id", "organisation_id"]
+          },
+        ]
+      }
+      disease_investigations: {
+        Row: {
+          confidence: string
+          created_at: string
+          created_by: string | null
+          disease: string
+          evidence_summary: string | null
+          geographic_scope: string | null
+          id: string
+          name: string
+          organisation_id: string
+          pathogen: string | null
+          pathogen_type: string
+          population: string | null
+          priority: string
+          programme_id: string | null
+          research_question: string | null
+          scenario_key: string | null
+          source_references: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          confidence?: string
+          created_at?: string
+          created_by?: string | null
+          disease: string
+          evidence_summary?: string | null
+          geographic_scope?: string | null
+          id?: string
+          name: string
+          organisation_id: string
+          pathogen?: string | null
+          pathogen_type?: string
+          population?: string | null
+          priority?: string
+          programme_id?: string | null
+          research_question?: string | null
+          scenario_key?: string | null
+          source_references?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          confidence?: string
+          created_at?: string
+          created_by?: string | null
+          disease?: string
+          evidence_summary?: string | null
+          geographic_scope?: string | null
+          id?: string
+          name?: string
+          organisation_id?: string
+          pathogen?: string | null
+          pathogen_type?: string
+          population?: string | null
+          priority?: string
+          programme_id?: string | null
+          research_question?: string | null
+          scenario_key?: string | null
+          source_references?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "disease_investigations_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "disease_investigations_programme_id_organisation_id_fkey"
+            columns: ["programme_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "programmes"
+            referencedColumns: ["id", "organisation_id"]
+          },
+        ]
+      }
       evidence_relationships: {
         Row: {
           confidence: string
@@ -453,6 +765,7 @@ export type Database = {
           target_type: string
           target_version_id: string | null
         }
+        ComputedFields: never
         Insert: {
           confidence?: string
           created_at?: string
@@ -496,25 +809,25 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "evidence_relationships_programme_id_fkey"
-            columns: ["programme_id"]
+            foreignKeyName: "evidence_relationships_programme_id_organisation_id_fkey"
+            columns: ["programme_id", "organisation_id"]
             isOneToOne: false
             referencedRelation: "programmes"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "organisation_id"]
           },
           {
-            foreignKeyName: "evidence_relationships_source_version_id_fkey"
-            columns: ["source_version_id"]
+            foreignKeyName: "evidence_relationships_source_version_same_org_fk"
+            columns: ["source_version_id", "organisation_id"]
             isOneToOne: false
             referencedRelation: "record_versions"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "organisation_id"]
           },
           {
-            foreignKeyName: "evidence_relationships_target_version_id_fkey"
-            columns: ["target_version_id"]
+            foreignKeyName: "evidence_relationships_target_version_same_org_fk"
+            columns: ["target_version_id", "organisation_id"]
             isOneToOne: false
             referencedRelation: "record_versions"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "organisation_id"]
           },
         ]
       }
@@ -539,6 +852,7 @@ export type Database = {
           url: string | null
           version: string | null
         }
+        ComputedFields: never
         Insert: {
           abstract_or_summary?: string | null
           accessed_at?: string | null
@@ -588,25 +902,28 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "evidence_sources_programme_id_fkey"
-            columns: ["programme_id"]
+            foreignKeyName: "evidence_sources_programme_same_org_fk"
+            columns: ["programme_id", "organisation_id"]
             isOneToOne: false
             referencedRelation: "programmes"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "organisation_id"]
           },
         ]
       }
       experiments: {
         Row: {
           biological_system: string | null
+          biosafety_approval_reference: string | null
           compound_id: string | null
-          conditions: Json
-          controls: Json
+          conditions: NonNullable<Json>
+          controls: NonNullable<Json>
           created_at: string
           created_by: string | null
           deviations: string | null
+          ethics_approval_reference: string | null
           experiment_type: string
           id: string
+          instrument_metadata: NonNullable<Json>
           limitations: string | null
           name: string
           organisation_id: string
@@ -616,22 +933,31 @@ export type Database = {
           protocol_name: string | null
           protocol_reference: string | null
           protocol_version: string | null
-          replicate_design: Json
+          quality_control: NonNullable<Json>
+          replicate_design: NonNullable<Json>
           result_summary: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          reviewer_status: string
+          sample_manifest: NonNullable<Json>
           status: string
           target_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           biological_system?: string | null
+          biosafety_approval_reference?: string | null
           compound_id?: string | null
-          conditions?: Json
-          controls?: Json
+          conditions?: NonNullable<Json>
+          controls?: NonNullable<Json>
           created_at?: string
           created_by?: string | null
           deviations?: string | null
+          ethics_approval_reference?: string | null
           experiment_type: string
           id?: string
+          instrument_metadata?: NonNullable<Json>
           limitations?: string | null
           name: string
           organisation_id: string
@@ -641,22 +967,30 @@ export type Database = {
           protocol_name?: string | null
           protocol_reference?: string | null
           protocol_version?: string | null
-          replicate_design?: Json
+          quality_control?: NonNullable<Json>
+          replicate_design?: NonNullable<Json>
           result_summary?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          reviewer_status?: string
+          sample_manifest?: NonNullable<Json>
           status?: string
           target_id?: string | null
           updated_at?: string
         }
         Update: {
           biological_system?: string | null
+          biosafety_approval_reference?: string | null
           compound_id?: string | null
-          conditions?: Json
-          controls?: Json
+          conditions?: NonNullable<Json>
+          controls?: NonNullable<Json>
           created_at?: string
           created_by?: string | null
           deviations?: string | null
+          ethics_approval_reference?: string | null
           experiment_type?: string
           id?: string
+          instrument_metadata?: NonNullable<Json>
           limitations?: string | null
           name?: string
           organisation_id?: string
@@ -666,8 +1000,13 @@ export type Database = {
           protocol_name?: string | null
           protocol_reference?: string | null
           protocol_version?: string | null
-          replicate_design?: Json
+          quality_control?: NonNullable<Json>
+          replicate_design?: NonNullable<Json>
           result_summary?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          reviewer_status?: string
+          sample_manifest?: NonNullable<Json>
           status?: string
           target_id?: string | null
           updated_at?: string
@@ -724,6 +1063,141 @@ export type Database = {
           },
         ]
       }
+      immunoinformatics_analyses: {
+        Row: {
+          analysis_type: string
+          binding_rank: number | null
+          binding_score: number | null
+          biological_record_id: string | null
+          conservation_percent: number | null
+          created_at: string
+          created_by: string | null
+          disease_investigation_id: string | null
+          epitope_region: string | null
+          evidence_class: string
+          external_pipeline_id: string | null
+          external_result_id: string | null
+          hla_allele: string | null
+          id: string
+          input_sequence_sha256: string | null
+          limitations: string | null
+          organisation_id: string
+          peptide_sequence: string | null
+          population_coverage_percent: number | null
+          prediction_result: NonNullable<Json>
+          programme_id: string | null
+          result_retrieved_at: string | null
+          result_status: string
+          review_status: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          source_references: string | null
+          submission_payload: NonNullable<Json>
+          tool_name: string
+          tool_parameters: NonNullable<Json>
+          tool_version: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          analysis_type: string
+          binding_rank?: number | null
+          binding_score?: number | null
+          biological_record_id?: string | null
+          conservation_percent?: number | null
+          created_at?: string
+          created_by?: string | null
+          disease_investigation_id?: string | null
+          epitope_region?: string | null
+          evidence_class?: string
+          external_pipeline_id?: string | null
+          external_result_id?: string | null
+          hla_allele?: string | null
+          id?: string
+          input_sequence_sha256?: string | null
+          limitations?: string | null
+          organisation_id: string
+          peptide_sequence?: string | null
+          population_coverage_percent?: number | null
+          prediction_result?: NonNullable<Json>
+          programme_id?: string | null
+          result_retrieved_at?: string | null
+          result_status?: string
+          review_status?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          source_references?: string | null
+          submission_payload?: NonNullable<Json>
+          tool_name: string
+          tool_parameters?: NonNullable<Json>
+          tool_version?: string | null
+          updated_at?: string
+        }
+        Update: {
+          analysis_type?: string
+          binding_rank?: number | null
+          binding_score?: number | null
+          biological_record_id?: string | null
+          conservation_percent?: number | null
+          created_at?: string
+          created_by?: string | null
+          disease_investigation_id?: string | null
+          epitope_region?: string | null
+          evidence_class?: string
+          external_pipeline_id?: string | null
+          external_result_id?: string | null
+          hla_allele?: string | null
+          id?: string
+          input_sequence_sha256?: string | null
+          limitations?: string | null
+          organisation_id?: string
+          peptide_sequence?: string | null
+          population_coverage_percent?: number | null
+          prediction_result?: NonNullable<Json>
+          programme_id?: string | null
+          result_retrieved_at?: string | null
+          result_status?: string
+          review_status?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          source_references?: string | null
+          submission_payload?: NonNullable<Json>
+          tool_name?: string
+          tool_parameters?: NonNullable<Json>
+          tool_version?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "immunoinformatics_analyses_biological_record_id_organisati_fkey"
+            columns: ["biological_record_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "biological_records"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "immunoinformatics_analyses_disease_investigation_id_organi_fkey"
+            columns: ["disease_investigation_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "disease_investigations"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "immunoinformatics_analyses_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "immunoinformatics_analyses_programme_id_organisation_id_fkey"
+            columns: ["programme_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "programmes"
+            referencedColumns: ["id", "organisation_id"]
+          },
+        ]
+      }
       molecular_analyses: {
         Row: {
           analysis_status: string
@@ -732,7 +1206,7 @@ export type Database = {
           compound_id: string
           created_at: string
           created_by: string | null
-          descriptors: Json
+          descriptors: NonNullable<Json>
           id: string
           inchi: string | null
           inchikey: string | null
@@ -743,8 +1217,9 @@ export type Database = {
           service_version: string
           standardisation_pipeline: string
           submitted_smiles: string
-          warnings: Json
+          warnings: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           analysis_status: string
           canonical_isomeric_smiles?: string | null
@@ -752,7 +1227,7 @@ export type Database = {
           compound_id: string
           created_at?: string
           created_by?: string | null
-          descriptors?: Json
+          descriptors?: NonNullable<Json>
           id?: string
           inchi?: string | null
           inchikey?: string | null
@@ -763,7 +1238,7 @@ export type Database = {
           service_version: string
           standardisation_pipeline: string
           submitted_smiles: string
-          warnings?: Json
+          warnings?: NonNullable<Json>
         }
         Update: {
           analysis_status?: string
@@ -772,7 +1247,7 @@ export type Database = {
           compound_id?: string
           created_at?: string
           created_by?: string | null
-          descriptors?: Json
+          descriptors?: NonNullable<Json>
           id?: string
           inchi?: string | null
           inchikey?: string | null
@@ -783,7 +1258,7 @@ export type Database = {
           service_version?: string
           standardisation_pipeline?: string
           submitted_smiles?: string
-          warnings?: Json
+          warnings?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -810,6 +1285,7 @@ export type Database = {
           role: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -842,6 +1318,7 @@ export type Database = {
           slug: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -858,89 +1335,78 @@ export type Database = {
         }
         Relationships: []
       }
-      biological_records: {
+      pathogen_variants: {
         Row: {
-          accession: string | null
-          content_text: string
+          alternate_allele: string
+          consequence: string | null
+          coordinate_system: string
           created_at: string
           created_by: string | null
-          disease_investigation_id: string | null
+          disease_investigation_id: string
+          evidence_class: string
           gene_symbol: string | null
+          genome_assembly: string | null
           id: string
-          label: string
-          organism: string | null
+          notes: string | null
           organisation_id: string
-          record_type: string
-          retrieved_at: string | null
-          sha256: string
-          source_name: string | null
-          source_url: string | null
-          source_version: string | null
-          target_id: string | null
-          validation_method: string
-          validation_summary: Json
-          updated_at: string
+          organism: string
+          position: number
+          reference_accession: string
+          reference_allele: string
+          source_reference: string
+          variant_identifier: string
         }
+        ComputedFields: never
         Insert: {
-          accession?: string | null
-          content_text: string
+          alternate_allele: string
+          consequence?: string | null
+          coordinate_system?: string
           created_at?: string
           created_by?: string | null
-          disease_investigation_id?: string | null
+          disease_investigation_id: string
+          evidence_class?: string
           gene_symbol?: string | null
+          genome_assembly?: string | null
           id?: string
-          label: string
-          organism?: string | null
+          notes?: string | null
           organisation_id: string
-          record_type: string
-          retrieved_at?: string | null
-          sha256: string
-          source_name?: string | null
-          source_url?: string | null
-          source_version?: string | null
-          target_id?: string | null
-          validation_method: string
-          validation_summary?: Json
-          updated_at?: string
+          organism: string
+          position: number
+          reference_accession: string
+          reference_allele: string
+          source_reference: string
+          variant_identifier: string
         }
         Update: {
-          accession?: string | null
-          content_text?: string
+          alternate_allele?: string
+          consequence?: string | null
+          coordinate_system?: string
           created_at?: string
           created_by?: string | null
-          disease_investigation_id?: string | null
+          disease_investigation_id?: string
+          evidence_class?: string
           gene_symbol?: string | null
+          genome_assembly?: string | null
           id?: string
-          label?: string
-          organism?: string | null
+          notes?: string | null
           organisation_id?: string
-          record_type?: string
-          retrieved_at?: string | null
-          sha256?: string
-          source_name?: string | null
-          source_url?: string | null
-          source_version?: string | null
-          target_id?: string | null
-          validation_method?: string
-          validation_summary?: Json
+          organism?: string
+          position?: number
+          reference_accession?: string
+          reference_allele?: string
+          source_reference?: string
+          variant_identifier?: string
         }
         Relationships: [
           {
-            foreignKeyName: "biological_records_disease_investigation_id_organisation_id_fkey"
+            foreignKeyName: "pathogen_variants_disease_investigation_id_organisation_id_fkey"
             columns: ["disease_investigation_id", "organisation_id"]
             isOneToOne: false
             referencedRelation: "disease_investigations"
             referencedColumns: ["id", "organisation_id"]
           },
           {
-            foreignKeyName: "biological_records_target_id_organisation_id_fkey"
-            columns: ["target_id", "organisation_id"]
-            isOneToOne: false
-            referencedRelation: "targets"
-            referencedColumns: ["id", "organisation_id"]
-          },
-          {
-            foreignKeyName: "biological_records_organisation_id_fkey"
+            foreignKeyName: "pathogen_variants_organisation_id_fkey"
             columns: ["organisation_id"]
             isOneToOne: false
             referencedRelation: "organisations"
@@ -948,78 +1414,189 @@ export type Database = {
           },
         ]
       }
-      disease_investigations: {
+      programme_governance_charters: {
         Row: {
-          confidence: string
+          charter: string
           created_at: string
           created_by: string | null
-          disease: string
-          evidence_summary: string | null
-          geographic_scope: string | null
+          gate_criteria: string
           id: string
-          name: string
+          next_review_date: string | null
           organisation_id: string
-          pathogen: string | null
-          pathogen_type: string
-          population: string | null
-          priority: string
-          research_question: string | null
-          source_references: string | null
-          status: string
+          programme_id: string
+          programme_lead_id: string | null
+          review_cadence_days: number
+          success_criteria: string
+          supervisor_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          confidence?: string
+          charter?: string
           created_at?: string
           created_by?: string | null
-          disease: string
-          evidence_summary?: string | null
-          geographic_scope?: string | null
+          gate_criteria?: string
           id?: string
-          name: string
+          next_review_date?: string | null
           organisation_id: string
-          pathogen?: string | null
-          pathogen_type?: string
-          population?: string | null
-          priority?: string
-          research_question?: string | null
-          source_references?: string | null
-          status?: string
+          programme_id: string
+          programme_lead_id?: string | null
+          review_cadence_days?: number
+          success_criteria?: string
+          supervisor_id?: string | null
           updated_at?: string
         }
         Update: {
-          confidence?: string
+          charter?: string
           created_at?: string
           created_by?: string | null
-          disease?: string
-          evidence_summary?: string | null
-          geographic_scope?: string | null
+          gate_criteria?: string
           id?: string
-          name?: string
+          next_review_date?: string | null
           organisation_id?: string
-          pathogen?: string | null
-          pathogen_type?: string
-          population?: string | null
-          priority?: string
-          research_question?: string | null
-          source_references?: string | null
-          status?: string
+          programme_id?: string
+          programme_lead_id?: string | null
+          review_cadence_days?: number
+          success_criteria?: string
+          supervisor_id?: string | null
           updated_at?: string
         }
         Relationships: [
           {
-            foreignKeyName: "disease_investigations_organisation_id_fkey"
+            foreignKeyName: "programme_governance_charters_organisation_id_fkey"
             columns: ["organisation_id"]
             isOneToOne: false
             referencedRelation: "organisations"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "disease_investigations_created_by_fkey"
-            columns: ["created_by"]
+            foreignKeyName: "programme_governance_charters_programme_id_organisation_id_fkey"
+            columns: ["programme_id", "organisation_id"]
             isOneToOne: false
-            referencedRelation: "users"
+            referencedRelation: "programmes"
+            referencedColumns: ["id", "organisation_id"]
+          },
+        ]
+      }
+      programme_milestones: {
+        Row: {
+          completion_note: string
+          created_at: string
+          created_by: string | null
+          description: string
+          due_date: string | null
+          id: string
+          organisation_id: string
+          owner_id: string | null
+          programme_id: string
+          status: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          completion_note?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          due_date?: string | null
+          id?: string
+          organisation_id: string
+          owner_id?: string | null
+          programme_id: string
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          completion_note?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          due_date?: string | null
+          id?: string
+          organisation_id?: string
+          owner_id?: string | null
+          programme_id?: string
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "programme_milestones_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "programme_milestones_programme_id_organisation_id_fkey"
+            columns: ["programme_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "programmes"
+            referencedColumns: ["id", "organisation_id"]
+          },
+        ]
+      }
+      programme_reviews: {
+        Row: {
+          actions: string
+          created_at: string
+          created_by: string | null
+          decision: string
+          id: string
+          next_review_date: string | null
+          organisation_id: string
+          programme_id: string
+          rationale: string
+          review_date: string
+          review_type: string
+          reviewer_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actions?: string
+          created_at?: string
+          created_by?: string | null
+          decision: string
+          id?: string
+          next_review_date?: string | null
+          organisation_id: string
+          programme_id: string
+          rationale: string
+          review_date?: string
+          review_type: string
+          reviewer_id?: string | null
+        }
+        Update: {
+          actions?: string
+          created_at?: string
+          created_by?: string | null
+          decision?: string
+          id?: string
+          next_review_date?: string | null
+          organisation_id?: string
+          programme_id?: string
+          rationale?: string
+          review_date?: string
+          review_type?: string
+          reviewer_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "programme_reviews_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "programme_reviews_programme_id_organisation_id_fkey"
+            columns: ["programme_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "programmes"
+            referencedColumns: ["id", "organisation_id"]
           },
         ]
       }
@@ -1034,10 +1611,12 @@ export type Database = {
           organisation_id: string
           owner_id: string | null
           research_question: string | null
+          scenario_key: string | null
           scientific_rationale: string | null
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -1048,6 +1627,7 @@ export type Database = {
           organisation_id: string
           owner_id?: string | null
           research_question?: string | null
+          scenario_key?: string | null
           scientific_rationale?: string | null
           status?: string
           updated_at?: string
@@ -1062,6 +1642,7 @@ export type Database = {
           organisation_id?: string
           owner_id?: string | null
           research_question?: string | null
+          scenario_key?: string | null
           scientific_rationale?: string | null
           status?: string
           updated_at?: string
@@ -1085,9 +1666,10 @@ export type Database = {
           id: string
           operation: string
           organisation_id: string
-          snapshot: Json
+          snapshot: NonNullable<Json>
           version_number: number
         }
+        ComputedFields: never
         Insert: {
           changed_at?: string
           changed_by?: string | null
@@ -1096,7 +1678,7 @@ export type Database = {
           id?: string
           operation: string
           organisation_id: string
-          snapshot: Json
+          snapshot: NonNullable<Json>
           version_number: number
         }
         Update: {
@@ -1107,7 +1689,7 @@ export type Database = {
           id?: string
           operation?: string
           organisation_id?: string
-          snapshot?: Json
+          snapshot?: NonNullable<Json>
           version_number?: number
         }
         Relationships: [
@@ -1117,6 +1699,159 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "organisations"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      research_artifact_links: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          organisation_id: string
+          programme_id: string | null
+          rationale: string
+          relationship: string
+          source_artifact_id: string
+          target_artifact_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          organisation_id: string
+          programme_id?: string | null
+          rationale?: string
+          relationship: string
+          source_artifact_id: string
+          target_artifact_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          organisation_id?: string
+          programme_id?: string | null
+          rationale?: string
+          relationship?: string
+          source_artifact_id?: string
+          target_artifact_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "research_artifact_links_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "research_artifact_links_programme_id_organisation_id_fkey"
+            columns: ["programme_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "programmes"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_artifact_links_source_artifact_id_organisation_id_fkey"
+            columns: ["source_artifact_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "research_artifacts"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_artifact_links_target_artifact_id_organisation_id_fkey"
+            columns: ["target_artifact_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "research_artifacts"
+            referencedColumns: ["id", "organisation_id"]
+          },
+        ]
+      }
+      research_artifacts: {
+        Row: {
+          artifact_type: string
+          checksum_sha256: string | null
+          created_at: string
+          created_by: string | null
+          description: string | null
+          file_size_bytes: number | null
+          id: string
+          label: string
+          metadata: NonNullable<Json>
+          mime_type: string | null
+          organisation_id: string
+          programme_id: string | null
+          provenance: NonNullable<Json>
+          source_candidate_id: string | null
+          source_engine_job_id: string | null
+          storage_path: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          artifact_type: string
+          checksum_sha256?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          file_size_bytes?: number | null
+          id?: string
+          label: string
+          metadata?: NonNullable<Json>
+          mime_type?: string | null
+          organisation_id: string
+          programme_id?: string | null
+          provenance?: NonNullable<Json>
+          source_candidate_id?: string | null
+          source_engine_job_id?: string | null
+          storage_path?: string | null
+        }
+        Update: {
+          artifact_type?: string
+          checksum_sha256?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          file_size_bytes?: number | null
+          id?: string
+          label?: string
+          metadata?: NonNullable<Json>
+          mime_type?: string | null
+          organisation_id?: string
+          programme_id?: string | null
+          provenance?: NonNullable<Json>
+          source_candidate_id?: string | null
+          source_engine_job_id?: string | null
+          storage_path?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "research_artifacts_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "research_artifacts_programme_id_organisation_id_fkey"
+            columns: ["programme_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "programmes"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_artifacts_source_candidate_same_org_fk"
+            columns: ["source_candidate_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "scientific_candidates"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_artifacts_source_engine_job_same_org_fk"
+            columns: ["source_engine_job_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "scientific_engine_jobs"
+            referencedColumns: ["id", "organisation_id"]
           },
         ]
       }
@@ -1134,6 +1869,7 @@ export type Database = {
           storage_path: string
           uploaded_by: string | null
         }
+        ComputedFields: never
         Insert: {
           checksum_sha256?: string | null
           classification?: string
@@ -1184,6 +1920,634 @@ export type Database = {
           },
         ]
       }
+      research_projects: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          disease_investigation_id: string | null
+          entry_entity_id: string | null
+          entry_entity_type: string | null
+          id: string
+          metadata: NonNullable<Json>
+          objective: string
+          organisation_id: string
+          programme_id: string | null
+          research_question: string | null
+          status: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          disease_investigation_id?: string | null
+          entry_entity_id?: string | null
+          entry_entity_type?: string | null
+          id?: string
+          metadata?: NonNullable<Json>
+          objective: string
+          organisation_id: string
+          programme_id?: string | null
+          research_question?: string | null
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          disease_investigation_id?: string | null
+          entry_entity_id?: string | null
+          entry_entity_type?: string | null
+          id?: string
+          metadata?: NonNullable<Json>
+          objective?: string
+          organisation_id?: string
+          programme_id?: string | null
+          research_question?: string | null
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "research_projects_disease_investigation_id_organisation_id_fkey"
+            columns: ["disease_investigation_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "disease_investigations"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_projects_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "research_projects_programme_id_organisation_id_fkey"
+            columns: ["programme_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "programmes"
+            referencedColumns: ["id", "organisation_id"]
+          },
+        ]
+      }
+      scientific_candidates: {
+        Row: {
+          candidate_key: string
+          candidate_type: string
+          created_at: string
+          created_by: string | null
+          evidence_class: string
+          hla_allele: string | null
+          id: string
+          label: string
+          organisation_id: string
+          percentile_rank: number | null
+          prediction_score: number | null
+          prioritisation_explanation: string
+          prioritisation_method: string
+          programme_id: string | null
+          review_rationale: string | null
+          review_status: string
+          reviewed_at: string | null
+          reviewer_id: string | null
+          sequence: string | null
+          source_analysis_id: string | null
+          source_engine_job_id: string | null
+          source_snapshot: NonNullable<Json>
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          candidate_key: string
+          candidate_type: string
+          created_at?: string
+          created_by?: string | null
+          evidence_class?: string
+          hla_allele?: string | null
+          id?: string
+          label: string
+          organisation_id: string
+          percentile_rank?: number | null
+          prediction_score?: number | null
+          prioritisation_explanation: string
+          prioritisation_method: string
+          programme_id?: string | null
+          review_rationale?: string | null
+          review_status?: string
+          reviewed_at?: string | null
+          reviewer_id?: string | null
+          sequence?: string | null
+          source_analysis_id?: string | null
+          source_engine_job_id?: string | null
+          source_snapshot?: NonNullable<Json>
+          updated_at?: string
+        }
+        Update: {
+          candidate_key?: string
+          candidate_type?: string
+          created_at?: string
+          created_by?: string | null
+          evidence_class?: string
+          hla_allele?: string | null
+          id?: string
+          label?: string
+          organisation_id?: string
+          percentile_rank?: number | null
+          prediction_score?: number | null
+          prioritisation_explanation?: string
+          prioritisation_method?: string
+          programme_id?: string | null
+          review_rationale?: string | null
+          review_status?: string
+          reviewed_at?: string | null
+          reviewer_id?: string | null
+          sequence?: string | null
+          source_analysis_id?: string | null
+          source_engine_job_id?: string | null
+          source_snapshot?: NonNullable<Json>
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scientific_candidates_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "scientific_candidates_programme_id_organisation_id_fkey"
+            columns: ["programme_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "programmes"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "scientific_candidates_source_analysis_same_org_fk"
+            columns: ["source_analysis_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "immunoinformatics_analyses"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "scientific_candidates_source_engine_job_same_org_fk"
+            columns: ["source_engine_job_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "scientific_engine_jobs"
+            referencedColumns: ["id", "organisation_id"]
+          },
+        ]
+      }
+      scientific_engine_job_events: {
+        Row: {
+          actor_id: string | null
+          details: NonNullable<Json>
+          event_type: string
+          from_status: string | null
+          id: string
+          job_id: string
+          occurred_at: string
+          organisation_id: string
+          to_status: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          details?: NonNullable<Json>
+          event_type: string
+          from_status?: string | null
+          id?: string
+          job_id: string
+          occurred_at?: string
+          organisation_id: string
+          to_status?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          details?: NonNullable<Json>
+          event_type?: string
+          from_status?: string | null
+          id?: string
+          job_id?: string
+          occurred_at?: string
+          organisation_id?: string
+          to_status?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scientific_engine_job_events_job_id_organisation_id_fkey"
+            columns: ["job_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "scientific_engine_jobs"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "scientific_engine_job_events_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      scientific_engine_jobs: {
+        Row: {
+          attempt_count: number
+          available_at: string
+          completed_at: string | null
+          created_at: string
+          created_by: string | null
+          engine_key: string
+          engine_version: string | null
+          external_job_id: string | null
+          failure_reason: string | null
+          heartbeat_at: string | null
+          id: string
+          idempotency_key: string | null
+          input_sha256: string | null
+          input_snapshot: NonNullable<Json>
+          lease_expires_at: string | null
+          lease_owner: string | null
+          max_attempts: number
+          organisation_id: string
+          output_files: NonNullable<Json>
+          output_metadata: NonNullable<Json>
+          parameters: NonNullable<Json>
+          priority: number
+          programme_id: string | null
+          progress_message: string | null
+          progress_percent: number | null
+          started_at: string | null
+          status: string
+          submitted_at: string | null
+          updated_at: string
+          warnings: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_count?: number
+          available_at?: string
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          engine_key: string
+          engine_version?: string | null
+          external_job_id?: string | null
+          failure_reason?: string | null
+          heartbeat_at?: string | null
+          id?: string
+          idempotency_key?: string | null
+          input_sha256?: string | null
+          input_snapshot?: NonNullable<Json>
+          lease_expires_at?: string | null
+          lease_owner?: string | null
+          max_attempts?: number
+          organisation_id: string
+          output_files?: NonNullable<Json>
+          output_metadata?: NonNullable<Json>
+          parameters?: NonNullable<Json>
+          priority?: number
+          programme_id?: string | null
+          progress_message?: string | null
+          progress_percent?: number | null
+          started_at?: string | null
+          status?: string
+          submitted_at?: string | null
+          updated_at?: string
+          warnings?: NonNullable<Json>
+        }
+        Update: {
+          attempt_count?: number
+          available_at?: string
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          engine_key?: string
+          engine_version?: string | null
+          external_job_id?: string | null
+          failure_reason?: string | null
+          heartbeat_at?: string | null
+          id?: string
+          idempotency_key?: string | null
+          input_sha256?: string | null
+          input_snapshot?: NonNullable<Json>
+          lease_expires_at?: string | null
+          lease_owner?: string | null
+          max_attempts?: number
+          organisation_id?: string
+          output_files?: NonNullable<Json>
+          output_metadata?: NonNullable<Json>
+          parameters?: NonNullable<Json>
+          priority?: number
+          programme_id?: string | null
+          progress_message?: string | null
+          progress_percent?: number | null
+          started_at?: string | null
+          status?: string
+          submitted_at?: string | null
+          updated_at?: string
+          warnings?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scientific_engine_jobs_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "scientific_engine_jobs_programme_id_organisation_id_fkey"
+            columns: ["programme_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "programmes"
+            referencedColumns: ["id", "organisation_id"]
+          },
+        ]
+      }
+      scientific_workflow_events: {
+        Row: {
+          actor_id: string | null
+          details: NonNullable<Json>
+          event_type: string
+          from_status: string | null
+          id: string
+          occurred_at: string
+          organisation_id: string
+          to_status: string | null
+          workflow_instance_id: string
+          workflow_step_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          details?: NonNullable<Json>
+          event_type: string
+          from_status?: string | null
+          id?: string
+          occurred_at?: string
+          organisation_id: string
+          to_status?: string | null
+          workflow_instance_id: string
+          workflow_step_id?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          details?: NonNullable<Json>
+          event_type?: string
+          from_status?: string | null
+          id?: string
+          occurred_at?: string
+          organisation_id?: string
+          to_status?: string | null
+          workflow_instance_id?: string
+          workflow_step_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scientific_workflow_events_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "scientific_workflow_events_step_same_instance_fk"
+            columns: [
+              "workflow_step_id",
+              "organisation_id",
+              "workflow_instance_id",
+            ]
+            isOneToOne: false
+            referencedRelation: "scientific_workflow_steps"
+            referencedColumns: ["id", "organisation_id", "workflow_instance_id"]
+          },
+          {
+            foreignKeyName: "scientific_workflow_events_workflow_instance_id_organisati_fkey"
+            columns: ["workflow_instance_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "scientific_workflow_instances"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "scientific_workflow_events_workflow_step_id_organisation_i_fkey"
+            columns: ["workflow_step_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "scientific_workflow_steps"
+            referencedColumns: ["id", "organisation_id"]
+          },
+        ]
+      }
+      scientific_workflow_instances: {
+        Row: {
+          completed_at: string | null
+          definition_snapshot: NonNullable<Json>
+          id: string
+          metadata: NonNullable<Json>
+          organisation_id: string
+          project_id: string
+          started_at: string
+          started_by: string | null
+          status: string
+          template_id: string
+          template_key: string
+          template_version: number
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string | null
+          definition_snapshot: NonNullable<Json>
+          id?: string
+          metadata?: NonNullable<Json>
+          organisation_id: string
+          project_id: string
+          started_at?: string
+          started_by?: string | null
+          status?: string
+          template_id: string
+          template_key: string
+          template_version: number
+        }
+        Update: {
+          completed_at?: string | null
+          definition_snapshot?: NonNullable<Json>
+          id?: string
+          metadata?: NonNullable<Json>
+          organisation_id?: string
+          project_id?: string
+          started_at?: string
+          started_by?: string | null
+          status?: string
+          template_id?: string
+          template_key?: string
+          template_version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scientific_workflow_instances_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "scientific_workflow_instances_project_id_organisation_id_fkey"
+            columns: ["project_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "research_projects"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "scientific_workflow_instances_template_version_fk"
+            columns: ["template_id", "template_key", "template_version"]
+            isOneToOne: false
+            referencedRelation: "scientific_workflow_templates"
+            referencedColumns: ["id", "workflow_key", "version"]
+          },
+        ]
+      }
+      scientific_workflow_steps: {
+        Row: {
+          blocked_reasons: NonNullable<Json>
+          completed_at: string | null
+          completed_by: string | null
+          created_at: string
+          definition_snapshot: NonNullable<Json>
+          discipline: string
+          engine_job_id: string | null
+          id: string
+          input_refs: NonNullable<Json>
+          organisation_id: string
+          output_refs: NonNullable<Json>
+          prerequisite_snapshot: NonNullable<Json>
+          started_at: string | null
+          status: string
+          step_key: string
+          step_type: string
+          title: string
+          updated_at: string
+          waiver_rationale: string | null
+          workflow_instance_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          blocked_reasons?: NonNullable<Json>
+          completed_at?: string | null
+          completed_by?: string | null
+          created_at?: string
+          definition_snapshot: NonNullable<Json>
+          discipline: string
+          engine_job_id?: string | null
+          id?: string
+          input_refs?: NonNullable<Json>
+          organisation_id: string
+          output_refs?: NonNullable<Json>
+          prerequisite_snapshot?: NonNullable<Json>
+          started_at?: string | null
+          status?: string
+          step_key: string
+          step_type: string
+          title: string
+          updated_at?: string
+          waiver_rationale?: string | null
+          workflow_instance_id: string
+        }
+        Update: {
+          blocked_reasons?: NonNullable<Json>
+          completed_at?: string | null
+          completed_by?: string | null
+          created_at?: string
+          definition_snapshot?: NonNullable<Json>
+          discipline?: string
+          engine_job_id?: string | null
+          id?: string
+          input_refs?: NonNullable<Json>
+          organisation_id?: string
+          output_refs?: NonNullable<Json>
+          prerequisite_snapshot?: NonNullable<Json>
+          started_at?: string | null
+          status?: string
+          step_key?: string
+          step_type?: string
+          title?: string
+          updated_at?: string
+          waiver_rationale?: string | null
+          workflow_instance_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scientific_workflow_steps_engine_job_id_organisation_id_fkey"
+            columns: ["engine_job_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "scientific_engine_jobs"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "scientific_workflow_steps_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "scientific_workflow_steps_workflow_instance_id_organisatio_fkey"
+            columns: ["workflow_instance_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "scientific_workflow_instances"
+            referencedColumns: ["id", "organisation_id"]
+          },
+        ]
+      }
+      scientific_workflow_templates: {
+        Row: {
+          created_at: string
+          definition: NonNullable<Json>
+          definition_sha256: string
+          description: string
+          discipline: string
+          id: string
+          objective: string
+          published_at: string | null
+          status: string
+          title: string
+          version: number
+          workflow_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          definition: NonNullable<Json>
+          definition_sha256: string
+          description?: string
+          discipline: string
+          id?: string
+          objective: string
+          published_at?: string | null
+          status?: string
+          title: string
+          version: number
+          workflow_key: string
+        }
+        Update: {
+          created_at?: string
+          definition?: NonNullable<Json>
+          definition_sha256?: string
+          description?: string
+          discipline?: string
+          id?: string
+          objective?: string
+          published_at?: string | null
+          status?: string
+          title?: string
+          version?: number
+          workflow_key?: string
+        }
+        Relationships: []
+      }
       screening_jobs: {
         Row: {
           completed_at: string | null
@@ -1197,7 +2561,7 @@ export type Database = {
           method: string
           name: string
           organisation_id: string
-          parameters: Json
+          parameters: NonNullable<Json>
           programme_id: string | null
           protocol_reference: string | null
           software_name: string | null
@@ -1207,6 +2571,7 @@ export type Database = {
           target_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           completed_at?: string | null
           created_at?: string
@@ -1219,7 +2584,7 @@ export type Database = {
           method: string
           name: string
           organisation_id: string
-          parameters?: Json
+          parameters?: NonNullable<Json>
           programme_id?: string | null
           protocol_reference?: string | null
           software_name?: string | null
@@ -1241,7 +2606,7 @@ export type Database = {
           method?: string
           name?: string
           organisation_id?: string
-          parameters?: Json
+          parameters?: NonNullable<Json>
           programme_id?: string | null
           protocol_reference?: string | null
           software_name?: string | null
@@ -1304,6 +2669,7 @@ export type Database = {
           score_value: number | null
           screening_job_id: string
         }
+        ComputedFields: never
         Insert: {
           compound_id: string
           created_at?: string
@@ -1370,6 +2736,70 @@ export type Database = {
           },
         ]
       }
+      stage_gate_decisions: {
+        Row: {
+          conditions: string
+          created_at: string
+          created_by: string | null
+          decided_at: string | null
+          decision_rationale: string
+          from_stage: string
+          id: string
+          organisation_id: string
+          programme_id: string
+          reviewer_id: string | null
+          status: string
+          submitted_version_reference: NonNullable<Json>
+          to_stage: string
+        }
+        ComputedFields: never
+        Insert: {
+          conditions?: string
+          created_at?: string
+          created_by?: string | null
+          decided_at?: string | null
+          decision_rationale?: string
+          from_stage: string
+          id?: string
+          organisation_id: string
+          programme_id: string
+          reviewer_id?: string | null
+          status?: string
+          submitted_version_reference?: NonNullable<Json>
+          to_stage: string
+        }
+        Update: {
+          conditions?: string
+          created_at?: string
+          created_by?: string | null
+          decided_at?: string | null
+          decision_rationale?: string
+          from_stage?: string
+          id?: string
+          organisation_id?: string
+          programme_id?: string
+          reviewer_id?: string | null
+          status?: string
+          submitted_version_reference?: NonNullable<Json>
+          to_stage?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stage_gate_decisions_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stage_gate_decisions_programme_id_organisation_id_fkey"
+            columns: ["programme_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "programmes"
+            referencedColumns: ["id", "organisation_id"]
+          },
+        ]
+      }
       target_evidence: {
         Row: {
           confidence: string
@@ -1382,6 +2812,7 @@ export type Database = {
           organisation_id: string
           target_id: string
         }
+        ComputedFields: never
         Insert: {
           confidence?: string
           created_at?: string
@@ -1466,6 +2897,7 @@ export type Database = {
           updated_at: string
           validation_status: string
         }
+        ComputedFields: never
         Insert: {
           biological_rationale?: string | null
           created_at?: string
@@ -1493,6 +2925,7 @@ export type Database = {
           biological_rationale?: string | null
           created_at?: string
           created_by?: string | null
+          disease_investigation_id?: string | null
           ensembl_id?: string | null
           gene_symbol?: string | null
           id?: string
@@ -1542,14 +2975,245 @@ export type Database = {
           },
         ]
       }
+      vaccine_research_records: {
+        Row: {
+          adjuvant_rationale: string | null
+          antigen_name: string
+          antigen_sequence_sha256: string | null
+          antigen_type: string
+          biological_record_id: string | null
+          candidate_status: string
+          construct_description: string | null
+          construct_platform: string | null
+          created_at: string
+          created_by: string | null
+          delivery_route: string | null
+          disease_investigation_id: string | null
+          evidence_class: string
+          expression_system: string | null
+          id: string
+          limitations: string | null
+          organisation_id: string
+          organism: string | null
+          programme_id: string | null
+          sequence_accession: string | null
+          source_references: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          adjuvant_rationale?: string | null
+          antigen_name: string
+          antigen_sequence_sha256?: string | null
+          antigen_type?: string
+          biological_record_id?: string | null
+          candidate_status?: string
+          construct_description?: string | null
+          construct_platform?: string | null
+          created_at?: string
+          created_by?: string | null
+          delivery_route?: string | null
+          disease_investigation_id?: string | null
+          evidence_class?: string
+          expression_system?: string | null
+          id?: string
+          limitations?: string | null
+          organisation_id: string
+          organism?: string | null
+          programme_id?: string | null
+          sequence_accession?: string | null
+          source_references?: string | null
+          updated_at?: string
+        }
+        Update: {
+          adjuvant_rationale?: string | null
+          antigen_name?: string
+          antigen_sequence_sha256?: string | null
+          antigen_type?: string
+          biological_record_id?: string | null
+          candidate_status?: string
+          construct_description?: string | null
+          construct_platform?: string | null
+          created_at?: string
+          created_by?: string | null
+          delivery_route?: string | null
+          disease_investigation_id?: string | null
+          evidence_class?: string
+          expression_system?: string | null
+          id?: string
+          limitations?: string | null
+          organisation_id?: string
+          organism?: string | null
+          programme_id?: string | null
+          sequence_accession?: string | null
+          source_references?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vaccine_research_records_biological_record_id_organisation_fkey"
+            columns: ["biological_record_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "biological_records"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "vaccine_research_records_disease_investigation_id_organisa_fkey"
+            columns: ["disease_investigation_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "disease_investigations"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "vaccine_research_records_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vaccine_research_records_programme_id_organisation_id_fkey"
+            columns: ["programme_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "programmes"
+            referencedColumns: ["id", "organisation_id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      claim_scientific_engine_jobs: {
+        Args: {
+          p_batch_size?: number
+          p_lease_seconds?: number
+          p_worker_id: string
+        }
+        Returns: {
+          attempt_count: number
+          available_at: string
+          completed_at: string | null
+          created_at: string
+          created_by: string | null
+          engine_key: string
+          engine_version: string | null
+          external_job_id: string | null
+          failure_reason: string | null
+          heartbeat_at: string | null
+          id: string
+          idempotency_key: string | null
+          input_sha256: string | null
+          input_snapshot: NonNullable<Json>
+          lease_expires_at: string | null
+          lease_owner: string | null
+          max_attempts: number
+          organisation_id: string
+          output_files: NonNullable<Json>
+          output_metadata: NonNullable<Json>
+          parameters: NonNullable<Json>
+          priority: number
+          programme_id: string | null
+          progress_message: string | null
+          progress_percent: number | null
+          started_at: string | null
+          status: string
+          submitted_at: string | null
+          updated_at: string
+          warnings: NonNullable<Json>
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "scientific_engine_jobs"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      claim_scientific_engine_jobs_for_engines: {
+        Args: {
+          p_batch_size?: number
+          p_engine_keys: string[]
+          p_lease_seconds?: number
+          p_worker_id: string
+        }
+        Returns: {
+          attempt_count: number
+          available_at: string
+          completed_at: string | null
+          created_at: string
+          created_by: string | null
+          engine_key: string
+          engine_version: string | null
+          external_job_id: string | null
+          failure_reason: string | null
+          heartbeat_at: string | null
+          id: string
+          idempotency_key: string | null
+          input_sha256: string | null
+          input_snapshot: NonNullable<Json>
+          lease_expires_at: string | null
+          lease_owner: string | null
+          max_attempts: number
+          organisation_id: string
+          output_files: NonNullable<Json>
+          output_metadata: NonNullable<Json>
+          parameters: NonNullable<Json>
+          priority: number
+          programme_id: string | null
+          progress_message: string | null
+          progress_percent: number | null
+          started_at: string | null
+          status: string
+          submitted_at: string | null
+          updated_at: string
+          warnings: NonNullable<Json>
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "scientific_engine_jobs"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       create_workspace: {
         Args: { workspace_name: string; workspace_slug: string }
         Returns: string
+      }
+      decide_stage_gate: {
+        Args: {
+          p_conditions?: string
+          p_decision_id: string
+          p_rationale: string
+          p_status: string
+        }
+        Returns: boolean
+      }
+      finish_scientific_engine_job: {
+        Args: {
+          p_failure_reason?: string
+          p_job_id: string
+          p_outcome: string
+          p_output_files?: Json
+          p_output_metadata?: Json
+          p_warnings?: Json
+          p_worker_id: string
+        }
+        Returns: boolean
+      }
+      heartbeat_scientific_engine_job: {
+        Args: {
+          p_job_id: string
+          p_lease_seconds?: number
+          p_progress_message?: string
+          p_progress_percent?: number
+          p_worker_id: string
+        }
+        Returns: boolean
+      }
+      requeue_expired_scientific_engine_jobs: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
     }
     Enums: {
