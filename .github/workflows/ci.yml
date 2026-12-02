@@ -23,6 +23,8 @@ jobs:
         run: npm install
       - name: Production build
         run: npm run build
+      - name: Scientific workflow engine tests
+        run: node --test src/lib/workflows/*.test.mjs
 
   molecular-informatics:
     name: Authoritative RDKit molecular informatics tests
