@@ -48,6 +48,10 @@ CREATE TABLE public.scientific_workflow_facts (
 );
 CREATE INDEX scientific_workflow_facts_instance_key_idx
   ON public.scientific_workflow_facts(organisation_id, workflow_instance_id, fact_key);
+CREATE INDEX scientific_workflow_facts_instance_org_fk_idx
+  ON public.scientific_workflow_facts(workflow_instance_id, organisation_id);
+CREATE INDEX scientific_workflow_facts_recorded_by_idx
+  ON public.scientific_workflow_facts(recorded_by);
 ALTER TABLE public.scientific_workflow_facts ENABLE ROW LEVEL SECURITY;
 CREATE POLICY scientific_workflow_facts_member_read
   ON public.scientific_workflow_facts FOR SELECT TO authenticated
