@@ -194,7 +194,7 @@ def run_openmm_md(
                 "filename": "trajectory.dcd",
                 "content": trajectory_path.read_bytes(),
                 "mime_type": "chemical/x-md-dcd",
-                "artifact_type": "molecular_dynamics_trajectory",
+                "artifact_type": "md_trajectory",
                 "label": "OpenMM production trajectory",
             },
             {
