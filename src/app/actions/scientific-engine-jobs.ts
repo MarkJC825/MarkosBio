@@ -33,6 +33,8 @@ export async function createScientificEngineJob(input: {
   inputSnapshot: Record<string, unknown>;
   parameters?: Record<string, unknown>;
   idempotencyKey?: string;
+  projectId?: string;
+  workflowStepId?: string;
 }) {
   if (!input || !ENGINE_KEYS.includes(input.engineKey)) {
     return { ok: false as const, message: "Choose a supported scientific engine type." };
@@ -47,14 +49,40 @@ export async function createScientificEngineJob(input: {
   if (input.parameters && (typeof input.parameters !== "object" || Array.isArray(input.parameters))) {
     return { ok: false as const, message: "Job parameters must be a JSON object." };
   }
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (input.projectId && !uuid.test(input.projectId)) return { ok: false as const, message: "Invalid research project ID." };
+  if (input.workflowStepId && !uuid.test(input.workflowStepId)) return { ok: false as const, message: "Invalid workflow step ID." };
+  if (input.workflowStepId && !input.projectId) return { ok: false as const, message: "A workflow step must be attached through its research project." };
   const context = await workspace();
   if ("error" in context) return { ok: false as const, message: context.error };
   if (!WRITE_ROLES.includes(context.role)) {
     return { ok: false as const, message: "Your workspace role cannot submit scientific jobs." };
   }
 
+  let projectId = input.projectId || null;
+  if (projectId) {
+    const db = context.supabase as any;
+    const { data: project, error } = await db.from("research_projects").select("id,programme_id")
+      .eq("id", projectId).eq("organisation_id", context.organisationId).maybeSingle();
+    if (error || !project) return { ok: false as const, message: "Research project not found in this organisation." };
+    if (input.programmeId && project.programme_id && project.programme_id !== input.programmeId) {
+      return { ok: false as const, message: "The selected project and programme do not match." };
+    }
+  }
+  if (input.workflowStepId) {
+    const db = context.supabase as any;
+    const { data: step, error } = await db.from("scientific_workflow_steps")
+      .select("id,workflow_instance_id,scientific_workflow_instances!inner(project_id)")
+      .eq("id", input.workflowStepId).eq("organisation_id", context.organisationId).maybeSingle();
+    if (error || !step || step.scientific_workflow_instances?.project_id !== projectId) {
+      return { ok: false as const, message: "Workflow step must belong to the selected research project." };
+    }
+  }
+
   const row = {
     organisation_id: context.organisationId,
+    project_id: projectId,
+    workflow_step_id: input.workflowStepId || null,
     programme_id: input.programmeId || null,
     engine_key: input.engineKey,
     status: "queued",
