@@ -1782,10 +1782,12 @@ export type Database = {
           mime_type: string | null
           organisation_id: string
           programme_id: string | null
+          project_id: string | null
           provenance: NonNullable<Json>
           source_candidate_id: string | null
           source_engine_job_id: string | null
           storage_path: string | null
+          workflow_step_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -1801,10 +1803,12 @@ export type Database = {
           mime_type?: string | null
           organisation_id: string
           programme_id?: string | null
+          project_id?: string | null
           provenance?: NonNullable<Json>
           source_candidate_id?: string | null
           source_engine_job_id?: string | null
           storage_path?: string | null
+          workflow_step_id?: string | null
         }
         Update: {
           artifact_type?: string
@@ -1819,10 +1823,12 @@ export type Database = {
           mime_type?: string | null
           organisation_id?: string
           programme_id?: string | null
+          project_id?: string | null
           provenance?: NonNullable<Json>
           source_candidate_id?: string | null
           source_engine_job_id?: string | null
           storage_path?: string | null
+          workflow_step_id?: string | null
         }
         Relationships: [
           {
@@ -1840,6 +1846,13 @@ export type Database = {
             referencedColumns: ["id", "organisation_id"]
           },
           {
+            foreignKeyName: "research_artifacts_project_same_org_fk"
+            columns: ["project_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "research_projects"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
             foreignKeyName: "research_artifacts_source_candidate_same_org_fk"
             columns: ["source_candidate_id", "organisation_id"]
             isOneToOne: false
@@ -1851,6 +1864,13 @@ export type Database = {
             columns: ["source_engine_job_id", "organisation_id"]
             isOneToOne: false
             referencedRelation: "scientific_engine_jobs"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_artifacts_step_same_org_fk"
+            columns: ["workflow_step_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "scientific_workflow_steps"
             referencedColumns: ["id", "organisation_id"]
           },
         ]
@@ -1916,6 +1936,281 @@ export type Database = {
             columns: ["programme_id", "organisation_id"]
             isOneToOne: false
             referencedRelation: "programmes"
+            referencedColumns: ["id", "organisation_id"]
+          },
+        ]
+      }
+      research_project_record_links: {
+        Row: {
+          assay_result_id: string | null
+          biological_record_id: string | null
+          candidate_assessment_id: string | null
+          compound_id: string | null
+          created_at: string
+          diagnostic_record_id: string | null
+          disease_investigation_id: string | null
+          evidence_source_id: string | null
+          experiment_id: string | null
+          id: string
+          immunoinformatics_analysis_id: string | null
+          linked_by: string | null
+          molecular_analysis_id: string | null
+          organisation_id: string
+          pathogen_variant_id: string | null
+          programme_record_id: string | null
+          project_id: string
+          rationale: string | null
+          record_id: string
+          record_label: string
+          record_type: string
+          record_version_id: string | null
+          relationship: string
+          research_artifact_id: string | null
+          research_file_id: string | null
+          scientific_candidate_id: string | null
+          scientific_engine_job_id: string | null
+          screening_job_id: string | null
+          screening_result_id: string | null
+          target_id: string | null
+          vaccine_record_id: string | null
+          workflow_step_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          assay_result_id?: string | null
+          biological_record_id?: string | null
+          candidate_assessment_id?: string | null
+          compound_id?: string | null
+          created_at?: string
+          diagnostic_record_id?: string | null
+          disease_investigation_id?: string | null
+          evidence_source_id?: string | null
+          experiment_id?: string | null
+          id?: string
+          immunoinformatics_analysis_id?: string | null
+          linked_by?: string | null
+          molecular_analysis_id?: string | null
+          organisation_id: string
+          pathogen_variant_id?: string | null
+          programme_record_id?: string | null
+          project_id: string
+          rationale?: string | null
+          record_id: string
+          record_label: string
+          record_type: string
+          record_version_id?: string | null
+          relationship?: string
+          research_artifact_id?: string | null
+          research_file_id?: string | null
+          scientific_candidate_id?: string | null
+          scientific_engine_job_id?: string | null
+          screening_job_id?: string | null
+          screening_result_id?: string | null
+          target_id?: string | null
+          vaccine_record_id?: string | null
+          workflow_step_id?: string | null
+        }
+        Update: {
+          assay_result_id?: string | null
+          biological_record_id?: string | null
+          candidate_assessment_id?: string | null
+          compound_id?: string | null
+          created_at?: string
+          diagnostic_record_id?: string | null
+          disease_investigation_id?: string | null
+          evidence_source_id?: string | null
+          experiment_id?: string | null
+          id?: string
+          immunoinformatics_analysis_id?: string | null
+          linked_by?: string | null
+          molecular_analysis_id?: string | null
+          organisation_id?: string
+          pathogen_variant_id?: string | null
+          programme_record_id?: string | null
+          project_id?: string
+          rationale?: string | null
+          record_id?: string
+          record_label?: string
+          record_type?: string
+          record_version_id?: string | null
+          relationship?: string
+          research_artifact_id?: string | null
+          research_file_id?: string | null
+          scientific_candidate_id?: string | null
+          scientific_engine_job_id?: string | null
+          screening_job_id?: string | null
+          screening_result_id?: string | null
+          target_id?: string | null
+          vaccine_record_id?: string | null
+          workflow_step_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "research_project_record_links_artifact_fk"
+            columns: ["research_artifact_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "research_artifacts"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_assay_fk"
+            columns: ["assay_result_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "assay_results"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_biological_fk"
+            columns: ["biological_record_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "biological_records"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_candidate_assessment_fk"
+            columns: ["candidate_assessment_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "candidate_assessments"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_compound_fk"
+            columns: ["compound_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "compounds"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_diagnostic_fk"
+            columns: ["diagnostic_record_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "diagnostic_research_records"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_engine_job_fk"
+            columns: ["scientific_engine_job_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "scientific_engine_jobs"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_evidence_fk"
+            columns: ["evidence_source_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "evidence_sources"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_experiment_fk"
+            columns: ["experiment_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "experiments"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_file_fk"
+            columns: ["research_file_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "research_files"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_immunoinformatics_fk"
+            columns: ["immunoinformatics_analysis_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "immunoinformatics_analyses"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_investigation_fk"
+            columns: ["disease_investigation_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "disease_investigations"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_molecular_analysis_fk"
+            columns: ["molecular_analysis_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "molecular_analyses"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_programme_fk"
+            columns: ["programme_record_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "programmes"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_project_same_org_fk"
+            columns: ["project_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "research_projects"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_scientific_candidate_fk"
+            columns: ["scientific_candidate_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "scientific_candidates"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_screen_job_fk"
+            columns: ["screening_job_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "screening_jobs"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_screen_result_fk"
+            columns: ["screening_result_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "screening_results"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_step_same_org_fk"
+            columns: ["workflow_step_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "scientific_workflow_steps"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_target_fk"
+            columns: ["target_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "targets"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_vaccine_fk"
+            columns: ["vaccine_record_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "vaccine_research_records"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_variant_fk"
+            columns: ["pathogen_variant_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "pathogen_variants"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "research_project_record_links_version_same_org_fk"
+            columns: ["record_version_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "record_versions"
             referencedColumns: ["id", "organisation_id"]
           },
         ]
@@ -2181,11 +2476,13 @@ export type Database = {
           programme_id: string | null
           progress_message: string | null
           progress_percent: number | null
+          project_id: string | null
           started_at: string | null
           status: string
           submitted_at: string | null
           updated_at: string
           warnings: NonNullable<Json>
+          workflow_step_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -2214,11 +2511,13 @@ export type Database = {
           programme_id?: string | null
           progress_message?: string | null
           progress_percent?: number | null
+          project_id?: string | null
           started_at?: string | null
           status?: string
           submitted_at?: string | null
           updated_at?: string
           warnings?: NonNullable<Json>
+          workflow_step_id?: string | null
         }
         Update: {
           attempt_count?: number
@@ -2246,11 +2545,13 @@ export type Database = {
           programme_id?: string | null
           progress_message?: string | null
           progress_percent?: number | null
+          project_id?: string | null
           started_at?: string | null
           status?: string
           submitted_at?: string | null
           updated_at?: string
           warnings?: NonNullable<Json>
+          workflow_step_id?: string | null
         }
         Relationships: [
           {
@@ -2265,6 +2566,20 @@ export type Database = {
             columns: ["programme_id", "organisation_id"]
             isOneToOne: false
             referencedRelation: "programmes"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "scientific_engine_jobs_project_same_org_fk"
+            columns: ["project_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "research_projects"
+            referencedColumns: ["id", "organisation_id"]
+          },
+          {
+            foreignKeyName: "scientific_engine_jobs_step_same_org_fk"
+            columns: ["workflow_step_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "scientific_workflow_steps"
             referencedColumns: ["id", "organisation_id"]
           },
         ]
@@ -2338,6 +2653,61 @@ export type Database = {
             columns: ["workflow_step_id", "organisation_id"]
             isOneToOne: false
             referencedRelation: "scientific_workflow_steps"
+            referencedColumns: ["id", "organisation_id"]
+          },
+        ]
+      }
+      scientific_workflow_facts: {
+        Row: {
+          evidence_refs: NonNullable<Json>
+          fact_key: string
+          id: string
+          organisation_id: string
+          rationale: string
+          recorded_at: string
+          recorded_by: string | null
+          updated_at: string
+          value: boolean
+          workflow_instance_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          evidence_refs?: NonNullable<Json>
+          fact_key: string
+          id?: string
+          organisation_id: string
+          rationale: string
+          recorded_at?: string
+          recorded_by?: string | null
+          updated_at?: string
+          value: boolean
+          workflow_instance_id: string
+        }
+        Update: {
+          evidence_refs?: NonNullable<Json>
+          fact_key?: string
+          id?: string
+          organisation_id?: string
+          rationale?: string
+          recorded_at?: string
+          recorded_by?: string | null
+          updated_at?: string
+          value?: boolean
+          workflow_instance_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scientific_workflow_facts_organisation_id_fkey"
+            columns: ["organisation_id"]
+            isOneToOne: false
+            referencedRelation: "organisations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "scientific_workflow_facts_workflow_instance_id_organisatio_fkey"
+            columns: ["workflow_instance_id", "organisation_id"]
+            isOneToOne: false
+            referencedRelation: "scientific_workflow_instances"
             referencedColumns: ["id", "organisation_id"]
           },
         ]
@@ -2417,13 +2787,17 @@ export type Database = {
           completed_by: string | null
           created_at: string
           definition_snapshot: NonNullable<Json>
+          depends_on: string[]
           discipline: string
           engine_job_id: string | null
+          failure_rationale: string | null
           id: string
           input_refs: NonNullable<Json>
+          optional_when: string | null
           organisation_id: string
           output_refs: NonNullable<Json>
           prerequisite_snapshot: NonNullable<Json>
+          required_facts: string[]
           started_at: string | null
           status: string
           step_key: string
@@ -2440,13 +2814,17 @@ export type Database = {
           completed_by?: string | null
           created_at?: string
           definition_snapshot: NonNullable<Json>
+          depends_on?: string[]
           discipline: string
           engine_job_id?: string | null
+          failure_rationale?: string | null
           id?: string
           input_refs?: NonNullable<Json>
+          optional_when?: string | null
           organisation_id: string
           output_refs?: NonNullable<Json>
           prerequisite_snapshot?: NonNullable<Json>
+          required_facts?: string[]
           started_at?: string | null
           status?: string
           step_key: string
@@ -2462,13 +2840,17 @@ export type Database = {
           completed_by?: string | null
           created_at?: string
           definition_snapshot?: NonNullable<Json>
+          depends_on?: string[]
           discipline?: string
           engine_job_id?: string | null
+          failure_rationale?: string | null
           id?: string
           input_refs?: NonNullable<Json>
+          optional_when?: string | null
           organisation_id?: string
           output_refs?: NonNullable<Json>
           prerequisite_snapshot?: NonNullable<Json>
+          required_facts?: string[]
           started_at?: string | null
           status?: string
           step_key?: string
@@ -3117,11 +3499,13 @@ export type Database = {
           programme_id: string | null
           progress_message: string | null
           progress_percent: number | null
+          project_id: string | null
           started_at: string | null
           status: string
           submitted_at: string | null
           updated_at: string
           warnings: NonNullable<Json>
+          workflow_step_id: string | null
         }[]
         SetofOptions: {
           from: "*"
@@ -3163,11 +3547,13 @@ export type Database = {
           programme_id: string | null
           progress_message: string | null
           progress_percent: number | null
+          project_id: string | null
           started_at: string | null
           status: string
           submitted_at: string | null
           updated_at: string
           warnings: NonNullable<Json>
+          workflow_step_id: string | null
         }[]
         SetofOptions: {
           from: "*"
