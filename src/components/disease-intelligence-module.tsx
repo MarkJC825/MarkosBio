@@ -181,6 +181,7 @@ export function DiseaseIntelligenceModule() {
         <label className="workspace-field"><span>Research priority</span><select value={form.priority} onChange={e => setForm(p => ({...p,priority:e.target.value as DiseaseInvestigation["priority"]}))}>{["routine","elevated","high","critical"].map(x=><option key={x} value={x}>{x}</option>)}</select></label>
         <label className="workspace-field"><span>Investigation status</span><select value={form.status} onChange={e => setForm(p => ({...p,status:e.target.value as DiseaseInvestigation["status"]}))}>{["proposed","under_review","active","closed"].map(x=><option key={x} value={x}>{x.replaceAll("_"," ")}</option>)}</select></label>
       </div></details>
+      </div>
       <button className="workspace-primary" type="submit" disabled={busy}>{busy ? "Saving…" : "Save investigation to Supabase"}</button>
     </form>}
     <div className="workspace-records">
