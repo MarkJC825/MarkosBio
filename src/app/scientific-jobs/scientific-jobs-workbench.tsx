@@ -32,7 +32,8 @@ const engines: {value: ScientificEngineKey; label: string; description: string}[
   {value:"other",label:"Other scientific job",description:"For a documented specialist engine."}
 ];
 
-export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]}) {
+type AssociationData={programmes:{id:string;name:string}[];projects:{id:string;title:string;programme_id:string|null}[];workflows:{id:string;project_id:string;template_key:string;template_version:number}[];steps:{id:string;title:string;step_key:string;workflow_instance_id:string;status:string}[]};
+export default function ScientificJobsWorkbench({initialJobs,associations}:{initialJobs:Job[];associations:AssociationData}) {
   const [jobs,setJobs]=useState(initialJobs);
   const [engine,setEngine]=useState<ScientificEngineKey>("alphafold_retrieval");
   const [snapshot,setSnapshot]=useState('{"accession":"P04637"}');
@@ -176,14 +177,20 @@ export default function ScientificJobsWorkbench({initialJobs}:{initialJobs:Job[]
         </select>
       </label>
       <p style={{fontSize:13,opacity:.7,marginTop:-4}}>{selected.description}</p>
-      <label style={{display:"grid",gap:6,marginBottom:12}}>Programme ID (optional)
-        <input value={programmeId} onChange={e=>setProgrammeId(e.target.value)} placeholder="Existing programme UUID"/>
+      <label style={{display:"grid",gap:6,marginBottom:12}}>Discovery programme (optional)
+        <select value={programmeId} onChange={e=>{setProgrammeId(e.target.value);setProjectId("");setWorkflowStepId("");}}>
+          <option value="">No programme link</option>{associations.programmes.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
       </label>
-      <label style={{display:"grid",gap:6,marginBottom:12}}>Research project ID (optional)
-        <input value={projectId} onChange={e=>setProjectId(e.target.value)} placeholder="Existing research project UUID"/>
+      <label style={{display:"grid",gap:6,marginBottom:12}}>Research project (optional)
+        <select value={projectId} onChange={e=>{setProjectId(e.target.value);setWorkflowStepId("");}}>
+          <option value="">No project link</option>{associations.projects.filter(item=>!programmeId||item.programme_id===programmeId).map(item=><option key={item.id} value={item.id}>{item.title}</option>)}
+        </select>
       </label>
-      <label style={{display:"grid",gap:6,marginBottom:12}}>Workflow step ID (optional)
-        <input value={workflowStepId} onChange={e=>setWorkflowStepId(e.target.value)} placeholder="Existing step UUID from the selected project"/>
+      <label style={{display:"grid",gap:6,marginBottom:12}}>Workflow step (optional)
+        <select value={workflowStepId} onChange={e=>setWorkflowStepId(e.target.value)} disabled={!projectId}>
+          <option value="">No workflow step link</option>{associations.steps.filter(step=>associations.workflows.some(w=>w.id===step.workflow_instance_id&&w.project_id===projectId)).map(step=><option key={step.id} value={step.id}>{step.title} · {step.status.replaceAll("_"," ")}</option>)}
+        </select>
       </label>
       {engine==="molecular_dynamics"?<>
         <button type="button" onClick={()=>void loadOpenMMDemo()} disabled={demoLoading||busy} style={{marginBottom:12}}>{demoLoading?"Loading example system…":"Load small OpenMM demonstration system"}</button>
