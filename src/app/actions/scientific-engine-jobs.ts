@@ -219,3 +219,22 @@ export async function getScientificArtifactDownloadUrl(artifactId: string) {
   if (signedError || !signed?.signedUrl) return { ok: false as const, message: "Could not create a secure download link." };
   return { ok: true as const, url: signed.signedUrl };
 }
+
+export async function listScientificJobAssociations() {
+  const context = await workspace();
+  if ("error" in context) return { ok: false as const, message: context.error, programmes: [], projects: [], steps: [] };
+  const db = context.supabase as any;
+  const [programmes, projects, instances] = await Promise.all([
+    db.from("programmes").select("id,name").eq("organisation_id", context.organisationId).order("name"),
+    db.from("research_projects").select("id,title,programme_id").eq("organisation_id", context.organisationId).order("title"),
+    db.from("scientific_workflow_instances").select("id,project_id,template_key,template_version").eq("organisation_id", context.organisationId),
+  ]);
+  if (programmes.error || projects.error || instances.error)
+    return { ok: false as const, message: "Could not load programme, project and workflow selectors.", programmes: [], projects: [], steps: [] };
+  const workflowIds = (instances.data ?? []).map((row: {id:string}) => row.id);
+  const stepsResult = workflowIds.length
+    ? await db.from("scientific_workflow_steps").select("id,title,step_key,workflow_instance_id,status").eq("organisation_id", context.organisationId).in("workflow_instance_id", workflowIds).order("title")
+    : { data: [], error: null };
+  if (stepsResult.error) return { ok: false as const, message: "Could not load workflow steps.", programmes: [], projects: [], steps: [] };
+  return { ok: true as const, programmes: programmes.data ?? [], projects: projects.data ?? [], workflows: instances.data ?? [], steps: stepsResult.data ?? [] };
+}
