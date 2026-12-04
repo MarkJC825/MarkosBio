@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState, type FormEvent, type ChangeEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ArrowRight, CheckCircle2, Circle, Database, Dna, FileCheck2, FlaskConical, FolderOpen, LoaderCircle, Search, ShieldAlert, UploadCloud } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-modules";
 import "./target-workspace.css";
@@ -19,7 +18,6 @@ type TargetForm = { name:string; gene:string; organism:string; targetClass:strin
 const emptyForm:TargetForm={name:"",gene:"",organism:"",targetClass:"protein",rationale:"",uniprot:"",taxonId:""};
 
 export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigationId?:string}) {
-  const router=useRouter();
   const [investigations,setInvestigations]=useState<Investigation[]>([]);
   const [investigationId,setInvestigationId]=useState(initialInvestigationId);
   const [targets,setTargets]=useState<TargetRow[]>([]);
@@ -105,7 +103,7 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
     });
     if(!saved.ok){setNotice("Target saved, but the sequence evidence record could not be attached: "+(saved.message??"retry from the record"));await refresh();setBusy(false);return;}
     setNotice("Target and validated sequence saved and linked to the disease investigation.");
-    await refresh();setBusy(false);router.replace("/targets");
+    await refresh();setBusy(false);
   }
 
   async function retrievePdb() {
