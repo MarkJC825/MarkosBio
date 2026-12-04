@@ -30,7 +30,7 @@ const Context=createContext<ContextValue|null>(null);
 const STORAGE_KEY="markos-bio-discovery-os-v1";
 type RemoteRow={entity_key:keyof Store;record_key:string;payload:Record<string,unknown>;programme_id?:string|null};
 type SyncState="loading"|"synced"|"saving"|"error";
-function rowKey(key:keyof Store,id:string){return String(key)+"::"+id;}
+function rowKey(key:keyof Store|string,id:string){return String(key)+"::"+id;}
 function toRemoteRows(store:Store):RemoteRow[]{
  return keys.flatMap(key=>(store[key] as Array<Record<string,unknown>>).map(record=>({
   entity_key:key,record_key:String(record.id),payload:record,
