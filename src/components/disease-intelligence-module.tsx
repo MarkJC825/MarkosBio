@@ -33,11 +33,11 @@ type RemoteRecord = {
 };
 
 const initialForm = {
-  name: "", disease: "", pathogen: "", pathogenType: "unknown",
+  name: "", disease: "", pathogen: "", pathogenType: "parasite",
   geographicScope: "", population: "", researchQuestion: "",
   evidenceSummary: "", sourceReferences: "", confidence: "unassessed" as DiseaseInvestigation["confidence"],
-  priority: "routine" as DiseaseInvestigation["priority"],
-  status: "proposed" as DiseaseInvestigation["status"],
+  priority: "high" as DiseaseInvestigation["priority"],
+  status: "active" as DiseaseInvestigation["status"],
 };
 
 function toInput(record: DiseaseInvestigation): DiseaseInvestigationInput {
@@ -170,17 +170,17 @@ export function DiseaseIntelligenceModule() {
       <div className="workspace-fields">
         <label className="workspace-field"><span>Investigation title *</span><input required value={form.name} onChange={e => setForm(p => ({...p,name:e.target.value}))} placeholder="e.g. Regional investigation of emerging respiratory pathogen"/></label>
         <label className="workspace-field"><span>Disease / syndrome *</span><input required value={form.disease} onChange={e => setForm(p => ({...p,disease:e.target.value}))} placeholder="Disease or clinical syndrome"/></label>
-        <label className="workspace-field"><span>Pathogen / suspected agent</span><input value={form.pathogen} onChange={e => setForm(p => ({...p,pathogen:e.target.value}))} placeholder="Name, species or provisional identifier"/></label>
-        <label className="workspace-field"><span>Pathogen type</span><select value={form.pathogenType} onChange={e => setForm(p => ({...p,pathogenType:e.target.value}))}>{["unknown","virus","bacterium","parasite","fungus","prion","other"].map(x=><option key={x} value={x}>{x}</option>)}</select></label>
-        <label className="workspace-field"><span>Geographic scope</span><input value={form.geographicScope} onChange={e => setForm(p => ({...p,geographicScope:e.target.value}))} placeholder="Country, region or multi-country area"/></label>
+        <label className="workspace-field"><span>Pathogen / organism *</span><input required value={form.pathogen} onChange={e => setForm(p => ({...p,pathogen:e.target.value}))} placeholder="Name, species or provisional identifier"/></label>
+        <label className="workspace-field"><span>Pathogen type *</span><select required value={form.pathogenType} onChange={e => setForm(p => ({...p,pathogenType:e.target.value}))}>{[["parasite","Protozoan / parasite"],["virus","Virus"],["bacterium","Bacterium"],["fungus","Fungus"],["unknown","Unknown / not yet classified"],["prion","Prion"],["other","Other"]].map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+        <details className="workspace-optional-context"><summary>Additional context (optional)</summary><div className="workspace-fields"><label className="workspace-field"><span>Geographic scope</span><input value={form.geographicScope} onChange={e => setForm(p => ({...p,geographicScope:e.target.value}))} placeholder="Country, region or multi-country area"/></label>
         <label className="workspace-field"><span>Population of interest</span><input value={form.population} onChange={e => setForm(p => ({...p,population:e.target.value}))} placeholder="Population or risk group under study"/></label>
-        <label className="workspace-field wide"><span>Research question</span><textarea rows={3} value={form.researchQuestion} onChange={e => setForm(p => ({...p,researchQuestion:e.target.value}))} placeholder="What does this investigation seek to understand?"/></label>
+        <label className="workspace-field wide"><span>Primary research question *</span><textarea required rows={3} value={form.researchQuestion} onChange={e => setForm(p => ({...p,researchQuestion:e.target.value}))} placeholder="What does this investigation seek to understand?"/></label>
         <label className="workspace-field wide"><span>Evidence summary and known uncertainties</span><textarea rows={4} value={form.evidenceSummary} onChange={e => setForm(p => ({...p,evidenceSummary:e.target.value}))} placeholder="Summarise sourced observations, what they support, and what remains unknown."/></label>
         <label className="workspace-field wide"><span>Source references</span><textarea rows={2} value={form.sourceReferences} onChange={e => setForm(p => ({...p,sourceReferences:e.target.value}))} placeholder="DOI, PubMed ID, accession, official report URL or dataset identifier"/></label>
         <label className="workspace-field"><span>Evidence confidence</span><select value={form.confidence} onChange={e => setForm(p => ({...p,confidence:e.target.value as DiseaseInvestigation["confidence"]}))}>{["unassessed","low","moderate","high"].map(x=><option key={x} value={x}>{x}</option>)}</select></label>
         <label className="workspace-field"><span>Research priority</span><select value={form.priority} onChange={e => setForm(p => ({...p,priority:e.target.value as DiseaseInvestigation["priority"]}))}>{["routine","elevated","high","critical"].map(x=><option key={x} value={x}>{x}</option>)}</select></label>
         <label className="workspace-field"><span>Investigation status</span><select value={form.status} onChange={e => setForm(p => ({...p,status:e.target.value as DiseaseInvestigation["status"]}))}>{["proposed","under_review","active","closed"].map(x=><option key={x} value={x}>{x.replaceAll("_"," ")}</option>)}</select></label>
-      </div>
+      </div></details>
       <button className="workspace-primary" type="submit" disabled={busy}>{busy ? "Saving…" : "Save investigation to Supabase"}</button>
     </form>}
     <div className="workspace-records">
@@ -199,18 +199,14 @@ export function DiseaseIntelligenceModule() {
               <span>{remoteIds.has(record.id) ? "SUPABASE" : "BROWSER COPY"}</span>
             </div>
             {record.sourceReferences && <p className="workspace-disclaimer">Sources: {record.sourceReferences}</p>}
+            {remoteIds.has(record.id) && <Link className="workspace-primary disease-next-step" href={`/targets/new?investigationId=${encodeURIComponent(record.id)}`}>Step 2: Add biological target for this disease <ArrowUpRight size={14}/></Link>}
+            {!remoteIds.has(record.id) && <span className="workspace-disclaimer">Transfer this browser copy to the research database to continue to biological targets.</span>}
           </div>
           <button className="workspace-delete" disabled={busy} onClick={() => void deleteRecord(record)} aria-label="Delete investigation"><Trash2 size={15}/></button>
         </article>)
       }
     </div>
-    <div className="workspace-section-heading"><h2>Continue the research workflow</h2><p>Move from disease questions into specific biological and countermeasure investigations.</p></div>
-    <div className="workspace-overview-grid">
-      <Link className="workspace-lifecycle" href="/sequences"><span className="workspace-lifecycle-icon">01</span><span><b>Sequence validation</b><small>Validate imported pathogen or target sequences before downstream analysis.</small></span><ArrowUpRight size={15}/></Link>
-      <Link className="workspace-lifecycle" href="/structures"><span className="workspace-lifecycle-icon">02</span><span><b>Structure inspection</b><small>Inspect protein structure files and retain source and version context.</small></span><ArrowUpRight size={15}/></Link>
-      <Link className="workspace-lifecycle" href="/targets"><span className="workspace-lifecycle-icon">03</span><span><b>Biological targets</b><small>Register molecular targets and their supporting biological rationale.</small></span><ArrowUpRight size={15}/></Link>
-      <Link className="workspace-lifecycle" href="/programmes"><span className="workspace-lifecycle-icon">04</span><span><b>Research programmes</b><small>Organise therapeutic discovery and related research programmes.</small></span><ArrowUpRight size={15}/></Link>
-    </div>
+    <div className="workspace-section-heading"><h2>Research sequence</h2><p>Each saved investigation leads directly to target selection, sequence validation and structure inspection in the next workspace.</p></div>
     <p className="workspace-disclaimer">Database-backed mode requires an authenticated account with a MARKOS BIO research workspace. Browser-stored legacy records remain available until their transfer is verified.</p>
   </WorkspaceShell>;
 }

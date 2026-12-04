@@ -1,0 +1,230 @@
+"use client";
+
+import { useEffect, useMemo, useState, type FormEvent, type ChangeEvent } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowRight, CheckCircle2, Circle, Database, Dna, FileCheck2, FlaskConical, FolderOpen, LoaderCircle, Search, ShieldAlert, UploadCloud } from "lucide-react";
+import { WorkspaceShell } from "@/components/workspace-modules";
+import "./target-workspace.css";
+import { createResearchRecord, listResearchRecords, updateResearchRecord } from "@/app/actions/research-records";
+import { listDiseaseInvestigations } from "@/app/actions/disease-investigations";
+import { createBiologicalRecord, listBiologicalRecords } from "@/app/actions/biological-records";
+
+type Investigation = { id:string; name:string; disease:string; pathogen:string|null; pathogen_type:string; };
+type TargetRow = { id:string; preferred_name:string; gene_symbol:string|null; organism:string; taxon_id:string|null; uniprot_accession:string|null; target_class:string|null; protein_sequence:string|null; sequence_checksum:string|null; structure_accession:string|null; structure_source:string|null; structure_version:string|null; biological_rationale:string|null; validation_status:string; disease_investigation_id:string|null; };
+type BioRecord = { id:string; target_id:string|null; disease_investigation_id:string|null; record_type:string; label:string; accession:string|null; sha256:string; validation_method:string; validation_summary:Record<string,unknown>; content_text?:string; created_at:string; };
+type SequenceResult = { valid:boolean; header:string|null; sequence:string; length:number; ambiguousResidues:number; composition:Record<string,number>; sha256:string; validation:string; method:string; };
+type StructureResult = { valid:boolean; format:string; sha256:string; lineCount:number; atomRecords:number; hetatmRecords:number; chainCount:number; modelRecords:number; chains:{chain:string;residueCount:number;atomRecords:number;meanBFactor:number|null}[]; warnings:string[]; limitations:string[]; method:string; };
+type TargetForm = { name:string; gene:string; organism:string; targetClass:string; rationale:string; uniprot:string; taxonId:string; };
+const emptyForm:TargetForm={name:"",gene:"",organism:"",targetClass:"protein",rationale:"",uniprot:"",taxonId:""};
+
+export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigationId?:string}) {
+  const router=useRouter();
+  const [investigations,setInvestigations]=useState<Investigation[]>([]);
+  const [investigationId,setInvestigationId]=useState(initialInvestigationId);
+  const [targets,setTargets]=useState<TargetRow[]>([]);
+  const [records,setRecords]=useState<BioRecord[]>([]);
+  const [form,setForm]=useState<TargetForm>(emptyForm);
+  const [identifier,setIdentifier]=useState("");
+  const [sequence,setSequence]=useState("");
+  const [sequenceResult,setSequenceResult]=useState<SequenceResult|null>(null);
+  const [structureText,setStructureText]=useState("");
+  const [structureId,setStructureId]=useState("");
+  const [structureResult,setStructureResult]=useState<StructureResult|null>(null);
+  const [fileName,setFileName]=useState("");
+  const [advanced,setAdvanced]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState("");
+  const [targetId,setTargetId]=useState("");
+  const [savedTarget,setSavedTarget]=useState<TargetRow|null>(null);
+  const [loading,setLoading]=useState(true);
+
+  async function refresh() {
+    const [d,t,b]=await Promise.all([listDiseaseInvestigations(),listResearchRecords("targets"),listBiologicalRecords()]);
+    if(d.ok)setInvestigations(d.records as Investigation[]); else setNotice(d.message??"Could not load investigations.");
+    if(t.ok)setTargets(t.records as TargetRow[]); else setNotice(t.message??"Could not load targets.");
+    if(b.ok)setRecords(b.records as BioRecord[]); else setNotice(b.message??"Could not load biological records.");
+    setLoading(false);
+  }
+  useEffect(()=>{void refresh();},[]);
+  useEffect(()=>{if(initialInvestigationId)setInvestigationId(initialInvestigationId);},[initialInvestigationId]);
+
+  const selectedInvestigation=investigations.find(x=>x.id===investigationId);
+  const linkedTargets=targets.filter(x=>x.disease_investigation_id===investigationId);
+  const sequenceSummary=sequenceResult;
+  const activeTarget=savedTarget??targets.find(x=>x.id===targetId)??null;
+
+  async function autoFetch() {
+    if(!identifier.trim())return;
+    setBusy(true);setNotice("");
+    try {
+      const response=await fetch("/api/biology/target/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({identifier:identifier.trim()})});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error??"Public database lookup failed.");
+      setForm(p=>({...p,name:data.name??p.name,gene:data.gene??p.gene,organism:data.organism??p.organism,targetClass:data.targetClass??p.targetClass,uniprot:data.uniprot??p.uniprot,taxonId:data.taxonId??p.taxonId}));
+      if(data.sequence){setSequence(data.sequence);setSequenceResult(null);}
+      if(data.structureText){setStructureText(data.structureText);setStructureId(data.structureId??identifier.toUpperCase());setStructureResult(null);}
+      setNotice(data.message??"Public database metadata imported. Review the source and editable fields before saving.");
+    } catch(e) {setNotice(e instanceof Error?e.message:"Could not fetch target metadata.");}
+    finally {setBusy(false);}
+  }
+
+  async function validateSequence() {
+    if(!sequence.trim())return;
+    setBusy(true);setNotice("");setSequenceResult(null);
+    try {
+      const response=await fetch("/api/biology/sequence/validate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sequence})});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error??"Sequence validation failed.");
+      setSequenceResult(data as SequenceResult);
+      setNotice("Sequence checks passed. This confirms format and alphabet only, not biological identity or function.");
+    } catch(e) {setNotice(e instanceof Error?e.message:"Sequence validation failed.");}
+    finally {setBusy(false);}
+  }
+
+  async function saveTarget(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(!selectedInvestigation){setNotice("Select a saved disease investigation before creating a target.");return;}
+    if(!sequenceResult){setNotice("Validate the protein sequence before saving this target.");return;}
+    setBusy(true);setNotice("");
+    const created=await createResearchRecord("targets",{
+      name:form.name,gene:form.gene,organism:form.organism,targetClass:form.targetClass,
+      rationale:form.rationale,uniprot:form.uniprot,taxonId:form.taxonId,
+      diseaseInvestigationId:investigationId,proteinSequence:sequenceResult.sequence,sequenceChecksum:sequenceResult.sha256
+    });
+    if(!created.ok){setBusy(false);setNotice(created.message??"Could not save target.");return;}
+    const target=created.record as TargetRow;
+    setTargetId(target.id);setSavedTarget(target);
+    const saved=await createBiologicalRecord({
+      recordType:"protein_sequence",label:form.name,organism:form.organism,geneSymbol:form.gene,
+      accession:form.uniprot,sourceName:form.uniprot?"UniProtKB":"Manual input",sourceVersion:"",
+      sourceUrl:form.uniprot?"https://www.uniprot.org/uniprotkb/"+encodeURIComponent(form.uniprot)+"/entry":"",
+      diseaseInvestigationId:investigationId,targetId:target.id,contentText:sequenceResult.sequence,
+      sha256:sequenceResult.sha256,validationMethod:sequenceResult.method,
+      validationSummary:sequenceResult as unknown as Record<string,unknown>
+    });
+    if(!saved.ok){setNotice("Target saved, but the sequence evidence record could not be attached: "+(saved.message??"retry from the record"));await refresh();setBusy(false);return;}
+    setNotice("Target and validated sequence saved and linked to the disease investigation.");
+    await refresh();setBusy(false);router.replace("/targets");
+  }
+
+  async function retrievePdb() {
+    if(!structureId.trim())return;
+    setBusy(true);setNotice("");setStructureResult(null);
+    try {
+      const response=await fetch("/api/biology/structure/pdb",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pdbId:structureId.trim()})});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error??"PDB retrieval failed.");
+      setStructureText(data.pdb);setStructureId(data.pdbId);setNotice("PDB coordinates retrieved from RCSB PDB. Inspect before attaching.");
+    } catch(e){setNotice(e instanceof Error?e.message:"Could not retrieve PDB coordinates.");}
+    finally{setBusy(false);}
+  }
+
+  async function inspectStructure() {
+    if(!structureText.trim())return;
+    setBusy(true);setNotice("");setStructureResult(null);
+    try{
+      const response=await fetch("/api/biology/structure/validate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pdb:structureText})});
+      const data=await response.json();if(!response.ok)throw new Error(data.error??"Structure inspection failed.");
+      setStructureResult(data as StructureResult);
+      setNotice("PDB coordinate parsing completed. This is not an experimental structure-quality assessment.");
+    }catch(e){setNotice(e instanceof Error?e.message:"Structure inspection failed.");}
+    finally{setBusy(false);}
+  }
+
+  async function attachStructure() {
+    if(!activeTarget||!structureResult||!structureResult.valid){setNotice("Save a target and inspect a parseable PDB structure before attaching it.");return;}
+    setBusy(true);setNotice("");
+    const accession=structureId.trim().toUpperCase()||"CUSTOM-PDB";
+    const saved=await createBiologicalRecord({
+      recordType:"protein_structure",label:activeTarget.preferred_name+" structure",organism:activeTarget.organism,
+      geneSymbol:activeTarget.gene_symbol??"",accession,sourceName:structureId?"RCSB PDB":"User supplied PDB",
+      sourceVersion:"retrieved/uploaded "+new Date().toISOString(),sourceUrl:structureId?"https://www.rcsb.org/structure/"+encodeURIComponent(accession):"",
+      diseaseInvestigationId:activeTarget.disease_investigation_id??undefined,targetId:activeTarget.id,
+      contentText:structureText,sha256:structureResult.sha256,validationMethod:structureResult.method,
+      validationSummary:structureResult as unknown as Record<string,unknown>
+    });
+    if(!saved.ok){setNotice(saved.message??"Could not attach structure.");setBusy(false);return;}
+    const updated=await updateResearchRecord("targets",activeTarget.id,{
+      structureAccession:accession,structureSource:structureId?"RCSB PDB":"User supplied PDB",
+      structureVersion:"coordinate-parser-v1 · "+structureResult.sha256.slice(0,16)
+    });
+    if(!updated.ok){setNotice("Structure evidence was saved, but target metadata could not be updated: "+(updated.message??"retry"));setBusy(false);return;}
+    setNotice("Structure record attached to the target. Coordinate parsing passed; experimental validity remains unassessed.");
+    setStructureText("");setStructureResult(null);await refresh();setBusy(false);
+  }
+
+  async function readPdbFile(event:ChangeEvent<HTMLInputElement>) {
+    const file=event.target.files?.[0];if(!file)return;
+    if(file.size>8_000_000){setNotice("PDB file exceeds the 8 MB limit.");return;}
+    setFileName(file.name);setStructureText(await file.text());setStructureId("");setStructureResult(null);
+  }
+
+  return <WorkspaceShell active="Biological targets" dataMode="supabase">
+    <div className="workspace-eyebrow">DISEASE & BIOLOGY · STEP 2 OF 3</div>
+    <div className="workspace-title-row"><div><h1>Biological targets</h1><p>Build one target record from disease context through source-backed identity, protein sequence and structure evidence.</p></div><span className="target-step-pill">STEP 2 · TARGET WORKSPACE</span></div>
+    <div className="target-workflow-steps"><Link href="/disease-intelligence">01 Disease intelligence</Link><span className="current">02 Biological targets</span><Link href="/biological-intelligence">03 Target readiness hub</Link></div>
+    {notice&&<div className="workspace-transfer-notice" role="status">{notice}<button onClick={()=>setNotice("")}>Dismiss</button></div>}
+    <section className="target-panel">
+      <div className="target-panel-heading"><span>A</span><div><h2>Target identity & public database import</h2><p>Start with a UniProt accession or PDB entry. Imported metadata remains editable and source-labelled.</p></div></div>
+      <form onSubmit={saveTarget}>
+        <label className="target-field target-wide">Linked disease investigation<select required value={investigationId} onChange={e=>setInvestigationId(e.target.value)}><option value="">Select a saved investigation</option>{investigations.map(x=><option key={x.id} value={x.id}>{x.name} · {x.disease}</option>)}</select>{selectedInvestigation&&<small>{selectedInvestigation.pathogen??"Pathogen not specified"} · {selectedInvestigation.pathogen_type}</small>}</label>
+        <div className="target-import-row"><input value={identifier} onChange={e=>setIdentifier(e.target.value)} placeholder="UniProt accession (e.g. P13922) or PDB ID (e.g. 1J3I)"/><button type="button" onClick={autoFetch} disabled={busy||!identifier.trim()}>{busy?<LoaderCircle size={14} className="spin"/>:<Search size={14}/>} Auto-fetch</button></div>
+        <div className="target-fields">
+          <label className="target-field">Target name *<input required value={form.name} onChange={e=>setForm(p=>({...p,name:e.target.value}))} placeholder="Protein or gene product name"/></label>
+          <label className="target-field">Gene symbol<input value={form.gene} onChange={e=>setForm(p=>({...p,gene:e.target.value}))} placeholder="e.g. dhfr"/></label>
+          <label className="target-field">Organism *<input required value={form.organism} onChange={e=>setForm(p=>({...p,organism:e.target.value}))} placeholder="Scientific organism name"/></label>
+          <label className="target-field">Target class<input value={form.targetClass} onChange={e=>setForm(p=>({...p,targetClass:e.target.value}))} placeholder="Enzyme, receptor, transporter…"/></label>
+          <label className="target-field target-wide">Biological rationale<textarea rows={3} value={form.rationale} onChange={e=>setForm(p=>({...p,rationale:e.target.value}))} placeholder="Describe the target hypothesis and supporting evidence."/></label>
+        </div>
+        <details className="target-advanced" open={advanced} onToggle={e=>setAdvanced((e.target as HTMLDetailsElement).open)}><summary>Advanced metadata</summary><div className="target-fields"><label className="target-field">UniProt accession<input value={form.uniprot} onChange={e=>setForm(p=>({...p,uniprot:e.target.value}))}/></label><label className="target-field">NCBI Taxonomy ID<input value={form.taxonId} onChange={e=>setForm(p=>({...p,taxonId:e.target.value}))}/></label></div></details>
+        <div className="target-panel-subheading"><Dna size={16}/><div><b>Sequence validation</b><small>Sequence is stored on the target and as a linked biological evidence record.</small></div></div>
+        <label className="target-field">Protein sequence (FASTA or amino-acid letters)<textarea className="target-sequence-input" rows={7} value={sequence} onChange={e=>{setSequence(e.target.value);setSequenceResult(null);}} spellCheck={false} placeholder={">Protein name | organism | accession\nMKK..."} /></label>
+        <div className="target-actions"><button type="button" className="target-secondary" disabled={busy||!sequence.trim()} onClick={validateSequence}><FileCheck2 size={14}/> {busy?"Validating…":"Validate sequence"}</button><button className="workspace-primary" type="submit" disabled={busy||!sequenceResult||!form.name.trim()||!form.organism.trim()||!investigationId}>Save target & attach sequence <ArrowRight size={14}/></button></div>
+      </form>
+      {sequenceSummary&&<div className="target-result-card"><div className="target-result-heading"><CheckCircle2 size={17}/><b>Sequence checks passed</b><span>{sequenceSummary.length.toLocaleString()} residues</span></div><div className="target-metrics"><div><small>Residues</small><b>{sequenceSummary.length.toLocaleString()}</b></div><div><small>Ambiguous X</small><b>{sequenceSummary.ambiguousResidues}</b></div><div><small>Unique residues</small><b>{Object.values(sequenceSummary.composition).filter(n=>n>0).length}</b></div></div><div className="target-composition">{Object.entries(sequenceSummary.composition).filter(([,n])=>n>0).map(([aa,n])=><span key={aa} title={aa+": "+n}>{aa}<i style={{width:Math.max(3,n/sequenceSummary.length*100)+"%"}}/></span>)}</div><small className="target-hash">SHA-256 · {sequenceSummary.sha256}</small><p>{sequenceSummary.validation}</p></div>}
+      {activeTarget&&<div className="target-panel-subheading"><CheckCircle2 size={16}/><div><b>Target saved: {activeTarget.preferred_name}</b><small>Target ID {activeTarget.id} · disease investigation linked</small></div></div>}
+    </section>
+
+    <section className="target-panel">
+      <div className="target-panel-heading"><span>B</span><div><h2>3D structure acquisition & inspection</h2><p>Retrieve an experimental PDB entry, or upload/paste legacy PDB coordinates. A parsed coordinate file is not equivalent to experimental validation.</p></div></div>
+      <div className="target-structure-fetch"><input value={structureId} onChange={e=>setStructureId(e.target.value)} placeholder="PDB ID (e.g. 1J3I)"/><button type="button" onClick={retrievePdb} disabled={busy||!structureId.trim()}><Database size={14}/> Fetch from RCSB</button></div>
+      <label className="target-file"><UploadCloud size={15}/> Upload .pdb file<input type="file" accept=".pdb,.ent,text/plain" onChange={readPdbFile}/>{fileName&&<small>{fileName}</small>}</label>
+      <label className="target-field">PDB coordinate text<textarea className="target-sequence-input" rows={7} value={structureText} onChange={e=>{setStructureText(e.target.value);setStructureResult(null);}} spellCheck={false} placeholder="Paste PDB ATOM/HETATM records here, or fetch a PDB entry above."/></label>
+      <div className="target-actions"><button type="button" className="target-secondary" disabled={busy||!structureText.trim()} onClick={inspectStructure}><FileCheck2 size={14}/> Inspect structure</button><button type="button" className="workspace-primary" disabled={busy||!structureResult?.valid||!activeTarget} onClick={attachStructure}>Attach to saved target <ArrowRight size={14}/></button></div>
+      {structureResult&&<div className="target-result-card"><div className="target-result-heading"><CheckCircle2 size={17}/><b>Coordinate parsing passed</b><span>{structureResult.chainCount} chain(s)</span></div><div className="target-metrics"><div><small>ATOM records</small><b>{structureResult.atomRecords.toLocaleString()}</b></div><div><small>Chains</small><b>{structureResult.chainCount}</b></div><div><small>Residues</small><b>{structureResult.chains.reduce((n,c)=>n+c.residueCount,0).toLocaleString()}</b></div></div>{structureResult.chains.map(c=><p key={c.chain}>Chain {c.chain}: {c.residueCount} residues · mean B-factor {c.meanBFactor??"not available"}</p>)}{structureResult.warnings.map(w=><p className="target-warning" key={w}>{w}</p>)}<small className="target-hash">SHA-256 · {structureResult.sha256}</small></div>}
+      {!activeTarget&&<p className="target-help">Save the target and its sequence in Panel A before attaching structure evidence.</p>}
+    </section>
+
+    <section className="target-panel target-record-list"><div className="target-panel-heading"><span>C</span><div><h2>Targets linked to this investigation</h2><p>Saved target records and their linked molecular evidence.</p></div></div>
+      {loading?<p>Loading target records…</p>:linkedTargets.length===0?<p>No targets linked to this investigation yet.</p>:linkedTargets.map(t=><article key={t.id}><div><b>{t.preferred_name}</b><small>{t.gene_symbol??"Gene not recorded"} · {t.organism}</small></div><span>{records.some(r=>r.target_id===t.id&&r.record_type==="protein_sequence")?"Sequence attached":"Sequence record missing"}</span><button type="button" onClick={()=>{setTargetId(t.id);setSavedTarget(t);}}>Select for structure attachment</button></article>)}
+    </section>
+    <div className="target-utilities"><b>Utilities</b><Link href="/sequences">Standalone sequence validator</Link><Link href="/structures">Standalone structure inspector</Link><Link href="/biological-intelligence">Open target readiness hub</Link></div>
+  </WorkspaceShell>;
+}
+
+export function TargetReadinessHub() {
+  const [targets,setTargets]=useState<TargetRow[]>([]);
+  const [investigations,setInvestigations]=useState<Investigation[]>([]);
+  const [records,setRecords]=useState<BioRecord[]>([]);
+  const [query,setQuery]=useState("");
+  const [notice,setNotice]=useState("");
+  const [loading,setLoading]=useState(true);
+  useEffect(()=>{let active=true;Promise.all([listResearchRecords("targets"),listDiseaseInvestigations(),listBiologicalRecords()]).then(([t,d,b])=>{if(!active)return;if(t.ok)setTargets(t.records as TargetRow[]);else setNotice(t.message??"Could not load targets.");if(d.ok)setInvestigations(d.records as Investigation[]);if(b.ok)setRecords(b.records as BioRecord[]);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[]);
+  const filtered=useMemo(()=>targets.filter(t=>(t.preferred_name+" "+t.gene_symbol+" "+t.organism).toLowerCase().includes(query.toLowerCase())),[targets,query]);
+  return <WorkspaceShell active="Target readiness hub" dataMode="supabase">
+    <div className="workspace-eyebrow">DISEASE & BIOLOGY · STEP 3 OF 3</div><div className="workspace-title-row"><div><h1>Target readiness hub</h1><p>Review disease-linked targets and the sequence and structure evidence attached to each record before entering countermeasure discovery.</p></div></div>
+    <div className="target-workflow-steps"><Link href="/disease-intelligence">01 Disease intelligence</Link><Link href="/targets">02 Biological targets</Link><span className="current">03 Target readiness hub</span></div>
+    {notice&&<div className="workspace-transfer-notice">{notice}</div>}
+    <div className="workspace-toolbar"><div><b>{filtered.length}</b> biological targets</div><label><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search target records…"/></label></div>
+    {loading?<div className="workspace-empty">Loading target readiness records…</div>:filtered.length===0?<div className="workspace-empty"><Dna size={22}/><b>No biological targets yet</b><p>Start with a saved disease investigation and add a target in the unified workspace.</p><Link className="workspace-primary" href="/disease-intelligence">Open disease intelligence <ArrowRight size={14}/></Link></div>:<div className="target-readiness-list">{filtered.map(t=>{
+      const disease=investigations.find(d=>d.id===t.disease_investigation_id);
+      const seq=records.find(r=>r.target_id===t.id&&r.record_type==="protein_sequence");
+      const structure=records.find(r=>r.target_id===t.id&&r.record_type==="protein_structure");
+      const seqOk=Boolean(seq&&seq.sha256&&t.sequence_checksum);
+      const structOk=Boolean(structure&&structure.sha256&&t.structure_accession);
+      return <article className="target-readiness-card" key={t.id}><div className="target-readiness-title"><div><small>{disease?.name??"Disease context not linked"}</small><h2>{t.preferred_name}</h2><p>{t.gene_symbol??"Gene not specified"} · {t.organism}</p></div><span>{seqOk&&structOk?"Ready for review":"In progress"}</span></div><div className="target-checks"><div className={disease?"done":""}>{disease?<CheckCircle2 size={17}/>:<Circle size={17}/>}<span><b>Disease context</b><small>{disease?.disease??"No linked disease investigation"}</small></span></div><div className={seqOk?"done":""}>{seqOk?<CheckCircle2 size={17}/>:<Circle size={17}/>}<span><b>Sequence validated</b><small>{seq?String((seq.validation_summary as Record<string,unknown>).length??"Sequence saved")+" aa · SHA-256 "+seq.sha256.slice(0,12)+"…":"No validated sequence record"}</small></span></div><div className={structOk?"done":""}>{structOk?<CheckCircle2 size={17}/>:<Circle size={17}/>}<span><b>Structure parsed</b><small>{structure?(structure.accession??t.structure_accession)+" · "+String((structure.validation_summary as Record<string,unknown>).chainCount??"chain count unavailable")+" chain(s) · SHA-256 "+structure.sha256.slice(0,12)+"…":"No attached structure record"}</small></span></div></div><div className="target-handoff-actions"><Link href={"/molecules?targetId="+encodeURIComponent(t.id)+"&targetName="+encodeURIComponent(t.preferred_name)+"&structureAccession="+encodeURIComponent(t.structure_accession??"")}>Screen small-molecule drugs <ArrowRight size={14}/></Link><Link href={"/immunoinformatics?targetId="+encodeURIComponent(t.id)+"&targetName="+encodeURIComponent(t.preferred_name)}>Design vaccine epitopes <ArrowRight size={14}/></Link><Link href={"/diagnostic-research?targetId="+encodeURIComponent(t.id)+"&targetName="+encodeURIComponent(t.preferred_name)}>Identify diagnostic biomarkers <ArrowRight size={14}/></Link></div></article>;
+    })}</div>}
+    <p className="workspace-disclaimer">Readiness means the required records are linked and basic input checks are complete. It does not certify target druggability, biological function, structural accuracy or clinical relevance.</p>
+  </WorkspaceShell>;
+}

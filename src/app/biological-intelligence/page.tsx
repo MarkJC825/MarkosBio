@@ -1,5 +1,2 @@
-import "./biological-intelligence.css";
-import { BiologicalIntelligenceModule } from "@/components/biological-intelligence-module";
-export default function BiologicalIntelligencePage() {
-  return <BiologicalIntelligenceModule />;
-}
+import { TargetReadinessHub } from "@/components/target-workspace";
+export default function BiologicalIntelligencePage() { return <TargetReadinessHub/>; }
