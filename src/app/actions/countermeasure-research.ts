@@ -19,7 +19,7 @@ export async function deleteCountermeasureRecord(track:CountermeasureTrack,id:st
   ? [["research_project_record_links","vaccine_record_id"],["vaccine_candidate_analyses","vaccine_record_id"],["vaccine_candidate_epitopes","vaccine_record_id"]]
   : track==="diagnostics"
   ? [["research_project_record_links","diagnostic_record_id"]]
-  : [["research_project_record_links","immunoinformatics_analysis_id"],["scientific_candidates","source_analysis_id"],["vaccine_candidate_analyses","immunoinformatics_analysis_id"],["biological_records","id"]];
+  : [["research_project_record_links","immunoinformatics_analysis_id"],["scientific_candidates","source_analysis_id"],["vaccine_candidate_analyses","immunoinformatics_analysis_id"]];
  for(const [table,column] of checks){
   const {count,error}=await c.supabase.from(table).select("id",{count:"exact",head:true}).eq(column,id).eq("organisation_id",c.organisationId);
   if(error)return{ok:false as const,message:"Could not verify downstream candidate or project links. Nothing was deleted; check workspace access and retry."};
