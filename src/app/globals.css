@@ -263,3 +263,17 @@
 .workspace-user{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#a9c5c8;font-size:9px}
 .workspace-auth-loading{width:48px;height:5px;border-radius:8px;background:#24353d;opacity:.8}
 @media(max-width:700px){.workspace-user{display:none}.workspace-signin,.workspace-signout{min-height:28px;padding:5px 7px;font-size:8px}}
+
+
+/* Shared, accessible record deletion confirmation */
+.record-delete-backdrop{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:20px;background:rgba(2,8,14,.72);backdrop-filter:blur(4px)}
+.record-delete-modal{position:relative;width:min(100%,420px);padding:26px;border:1px solid #344454;border-radius:16px;background:#101a24;color:#e7edf4;box-shadow:0 24px 80px rgba(0,0,0,.48)}
+.record-delete-close{position:absolute;top:13px;right:13px;border:0;background:transparent;color:#9baaba;padding:7px;cursor:pointer}
+.record-delete-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:rgba(239,68,68,.12);color:#f87171;margin-bottom:16px}
+.record-delete-modal h2{font-size:18px;font-weight:650;margin:0 28px 8px 0}
+.record-delete-modal p{font-size:13px;line-height:1.6;color:#aab7c5;margin:0}
+.record-delete-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:24px}
+.record-delete-actions button{border-radius:8px;padding:9px 14px;font-size:12px;font-weight:600}
+.record-delete-cancel{border:1px solid #3b4a59;background:#172330;color:#d5dee8}
+.record-delete-confirm{border:1px solid #b91c1c;background:#b91c1c;color:white}
+.record-delete-confirm:disabled,.record-delete-cancel:disabled{opacity:.55;cursor:not-allowed}
