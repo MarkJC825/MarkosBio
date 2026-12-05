@@ -53,7 +53,7 @@ class ScientificWorkerExecutionTests(unittest.TestCase):
         self.assertTrue(all(item["project_id"] == self.job["project_id"] for item in stored))
         self.assertTrue(all(item["workflow_step_id"] == self.job["workflow_step_id"] for item in stored))
         self.assertTrue(all(item["provenance"]["engine"] == "OpenMM" for item in stored))
-        self.assertTrue(any("not establish binding affinity" in warning for warning in completed[0][5]))
+        self.assertTrue(any("not establish binding affinity" in warning for warning in completed[0][4]))
 
     def test_ligand_preparation_persists_meeko_pdbqt_as_separate_artifact(self):
         self.job["engine_key"] = "ligand_preparation"
