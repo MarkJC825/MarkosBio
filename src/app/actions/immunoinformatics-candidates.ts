@@ -157,10 +157,12 @@ export async function deleteScientificCandidate(id:string){
  if(membershipError||!memberships?.length)return{ok:false as const,message:"No accessible research workspace."};
  if(memberships.length!==1)return{ok:false as const,message:"Select one active workspace before deleting a candidate."};
  const organisationId=(memberships[0] as {organisation_id:string}).organisation_id;
- const {data:links,error:linkError}=await supabase.from("research_project_record_links").select("id").eq("scientific_candidate_id",id).eq("organisation_id",organisationId).limit(1);
- if(linkError)return{ok:false as const,message:"Could not verify project links. Nothing was deleted."};
- if(links?.length)return{ok:false as const,message:"This candidate is linked to a research project. Resolve that link before deleting it."};
+ for(const [table,column] of [["research_project_record_links","scientific_candidate_id"],["vaccine_candidate_epitopes","scientific_candidate_id"],["research_artifacts","source_candidate_id"]] as const){
+  const {count,error:dependencyError}=await supabase.from(table).select("id",{count:"exact",head:true}).eq(column,id).eq("organisation_id",organisationId);
+  if(dependencyError)return{ok:false as const,message:"Could not verify downstream vaccine, artefact or project links. Nothing was deleted."};
+  if((count??0)>0)return{ok:false as const,message:"This scientific candidate is linked to vaccine epitopes, research artefacts or a project. Resolve those dependencies before deleting it."};
+ }
  const {data,error}=await supabase.from("scientific_candidates").delete().eq("id",id).eq("organisation_id",organisationId).select("id").maybeSingle();
  if(error||!data)return{ok:false as const,message:"Candidate could not be deleted. It may be linked to downstream evidence or protected by workspace permissions."};
- revalidatePath("/candidate-dossier");revalidatePath("/immunoinformatics");return{ok:true as const};
+ revalidatePath("/candidate-dossier");revalidatePath("/immunoinformatics");revalidatePath("/vaccine-research");revalidatePath("/research-reporting");return{ok:true as const};
 }
