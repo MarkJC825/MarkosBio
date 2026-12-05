@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { BookOpen, Plus, Search, Trash2, ArrowUpRight, ShieldCheck, CloudUpload, RefreshCw } from "lucide-react";
+import { BookOpen, Plus, Search, ArrowUpRight, ShieldCheck, CloudUpload, RefreshCw } from "lucide-react";
 import { useDemo, type DiseaseInvestigation } from "@/components/demo-provider";
 import { WorkspaceShell } from "@/components/workspace-modules";
 import { RecordDeleteButton } from "@/components/record-delete-button";
@@ -126,18 +126,7 @@ export function DiseaseIntelligenceModule() {
     await refreshRemote();
   }
 
-  async function deleteRecord(record: DiseaseInvestigation) {
-    if (!remoteIds.has(record.id)) {
-      remove("diseaseInvestigations", record.id);
-      return;
-    }
-    setBusy(true);
-    const result = await deleteDiseaseInvestigation(record.id);
-    setBusy(false);
-    if (!result.ok) { setNotice(result.message ?? "The requested disease investigation action failed."); return; }
-    setNotice("Investigation deleted from the research database.");
-    await refreshRemote();
-  }
+
 
   return <WorkspaceShell active="Disease intelligence">
     <div className="workspace-eyebrow">DISEASE AND PATHOGEN RESEARCH</div>
