@@ -154,31 +154,27 @@ const DELETE_DEPENDENCIES: Partial<Record<RegistryKey, { table: string; column: 
     { table: "targets", column: "programme_id" }, { table: "compounds", column: "programme_id" },
     { table: "experiments", column: "programme_id" }, { table: "disease_investigations", column: "programme_id" },
     { table: "vaccine_research_records", column: "programme_id" }, { table: "diagnostic_research_records", column: "programme_id" },
-    { table: "compound_libraries", column: "programme_id" }, { table: "screening_jobs", column: "programme_id" },
-    { table: "candidate_assessments", column: "programme_id" },
+    { table: "compound_libraries", column: "programme_id" }, { table: "candidate_assessments", column: "programme_id" },
   ],
   targets: [
-    { table: "biological_records", column: "target_id" }, { table: "target_evidence", column: "target_id" },
-    { table: "experiments", column: "target_id" }, { table: "screening_jobs", column: "target_id" },
-    { table: "assay_results", column: "target_id" }, { table: "research_project_record_links", column: "target_id" },
+    { table: "biological_records", column: "target_id" },
+    { table: "research_project_record_links", column: "target_id" },
     { table: "diagnostic_research_records", column: "target_record_id" },
+    { table: "assay_results", column: "target_id" }, { table: "experiments", column: "target_id" },
   ],
   compounds: [
-    { table: "compound_library_members", column: "compound_id" }, { table: "compound_library_version_members", column: "compound_id" },
-    { table: "candidate_assessments", column: "compound_id" }, { table: "assay_results", column: "compound_id" },
-    { table: "experiments", column: "compound_id" }, { table: "screening_results", column: "compound_id" },
-    { table: "compound_evidence", column: "compound_id" }, { table: "research_project_record_links", column: "compound_id" },
+    { table: "compound_library_members", column: "compound_id" },
+    { table: "compound_library_version_members", column: "compound_id" },
+    { table: "candidate_assessments", column: "compound_id" },
+    { table: "assay_results", column: "compound_id" }, { table: "experiments", column: "compound_id" },
+    { table: "research_project_record_links", column: "compound_id" },
   ],
   experiments: [
-    { table: "assay_results", column: "experiment_id" }, { table: "research_project_record_links", column: "experiment_id" },
+    { table: "assay_results", column: "experiment_id" },
+    { table: "research_project_record_links", column: "experiment_id" },
   ],
-  candidateAssessments: [
-    { table: "research_project_record_links", column: "candidate_assessment_id" },
-  ],
-  evidence: [
-    { table: "compound_evidence", column: "evidence_source_id" }, { table: "target_evidence", column: "evidence_source_id" },
-    { table: "research_project_record_links", column: "evidence_source_id" },
-  ],
+  candidateAssessments: [{ table: "research_project_record_links", column: "candidate_assessment_id" }],
+  evidence: [{ table: "research_project_record_links", column: "evidence_source_id" }],
 };
 
 const DELETE_REVALIDATION_PATHS = [
