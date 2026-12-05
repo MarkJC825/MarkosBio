@@ -94,9 +94,14 @@ export async function createAssayObservation(input: AssayObservationInput) {
 export async function deleteAssayObservation(id: string) {
   const ctx = await context();
   if ("error" in ctx) return { ok: false as const, message: ctx.error };
+  const { data: links, error: linkError } = await ctx.supabase.from("research_project_record_links").select("id").eq("assay_result_id",id).eq("organisation_id",ctx.organisationId).limit(1);
+  if(linkError)return {ok:false as const,message:"Could not verify project links. No observation was deleted."};
+  if(links?.length)return {ok:false as const,message:"This assay observation is linked to a research project record. Resolve the project link before deleting it."};
   const { data, error } = await ctx.supabase.from("assay_results").delete().eq("id", id).eq("organisation_id", ctx.organisationId).select("id").maybeSingle();
-  if (error || !data) return { ok: false as const, message: "Observation not found or deletion is not permitted." };
+  if (error || !data) return { ok: false as const, message: "Observation could not be deleted. It may be referenced by an experiment, downstream evidence, or protected by workspace permissions." };
   revalidatePath("/assay-results");
   revalidatePath("/assay-qc");
+  revalidatePath("/experiments");
+  revalidatePath("/candidate-dossier");
   return { ok: true as const };
 }
