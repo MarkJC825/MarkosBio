@@ -86,10 +86,16 @@ export async function deleteBiologicalRecord(id: string) {
   const table = c.supabase.from("biological_records" as never) as unknown as {
     delete: () => { eq: (column:string,value:string) => { eq: (column:string,value:string) => { select:(columns:string)=>{maybeSingle:()=>Promise<{data:{id:string}|null;error:unknown}>} } } }
   };
+  const {count:linkedCount,error:linkedError}=await c.supabase.from("vaccine_research_records").select("id",{count:"exact",head:true}).eq("biological_record_id",id).eq("organisation_id",c.organisationId);
+  if(linkedError)return {ok:false as const,message:"Could not verify vaccine or diagnostic links. Nothing was deleted."};
+  if((linkedCount??0)>0)return {ok:false as const,message:"This biological sequence is used by a vaccine research record. Resolve that dependency before deleting it."};
+  const {data:projectLinks,error:projectError}=await c.supabase.from("research_project_record_links").select("id").eq("biological_record_id",id).eq("organisation_id",c.organisationId).limit(1);
+  if(projectError)return {ok:false as const,message:"Could not verify project links. Nothing was deleted."};
+  if(projectLinks?.length)return {ok:false as const,message:"This biological record is linked to a research project. Resolve the project link before deleting it."};
   const { data, error } = await table.delete().eq("id", id).eq("organisation_id", c.organisationId)
     .select("id").maybeSingle();
-  if (error || !data) return { ok: false as const, message: "Could not delete this biological record. Check your workspace role." };
-  revalidatePath("/biological-intelligence");
+  if (error || !data) return { ok: false as const, message: "Could not delete this biological record. It may be referenced by downstream evidence or protected by workspace permissions." };
+  revalidatePath("/biological-intelligence");revalidatePath("/targets");revalidatePath("/candidate-dossier");
   return { ok: true as const };
 }
 
