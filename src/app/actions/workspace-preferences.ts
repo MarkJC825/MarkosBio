@@ -21,7 +21,7 @@ export async function setActiveProgrammePreference(programmeId:string){
   const {data,error}=await c.supabase.from("programmes").select("id").eq("id",programmeId).eq("organisation_id",c.org).maybeSingle();
   if(error||!data)return {ok:false as const,message:"Choose a programme in your current research workspace."};
  }
- const {error}=await c.supabase.from("user_workspace_preferences").upsert({user_id:c.user.id,organisation_id:c.org,active_programme_id:programmeId||null,updated_at:new Date().toISOString()},{onConflict:"user_id,organisation_id"});
+ const {error}=await (c.supabase as any).from("user_workspace_preferences").upsert({user_id:c.user.id,organisation_id:c.org,active_programme_id:programmeId||null,updated_at:new Date().toISOString()},{onConflict:"user_id,organisation_id"});
  if(error)return {ok:false as const,message:"Could not save the active programme preference."};
  return {ok:true as const};
 }
