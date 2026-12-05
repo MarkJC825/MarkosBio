@@ -1,4 +1,5 @@
 "use client";
+import { Suspense } from "react";
 import {useState} from "react";
 import { CountermeasureWorkspaceFrame } from "@/components/countermeasure-workspace-frame";
 import { useSearchParams } from "next/navigation";
@@ -21,4 +22,4 @@ function DockingSetup(){
  return <CountermeasureWorkspaceFrame active="Molecular Docking & Screening" targetContext={targetContext}><main className="dock-page"><header><Link href="/screening"><ArrowLeft size={15}/> Screening workspace</Link><span>MARKOS BIO / DOCKING SETUP</span></header><section className="dock-hero"><small>COMPUTATIONAL WORKFLOW CONFIGURATION</small><h1>Docking configuration</h1><p>Prepare a structured AutoDock Vina run specification. This tool validates parameters and records provenance; it does not execute docking or prepare macromolecules and ligands.</p></section><section className="dock-panel"><h2>Execution engine</h2><p>Prepared receptor and ligand PDBQT files can be submitted to the separately hosted AutoDock Vina engine.</p><a href="/docking/run">Open docking execution workbench →</a></section>
   <section className="dock-panel"><h2>Receptor, ligand and search space</h2><div className="dock-grid">{fields.map(([key,label,placeholder])=><label key={key}>{label}<input value={form[key]} placeholder={placeholder} onChange={e=>set(key,e.target.value)}/></label>)}</div><div className="dock-actions"><span>Coordinates and box dimensions are in ångströms (Å).</span><button onClick={validate} disabled={busy}>{busy?"Validating…":"Validate run configuration"} <ClipboardCheck size={15}/></button></div></section>{errors.length>0&&<section className="dock-notes"><b><AlertTriangle size={16}/> {result?"Important limitations":"Please correct / review"}</b>{errors.map((e,i)=><p key={i}>{e}</p>)}</section>}{result&&<section className="dock-result"><div><b>Configuration validated</b><button onClick={copy}><Copy size={14}/> Copy JSON</button></div><pre>{JSON.stringify(result,null,2)}</pre></section>}<footer>CONFIGURATION VALIDATION ONLY · NOT A DOCKING RESULT</footer></main></CountermeasureWorkspaceFrame>
 }
-export default function DockingSetupPage(){ return <DockingSetup />; }
+export default function DockingSetupPage(){ return <Suspense fallback={<div className="workspace-empty">Loading countermeasure workspace…</div>}><DockingSetup /></Suspense>; }
