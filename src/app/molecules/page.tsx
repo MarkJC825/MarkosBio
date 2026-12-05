@@ -5,5 +5,5 @@ export default async function LegacyMoleculesPage({searchParams}:{searchParams:P
   if(params.targetId)query.set("targetId",params.targetId);
   if(params.targetName)query.set("targetName",params.targetName);
   if(params.structureAccession)query.set("structureAccession",params.structureAccession);
-  redirect("/compounds"+(query.size?"?"+query.toString():""));
+  redirect("/ligands"+(query.size?"?"+query.toString():""));
 }
