@@ -18,6 +18,7 @@ export function TargetContextBar({ targetContext }: { targetContext?: { targetId
   if (!targetId) return null;
   const query = new URLSearchParams({ targetId });
   if (targetName) query.set("targetName", targetName);
+  if (targetContext?.structureAccession) query.set("structureAccession", targetContext.structureAccession);
   return (
     <section className="mb-6 rounded-lg border border-cyan-900/70 bg-cyan-950/30 px-4 py-3">
       <div className="text-xs font-medium text-cyan-200">Screening against target: {targetName || "Selected biological target"}</div>
