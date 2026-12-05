@@ -21,7 +21,7 @@ export default function LibraryManager(){
  async function commit(){
  setBusy(true);setError("");setNotice("");
  try{
-  const response=await fetch("/api/chemistry/batch-standardise",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({structures:preview.map((c,i)=>({row_id:String(i+1),name:c.preferred_name,smiles:c.submitted_smiles})),existing:registry.map(c=>({inchikey:c.inchikey,canonical_isomeric_smiles:c.canonical_smiles||c.submitted_smiles}))})});
+  const response=await fetch("/api/chemistry/batch-standardise",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({structures:preview.map((c,i)=>({row_id:String(i+1),name:c.name,smiles:c.smiles})),existing:registry.map(c=>({inchikey:c.inchikey,canonical_isomeric_smiles:c.canonical_smiles||c.submitted_smiles}))})});
   const report=await response.json();
   if(!response.ok)throw new Error(report.detail||report.error||"RDKit batch validation failed.");
   const accepted=report.results.filter((item:any)=>item.status==="valid").map((item:any)=>{const original=preview[Number(item.row_id)-1];return {name:item.name,submittedSmiles:item.submitted_smiles,canonicalSmiles:item.canonical_isomeric_smiles,inchi:item.inchi,inchiKey:item.inchikey,formula:item.formula,source:original?.source,reference:original?.reference,programmeId:original?.programmeId,descriptors:item.descriptors,rdkitVersion:report.software.version,warnings:item.warnings??[],pipeline:"RDKit batch parse, sanitisation and canonical isomeric SMILES; no salt/tautomer/protonation normalisation",serviceVersion:report.software.service_version||report.software.version};});
