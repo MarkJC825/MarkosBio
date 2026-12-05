@@ -84,10 +84,18 @@ export async function createDiseaseInvestigation(input: DiseaseInvestigationInpu
 export async function deleteDiseaseInvestigation(id: string) {
   const c = await context();
   if ("error" in c) return { ok: false as const, message: c.error };
+  for (const [table, column] of [["targets","disease_investigation_id"],["biological_records","disease_investigation_id"],["vaccine_research_records","disease_investigation_id"],["diagnostic_research_records","disease_investigation_id"],["research_project_record_links","disease_investigation_id"]] as const) {
+    const {count,error:dependencyError}=await c.supabase.from(table).select("id",{count:"exact",head:true}).eq(column,id).eq("organisation_id",c.organisationId);
+    if(dependencyError)return {ok:false as const,message:"Could not verify linked target or evidence records. Nothing was deleted; check workspace access and retry."};
+    if((count??0)>0)return {ok:false as const,message:"This investigation is linked to biological targets, sequence evidence, vaccine/diagnostic research or a project record. Resolve those links before deleting it."};
+  }
   const { data, error } = await c.supabase.from("disease_investigations").delete()
     .eq("id", id).eq("organisation_id", c.organisationId).select("id").maybeSingle();
-  if (error || !data) return { ok: false as const, message: "Could not delete this record. Check your workspace role." };
+  if (error || !data) return { ok: false as const, message: "This investigation could not be deleted. It may be protected by linked evidence, workspace permissions or an audit constraint." };
   revalidatePath("/disease-intelligence");
+  revalidatePath("/targets");
+  revalidatePath("/biological-intelligence");
+  revalidatePath("/candidate-dossier");
   return { ok: true as const };
 }
 
