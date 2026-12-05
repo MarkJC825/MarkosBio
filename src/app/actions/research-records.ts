@@ -147,15 +147,86 @@ export async function updateResearchRecord(key: RegistryKey, id: string, input: 
   return { ok: true as const, record: data };
 }
 
+const DELETE_DEPENDENCIES: Partial<Record<RegistryKey, { table: string; column: string }[]>> = {
+  programmes: [
+    { table: "stage_gate_decisions", column: "programme_id" },
+    { table: "research_project_record_links", column: "programme_record_id" },
+    { table: "targets", column: "programme_id" }, { table: "compounds", column: "programme_id" },
+    { table: "experiments", column: "programme_id" }, { table: "disease_investigations", column: "programme_id" },
+    { table: "vaccine_research_records", column: "programme_id" }, { table: "diagnostic_research_records", column: "programme_id" },
+    { table: "compound_libraries", column: "programme_id" }, { table: "screening_jobs", column: "programme_id" },
+    { table: "candidate_assessments", column: "programme_id" },
+  ],
+  targets: [
+    { table: "biological_records", column: "target_id" }, { table: "target_evidence", column: "target_id" },
+    { table: "experiments", column: "target_id" }, { table: "screening_jobs", column: "target_id" },
+    { table: "assay_results", column: "target_id" }, { table: "research_project_record_links", column: "target_id" },
+    { table: "diagnostic_research_records", column: "target_record_id" },
+  ],
+  compounds: [
+    { table: "compound_library_members", column: "compound_id" }, { table: "compound_library_version_members", column: "compound_id" },
+    { table: "candidate_assessments", column: "compound_id" }, { table: "assay_results", column: "compound_id" },
+    { table: "experiments", column: "compound_id" }, { table: "screening_results", column: "compound_id" },
+    { table: "compound_evidence", column: "compound_id" }, { table: "research_project_record_links", column: "compound_id" },
+  ],
+  experiments: [
+    { table: "assay_results", column: "experiment_id" }, { table: "research_project_record_links", column: "experiment_id" },
+  ],
+  candidateAssessments: [
+    { table: "research_project_record_links", column: "candidate_assessment_id" },
+  ],
+  evidence: [
+    { table: "compound_evidence", column: "evidence_source_id" }, { table: "target_evidence", column: "evidence_source_id" },
+    { table: "research_project_record_links", column: "evidence_source_id" },
+  ],
+};
+
+const DELETE_REVALIDATION_PATHS = [
+  "/programmes", "/disease-intelligence", "/targets", "/biological-intelligence",
+  "/compounds", "/compound-libraries", "/experiments", "/assay-results",
+  "/candidate-dossier", "/decisions", "/research-governance", "/research-reporting",
+  "/vaccine-research", "/diagnostic-research",
+];
+
 export async function deleteResearchRecord(key: RegistryKey, id: string) {
   const config = TABLES[key];
   if (!config || !id) return { ok: false as const, message: "Unsupported registry or missing record ID." };
   const context = await getWorkspaceContext();
   if ("error" in context) return { ok: false as const, message: context.error };
+
+  // Fail closed if downstream records cannot be checked. This avoids orphaning
+  // evidence when a table is hidden by RLS or temporarily unavailable.
+  for (const dependency of DELETE_DEPENDENCIES[key] ?? []) {
+    const { count, error } = await context.supabase.from(dependency.table)
+      .select("id", { count: "exact", head: true })
+      .eq(dependency.column, id)
+      .eq("organisation_id", context.organisationId);
+    if (error) return { ok: false as const, message: "Could not verify linked research evidence. No records were deleted; try again or ask a workspace administrator to review access." };
+    if ((count ?? 0) > 0) {
+      const detail = key === "programmes"
+        ? "This programme has linked records or stage-gate decisions. Reassign or resolve them before deleting the programme."
+        : key === "compounds"
+        ? "This compound is used by assay results, candidate assessments, screening results or a library. Resolve those dependencies first; frozen library evidence is preserved."
+        : key === "targets"
+        ? "This target has linked biological evidence, experiments, screening or diagnostic records. Resolve those dependencies before deleting it."
+        : key === "experiments"
+        ? "This experiment has assay observations or project links. Remove or reassign those records before deleting the experiment."
+        : "This record is referenced by downstream research evidence or a project link. Resolve those dependencies before deleting it.";
+      return { ok: false as const, message: detail };
+    }
+  }
+
   const { data, error } = await context.supabase.from(config.table as never)
-    .delete().eq("id", id).eq("organisation_id", context.organisationId).select("id").maybeSingle();
-  if (error) return { ok: false as const, message: "Could not delete this record. Check your workspace role and linked records." };
-  if (!data) return { ok: false as const, message: "Record not found or access denied." };
-  revalidatePath(config.path);
+    .delete().eq("id", id).eq("organisation_id", context.organisationId)
+    .select("id").maybeSingle();
+  if (error) {
+    const message = String((error as { message?: string }).message ?? "").toLowerCase();
+    if (message.includes("foreign key") || message.includes("violates") || message.includes("constraint")) {
+      return { ok: false as const, message: "This record is still referenced by downstream evidence or an approved stage-gate decision. Resolve those dependencies before deleting it." };
+    }
+    return { ok: false as const, message: "Deletion was blocked by workspace permissions or a linked research record. No changes were made." };
+  }
+  if (!data) return { ok: false as const, message: "Record not found or your workspace does not permit deleting it." };
+  for (const path of DELETE_REVALIDATION_PATHS) revalidatePath(path);
   return { ok: true as const };
 }
