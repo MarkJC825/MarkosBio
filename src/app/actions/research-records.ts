@@ -215,16 +215,6 @@ export async function deleteResearchRecord(key: RegistryKey, id: string) {
 
   // Fail closed if downstream records cannot be checked. This avoids orphaning
   // evidence when a table is hidden by RLS or temporarily unavailable.
-  if (key === "programmes") {
-    const { error: preferenceError } = await context.supabase
-      .from("user_workspace_preferences")
-      .update({ active_programme_id: null })
-      .eq("user_id", context.user.id)
-      .eq("organisation_id", context.organisationId)
-      .eq("active_programme_id", id);
-    if (preferenceError) return { ok: false as const, message: "Could not clear this programme from your active workspace preference. Nothing was deleted." };
-  }
-
   for (const dependency of DELETE_DEPENDENCIES[key] ?? []) {
     const { count, error } = await context.supabase.from(dependency.table)
       .select("id", { count: "exact", head: true })
@@ -243,6 +233,16 @@ export async function deleteResearchRecord(key: RegistryKey, id: string) {
         : "This record is referenced by downstream research evidence or a project link. Resolve those dependencies before deleting it.";
       return { ok: false as const, message: detail };
     }
+  }
+
+  if (key === "programmes") {
+    const { error: preferenceError } = await context.supabase
+      .from("user_workspace_preferences")
+      .update({ active_programme_id: null })
+      .eq("user_id", context.user.id)
+      .eq("organisation_id", context.organisationId)
+      .eq("active_programme_id", id);
+    if (preferenceError) return { ok: false as const, message: "Could not clear this programme from your active workspace preference. Nothing was deleted." };
   }
 
   const { data, error } = await context.supabase.from(config.table as never)
