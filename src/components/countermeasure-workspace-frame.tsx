@@ -9,7 +9,7 @@ const steps = [
   { label: "Ligand analysis", href: "/ligands", active: "Ligand & Similarity Workbench" },
   { label: "Similarity screening", href: "/similarity", active: "Ligand & Similarity Workbench" },
   { label: "Docking setup", href: "/docking", active: "Molecular Docking & Screening" },
-  { label: "Screening plans", href: "/screening", active: "Molecular Docking & Screening" },
+  { label: "Docking execution", href: "/docking", active: "Molecular Docking & Screening" },
 ];
 
 export function TargetContextBar({ targetContext }: { targetContext?: { targetId: string; targetName?: string; structureAccession?: string } }) {
