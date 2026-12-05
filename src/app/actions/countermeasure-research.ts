@@ -25,11 +25,6 @@ export async function deleteCountermeasureRecord(track:CountermeasureTrack,id:st
   if(error)return{ok:false as const,message:"Could not verify downstream candidate or project links. Nothing was deleted; check workspace access and retry."};
   if((count??0)>0)return{ok:false as const,message:"This record is referenced by downstream candidate, vaccine/diagnostic evidence or a research project. Resolve those dependencies before deleting it."};
  }
- if(track==="vaccine"){
-  const {count,error}=await c.supabase.from("biological_records").select("id",{count:"exact",head:true}).eq("id",id).eq("organisation_id",c.organisationId);
-  if(error)return{ok:false as const,message:"Could not verify biological record links. Nothing was deleted."};
-  if((count??0)>0)return{ok:false as const,message:"The identifier is not a vaccine record. Refresh the registry and retry."};
- }
  const t=c.supabase.from(TABLES[track] as never) as unknown as {delete:()=>{eq:(k:string,v:string)=>{eq:(k:string,v:string)=>{select:(s:string)=>{maybeSingle:()=>Promise<{data:{id:string}|null;error:unknown}>}}}}};
  const {data,error}=await t.delete().eq("id",id).eq("organisation_id",c.organisationId).select("id").maybeSingle();
  if(error||!data)return{ok:false as const,message:"Could not delete this record. It may be protected by linked evidence, workspace permissions or an audit constraint."};
