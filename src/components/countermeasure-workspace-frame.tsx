@@ -22,7 +22,7 @@ export function TargetContextBar({ targetContext }: { targetContext?: { targetId
   return (
     <section className="mb-6 rounded-lg border border-cyan-900/70 bg-cyan-950/30 px-4 py-3">
       <div className="text-xs font-medium text-cyan-200">Screening against target: {targetName || "Selected biological target"}</div>
-      <nav aria-label="Countermeasure workflow" className="mt-3 flex flex-wrap gap-2">
+      <nav aria-label="Countermeasure workflow" className="mt-3 flex flex-wrap gap-3">
         {steps.map(step => <Link key={step.href} href={step.href + "?" + query.toString()} className="rounded-md border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:border-cyan-700 hover:text-cyan-100">{step.label}</Link>)}
       </nav>
     </section>
