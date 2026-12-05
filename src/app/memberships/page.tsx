@@ -9,6 +9,7 @@ import "./memberships.css";
 type Member={id:string;user_id:string;role:string;created_at:string};
 type Programme={id:string;name:string;disease_area:string;status:string};
 type Assignment={id:string;programme_id:string;user_id:string;programme_role:string;created_at:string};
+type TeamAccessData={role:string;userId:string;members:Member[];programmes:Programme[];assignments:Assignment[]};
 const roles=[
  {name:"Principal Investigator",code:"PI",scope:"Scientific leadership",permissions:"Own programme oversight, approve governance charters and make authorised stage-gate decisions."},
  {name:"Supervisor",code:"SUP",scope:"Scientific review",permissions:"Review assigned programme evidence and provide independent scientific oversight."},
@@ -18,13 +19,13 @@ const roles=[
  {name:"Workspace Administrator",code:"ADMIN",scope:"Technical administration",permissions:"Manage workspace membership and technical configuration within administrative policy."}
 ];
 const programmeRoles=["programme_lead","supervisor","research_scientist","data_steward","external_reviewer","read_only"];
-const roleLabel=(role:string)=>role.replaceAll("_"," ").replace(/\\b\\w/g,c=>c.toUpperCase());
+const roleLabel=(role:string)=>role.replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
 export default function MembershipsPage(){
- const [data,setData]=useState<{role:string;userId:string;members:Member[];programmes:Programme[];assignments:Assignment[]}|null>(null);
+ const [data,setData]=useState<TeamAccessData|null>(null);
  const [error,setError]=useState("");const [notice,setNotice]=useState("");const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);
  const [form,setForm]=useState({programmeId:"",userId:"",programmeRole:"research_scientist"});
  const canManage=!!data&&["owner","admin","principal_investigator"].includes(data.role);
- async function load(){setLoading(true);setError("");const r=await getTeamAccessData();if(r.ok){setData(r as typeof data);setForm(v=>({...v,programmeId:v.programmeId||r.programmes[0]?.id||"",userId:v.userId||r.members[0]?.user_id||""}));}else setError(r.message??"Could not load team access records.");setLoading(false);}
+ async function load(){setLoading(true);setError("");const r=await getTeamAccessData();if(r.ok){setData(r as TeamAccessData);setForm(v=>({...v,programmeId:v.programmeId||r.programmes[0]?.id||"",userId:v.userId||r.members[0]?.user_id||""}));}else setError(r.message??"Could not load team access records.");setLoading(false);}
  useEffect(()=>{void load();},[]);
  const programmeNames=useMemo(()=>new Map((data?.programmes??[]).map(p=>[p.id,p.name])),[data]);
  const memberIds=useMemo(()=>new Set((data?.members??[]).map(m=>m.user_id)),[data]);
