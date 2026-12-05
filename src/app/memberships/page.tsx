@@ -25,7 +25,7 @@ export default function MembershipsPage(){
  const [error,setError]=useState("");const [notice,setNotice]=useState("");const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);
  const [form,setForm]=useState({programmeId:"",userId:"",programmeRole:"research_scientist"});
  const canManage=!!data&&["owner","admin","principal_investigator"].includes(data.role);
- async function load(){setLoading(true);setError("");const r=await getTeamAccessData();if(r.ok){const result=r as unknown as TeamAccessData;setData(result);setForm(v=>({...v,programmeId:v.programmeId||result.programmes[0]?.id||"",userId:v.userId||result.members[0]?.user_id||""}));}else{setError(r.message);setData(null);}setLoading(false);}
+ async function load(){setLoading(true);setError("");const r=await getTeamAccessData();if(r.ok){const result=r as unknown as TeamAccessData;setData(result);setForm(v=>({...v,programmeId:v.programmeId||result.programmes[0]?.id||"",userId:v.userId||result.members[0]?.user_id||""}));}else{setError(r.message??"Could not load team access records.");setData(null);}setLoading(false);}
  useEffect(()=>{void load();},[]);
  const programmeNames=useMemo(()=>new Map((data?.programmes??[]).map(p=>[p.id,p.name])),[data]);
  const memberIds=useMemo(()=>new Set((data?.members??[]).map(m=>m.user_id)),[data]);
