@@ -236,8 +236,16 @@ export async function deleteResearchRecord(key: RegistryKey, id: string) {
   }
 
   if (key === "programmes") {
-    const { error: preferenceError } = await context.supabase
-      .from("user_workspace_preferences")
+    const preferenceTable = context.supabase.from("user_workspace_preferences" as never) as unknown as {
+      update: (values: Record<string, unknown>) => {
+        eq: (column: string, value: string) => {
+          eq: (column: string, value: string) => {
+            eq: (column: string, value: string) => Promise<{ error: unknown }>;
+          };
+        };
+      };
+    };
+    const { error: preferenceError } = await preferenceTable
       .update({ active_programme_id: null })
       .eq("user_id", context.user.id)
       .eq("organisation_id", context.organisationId)
