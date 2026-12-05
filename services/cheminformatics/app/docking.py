@@ -128,7 +128,7 @@ def _prepare_receptor_from_pdb(payload: ReceptorPreparationRequest) -> dict[str,
             root = Path(directory)
             pdb_path = root / "selected_chain.pdb"
             output_path = root / "receptor.pdbqt"
-            pdb_path.write_text("\n".join(selected_atoms + ["END"]) + "\n", encoding="utf-8")
+            pdb_path.write_text("\n".join(selected_records + ["END"]) + "\n", encoding="utf-8")
             command = [
                 executable,
                 "--read_pdb", str(pdb_path),
