@@ -235,24 +235,6 @@ export async function deleteResearchRecord(key: RegistryKey, id: string) {
     }
   }
 
-  if (key === "programmes") {
-    const preferenceTable = context.supabase.from("user_workspace_preferences" as never) as unknown as {
-      update: (values: Record<string, unknown>) => {
-        eq: (column: string, value: string) => {
-          eq: (column: string, value: string) => {
-            eq: (column: string, value: string) => Promise<{ error: unknown }>;
-          };
-        };
-      };
-    };
-    const { error: preferenceError } = await preferenceTable
-      .update({ active_programme_id: null })
-      .eq("user_id", context.user.id)
-      .eq("organisation_id", context.organisationId)
-      .eq("active_programme_id", id);
-    if (preferenceError) return { ok: false as const, message: "Could not clear this programme from your active workspace preference. Nothing was deleted." };
-  }
-
   const { data, error } = await context.supabase.from(config.table as never)
     .delete().eq("id", id).eq("organisation_id", context.organisationId)
     .select("id").maybeSingle();
