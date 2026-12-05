@@ -9,12 +9,12 @@ import "./screening-runs.css";
 const methods=[["molecular_docking","Molecular docking"],["similarity_search","Ligand similarity"],["pharmacophore_screening","Pharmacophore screening"],["property_filtering","Molecular property filtering"],["molecular_dynamics","Molecular dynamics"],["other","Other method"]];
 function ScreeningRuns(){
  const searchParams = useSearchParams();
- const targetId = searchParams.get("targetId") ?? "";
+ const targetIdFromUrl = searchParams.get("targetId") ?? "";
  const targetName = searchParams.get("targetName") ?? "";
  const structureAccession = searchParams.get("structureAccession") ?? "";
- const targetContext = targetId ? { targetId, targetName, structureAccession } : undefined;
+ const targetContext = targetIdFromUrl ? { targetId: targetIdFromUrl, targetName, structureAccession } : undefined;
  const {data,add}=useDemo();
- const [name,setName]=useState("");const [libraryId,setLibraryId]=useState("");const [versionId,setVersionId]=useState("");const [targetId,setTargetId]=useState(searchParams.get("targetId") ?? "");const [method,setMethod]=useState("molecular_docking");const [software,setSoftware]=useState("");const [protocol,setProtocol]=useState("1.0");const [seed,setSeed]=useState("");const [parameters,setParameters]=useState("");const [error,setError]=useState("");const [notice,setNotice]=useState("");
+ const [name,setName]=useState("");const [libraryId,setLibraryId]=useState("");const [versionId,setVersionId]=useState("");const [targetId,setTargetId]=useState(targetIdFromUrl);const [method,setMethod]=useState("molecular_docking");const [software,setSoftware]=useState("");const [protocol,setProtocol]=useState("1.0");const [seed,setSeed]=useState("");const [parameters,setParameters]=useState("");const [error,setError]=useState("");const [notice,setNotice]=useState("");
  const library=data.compoundLibraries.find(l=>l.id===libraryId)||null;
  const versions=useMemo(()=>data.libraryVersions.filter(v=>v.libraryId===libraryId).sort((a,b)=>b.version-a.version),[data.libraryVersions,libraryId]);
  const version=versions.find(v=>v.id===versionId)||null;
