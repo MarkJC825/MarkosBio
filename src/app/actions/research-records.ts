@@ -151,7 +151,6 @@ const DELETE_DEPENDENCIES: Partial<Record<RegistryKey, { table: string; column: 
   programmes: [
     { table: "stage_gate_decisions", column: "programme_id" },
     { table: "research_project_record_links", column: "programme_record_id" },
-    { table: "user_workspace_preferences", column: "active_programme_id" },
     { table: "targets", column: "programme_id" }, { table: "compounds", column: "programme_id" },
     { table: "experiments", column: "programme_id" }, { table: "disease_investigations", column: "programme_id" },
     { table: "biological_records", column: "programme_id" }, { table: "evidence_sources", column: "programme_id" },
@@ -216,6 +215,16 @@ export async function deleteResearchRecord(key: RegistryKey, id: string) {
 
   // Fail closed if downstream records cannot be checked. This avoids orphaning
   // evidence when a table is hidden by RLS or temporarily unavailable.
+  if (key === "programmes") {
+    const { error: preferenceError } = await context.supabase
+      .from("user_workspace_preferences")
+      .update({ active_programme_id: null })
+      .eq("user_id", context.user.id)
+      .eq("organisation_id", context.organisationId)
+      .eq("active_programme_id", id);
+    if (preferenceError) return { ok: false as const, message: "Could not clear this programme from your active workspace preference. Nothing was deleted." };
+  }
+
   for (const dependency of DELETE_DEPENDENCIES[key] ?? []) {
     const { count, error } = await context.supabase.from(dependency.table)
       .select("id", { count: "exact", head: true })
