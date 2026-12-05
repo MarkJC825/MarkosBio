@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { revalidatePath } from "next/cache";
 
 type ShortlistedEpitope = {
   rowIndex: number;
@@ -145,4 +146,21 @@ export async function createImmunoinformaticsCandidates(input: {
     created: data?.length ?? 0,
     message: "Selected epitopes are now linked to their IEDB source analysis and candidate review records.",
   };
+}
+
+export async function deleteScientificCandidate(id:string){
+ if(!/^[0-9a-f-]{36}$/i.test(id))return{ok:false as const,message:"Invalid scientific candidate ID."};
+ const supabase=await createClient();
+ const {data:{user},error:authError}=await supabase.auth.getUser();
+ if(authError||!user)return{ok:false as const,message:"Authentication required."};
+ const {data:memberships,error:membershipError}=await supabase.from("organisation_memberships").select("organisation_id").eq("user_id",user.id);
+ if(membershipError||!memberships?.length)return{ok:false as const,message:"No accessible research workspace."};
+ if(memberships.length!==1)return{ok:false as const,message:"Select one active workspace before deleting a candidate."};
+ const organisationId=(memberships[0] as {organisation_id:string}).organisation_id;
+ const {data:links,error:linkError}=await supabase.from("research_project_record_links").select("id").eq("scientific_candidate_id",id).eq("organisation_id",organisationId).limit(1);
+ if(linkError)return{ok:false as const,message:"Could not verify project links. Nothing was deleted."};
+ if(links?.length)return{ok:false as const,message:"This candidate is linked to a research project. Resolve that link before deleting it."};
+ const {data,error}=await supabase.from("scientific_candidates").delete().eq("id",id).eq("organisation_id",organisationId).select("id").maybeSingle();
+ if(error||!data)return{ok:false as const,message:"Candidate could not be deleted. It may be linked to downstream evidence or protected by workspace permissions."};
+ revalidatePath("/candidate-dossier");revalidatePath("/immunoinformatics");return{ok:true as const};
 }
