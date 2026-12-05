@@ -14,7 +14,7 @@ type WorkspaceNavItem = readonly [string, string, typeof LayoutDashboard];
 const navGroups: { label: string; items: readonly WorkspaceNavItem[] }[] = [
   { label: "Start here", items: [["Overview","/",LayoutDashboard],["Programmes & Projects","/programmes",FolderKanban],["Flagship outbreak demo","/outbreak-demo",BookOpen]] },
   { label: "Disease & biology", items: [["Disease intelligence","/disease-intelligence",BookOpen],["Biological targets","/targets",Target],["Target readiness hub","/biological-intelligence",Atom]] },
-  { label: "Countermeasure discovery", items: [["Compound Registry & Libraries","/compounds",Boxes],["Ligand & Similarity Workbench","/ligands",Atom],["Molecular Docking & Screening","/screening",Workflow],["Vaccine & Immunoinformatics Studio","/vaccine-research",ShieldCheck],["Diagnostic Research","/diagnostic-research",FlaskConical]] },
+  { label: "Countermeasure discovery", items: [["Compound Registry & Libraries","/compounds",Boxes],["Ligand & Similarity Workbench","/ligands",Atom],["Molecular Docking & Screening","/docking",Workflow],["Vaccine & Immunoinformatics Studio","/vaccine-research",ShieldCheck],["Diagnostic Research","/diagnostic-research",FlaskConical]] },
   { label: "Experiments & evidence", items: [["Scientific job ledger","/scientific-jobs",Workflow],["Experiments & protocols","/experiments",FlaskConical],["Assay results register","/assay-results",FlaskConical],["Assay quality control","/assay-qc",ClipboardCheck],["Assay & dose-response analysis","/dose-response",FileSpreadsheet],["Evidence relationships","/evidence-relationships",GitBranch]] },
   { label: "Governance & reporting", items: [["Stage-Gate Review & Decisions","/research-governance",ShieldCheck],["Candidate Evidence Dossier & Reporting","/candidate-dossier",BookOpen],["Audit Trail & Version History","/audit-trail",History],["Team & Access Controls","/memberships",Users]] }
 ];
@@ -93,7 +93,7 @@ export function OverviewModule() {
             <div className="overview-workstream-kicker">02 · COUNTERMEASURE DISCOVERY</div>
             <h3>Countermeasure Discovery</h3>
             <p>Develop and compare compound, molecular, vaccine, and diagnostic approaches from verified biological targets.</p>
-            <div className="overview-card-links"><Link href="/compounds">Compound Registry &amp; Libraries <ArrowUpRight size={13}/></Link><Link href="/screening">Molecular Docking &amp; Screening <ArrowUpRight size={13}/></Link><Link href="/vaccine-research">Vaccine &amp; Immunoinformatics Studio <ArrowUpRight size={13}/></Link><Link href="/diagnostic-research">Diagnostic Research <ArrowUpRight size={13}/></Link></div>
+            <div className="overview-card-links"><Link href="/compounds">Compound Registry &amp; Libraries <ArrowUpRight size={13}/></Link><Link href="/docking">Molecular Docking &amp; Screening <ArrowUpRight size={13}/></Link><Link href="/vaccine-research">Vaccine &amp; Immunoinformatics Studio <ArrowUpRight size={13}/></Link><Link href="/diagnostic-research">Diagnostic Research <ArrowUpRight size={13}/></Link></div>
           </article>
           <article className="overview-workstream">
             <div className="overview-workstream-icon"><FlaskConical size={20}/></div>
