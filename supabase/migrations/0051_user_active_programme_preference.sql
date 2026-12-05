@@ -1,11 +1,10 @@
--- Persist the authenticated user's active programme within their organisation.
+-- Persist active programme preference per authenticated user and organisation.
 create table if not exists public.user_workspace_preferences (
  user_id uuid not null references auth.users(id) on delete cascade,
  organisation_id uuid not null references public.organisations(id) on delete cascade,
- active_programme_id uuid,
+ active_programme_id uuid references public.programmes(id) on delete set null,
  updated_at timestamptz not null default now(),
- primary key(user_id,organisation_id),
- foreign key(active_programme_id,organisation_id) references public.programmes(id,organisation_id) on delete set null
+ primary key(user_id,organisation_id)
 );
 alter table public.user_workspace_preferences enable row level security;
 drop policy if exists user_workspace_preferences_read on public.user_workspace_preferences;
