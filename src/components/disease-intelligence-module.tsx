@@ -104,6 +104,7 @@ export function DiseaseIntelligenceModule() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     setBusy(true);
     const result = await createDiseaseInvestigation(form);
     setBusy(false);
@@ -116,7 +117,7 @@ export function DiseaseIntelligenceModule() {
 
   async function transferLegacyRecords() {
     const legacy = data.diseaseInvestigations;
-    if (!legacy.length) return;
+    if (busy || !legacy.length) return;
     setBusy(true);
     const result = await importDiseaseInvestigations(legacy.map(toInput));
     setBusy(false);
