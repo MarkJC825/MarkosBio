@@ -7,7 +7,8 @@ async function context() {
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return { error: "Authentication required." as const };
-  const { data: memberships, error } = await supabase.from("organisation_memberships")
+  const db = supabase as any;
+  const { data: memberships, error } = await db.from("organisation_memberships")
     .select("organisation_id").eq("user_id", user.id);
   if (error || !memberships?.length) return { error: "No accessible research workspace." as const };
   if (memberships.length !== 1) return { error: "Select one active research workspace." as const };
