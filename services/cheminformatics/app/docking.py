@@ -123,8 +123,8 @@ def _prepare_receptor_from_pdb(payload: ReceptorPreparationRequest) -> dict[str,
             command = [
                 executable,
                 "--read_pdb", str(pdb_path),
-                "--output_basename", str(root / "prepared"),
-                "--write_pdbqt", str(output_path),
+                "--output_basename", str(root / "receptor"),
+                "--write_pdbqt",
                 "--charge_model", "gasteiger",
                 "--allow_bad_res",
             ]
