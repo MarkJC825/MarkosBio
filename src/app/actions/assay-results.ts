@@ -12,6 +12,8 @@ export type AssayObservationInput = {
   readout: string;
   value: number;
   unit: string;
+  concentration?: number;
+  concentrationUnit?: string;
   replicate: number;
   replicateType: "biological" | "technical";
   controlRole: "test_sample" | "positive_control" | "negative_control" | "vehicle_control" | "blank";
@@ -69,6 +71,8 @@ export async function createAssayObservation(input: AssayObservationInput) {
     endpoint: input.readout.trim(),
     value_numeric: input.value,
     unit: input.unit,
+    concentration_numeric: Number.isFinite(input.concentration) && (input.concentration ?? 0) > 0 ? input.concentration : null,
+    concentration_unit: input.concentrationUnit?.trim() || null,
     replicate_label: String(input.replicate),
     replicate_number: input.replicate,
     replicate_type: input.replicateType,
