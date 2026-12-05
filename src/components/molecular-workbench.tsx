@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { saveMolecularAnalysis } from "@/app/molecules/actions";
 
 import { WorkspaceShell } from "@/components/workspace-modules";
