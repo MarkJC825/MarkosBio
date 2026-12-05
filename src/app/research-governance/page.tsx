@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useMemo,useState,type FormEvent} from "react";
 import Link from "next/link";
+import {SectionTabs} from "@/components/section-tabs";
 import {ArrowLeft,ShieldCheck,CalendarDays,Flag,ClipboardCheck,Plus,RefreshCw,AlertTriangle,GitBranch} from "lucide-react";
 import {getProgrammeGovernanceData,saveProgrammeCharter,createProgrammeMilestone,createProgrammeReview,updateProgrammeMilestone,submitStageGate,decideStageGate} from "@/app/actions/research-governance";
 import "./research-governance.css";
