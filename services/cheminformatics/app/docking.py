@@ -17,6 +17,147 @@ MAX_EXHAUSTIVENESS = 64
 MAX_MODES = 20
 MAX_RUNTIME_SECONDS = 240
 
+import os
+import shutil
+import subprocess
+import uuid
+from collections import defaultdict
+from pydantic import field_validator
+
+MAX_PDB_BYTES = 15 * 1024 * 1024
+STANDARD_AMINO_ACIDS = {
+    "ALA", "ARG", "ASN", "ASP", "CYS", "GLN", "GLU", "GLY", "HIS",
+    "ILE", "LEU", "LYS", "MET", "PHE", "PRO", "SER", "THR", "TRP",
+    "TYR", "VAL",
+}
+
+
+class ReceptorPreparationRequest(BaseModel):
+    pdb_id: str = Field(min_length=4, max_length=4)
+    pdb_text: str = Field(min_length=100, max_length=MAX_PDB_BYTES)
+    chain: str = Field(default="A", min_length=1, max_length=1)
+    reference_ligand: str | None = Field(default=None, min_length=1, max_length=3)
+
+    @field_validator("pdb_id")
+    @classmethod
+    def validate_pdb_id(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not re.fullmatch(r"[A-Z0-9]{4}", value):
+            raise ValueError("PDB accession must contain exactly four letters or digits.")
+        return value
+
+    @field_validator("chain")
+    @classmethod
+    def validate_chain(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) != 1:
+            raise ValueError("Select one PDB chain identifier.")
+        return value
+
+
+def _prepare_receptor_from_pdb(payload: ReceptorPreparationRequest) -> dict[str, Any]:
+    raw = payload.pdb_text
+    if len(raw.encode("utf-8")) > MAX_PDB_BYTES:
+        raise HTTPException(413, "The downloaded PDB structure exceeds the 15 MB preparation limit.")
+    lines = raw.splitlines()
+    selected_atoms: list[str] = []
+    residues: set[tuple[str, str, str]] = set()
+    for line in lines:
+        if not line.startswith("ATOM  ") or len(line) < 54:
+            continue
+        if line[21:22].strip() != payload.chain:
+            continue
+        if line[16:17] not in (" ", "A"):
+            continue
+        residue_name = line[17:20].strip().upper()
+        if residue_name not in STANDARD_AMINO_ACIDS:
+            continue
+        selected_atoms.append(line)
+        residues.add((line[21:22], line[22:26].strip(), line[26:27].strip()))
+    if len(selected_atoms) < 30 or len(residues) < 5:
+        raise HTTPException(
+            422,
+            f"PDB {payload.pdb_id} chain {payload.chain} does not contain enough standard protein atoms for receptor preparation.",
+        )
+
+    center = None
+    reference_ligand = payload.reference_ligand
+    if reference_ligand:
+        ligand_xyz: list[tuple[float, float, float]] = []
+        for line in lines:
+            if not line.startswith("HETATM") or len(line) < 54:
+                continue
+            if line[21:22].strip() != payload.chain:
+                continue
+            if line[17:20].strip().upper() != reference_ligand.upper():
+                continue
+            try:
+                ligand_xyz.append((float(line[30:38]), float(line[38:46]), float(line[46:54])))
+            except ValueError:
+                continue
+        if ligand_xyz:
+            count = len(ligand_xyz)
+            center = [round(sum(atom[i] for atom in ligand_xyz) / count, 3) for i in range(3)]
+
+    executable = shutil.which("mk_prepare_receptor.py")
+    if not executable:
+        raise HTTPException(503, "Meeko receptor preparation is unavailable in the chemistry service image.")
+    try:
+        with tempfile.TemporaryDirectory(prefix="markos-receptor-") as directory:
+            root = Path(directory)
+            pdb_path = root / "selected_chain.pdb"
+            output_path = root / "receptor.pdbqt"
+            pdb_path.write_text("\n".join(selected_atoms + ["END"]) + "\n", encoding="utf-8")
+            command = [
+                executable,
+                "--read_pdb", str(pdb_path),
+                "--output_basename", str(root / "prepared"),
+                "--write_pdbqt", str(output_path),
+                "--charge_model", "gasteiger",
+                "--allow_bad_res",
+            ]
+            try:
+                completed = subprocess.run(
+                    command, capture_output=True, text=True, timeout=90, check=False
+                )
+            except subprocess.TimeoutExpired:
+                raise HTTPException(504, "Meeko receptor preparation exceeded 90 seconds.") from None
+            if completed.returncode != 0 or not output_path.is_file():
+                diagnostic = (completed.stderr or completed.stdout or "No diagnostic was returned.")[-1800:]
+                raise HTTPException(
+                    422,
+                    "Meeko could not prepare this receptor chain. Check the PDB chain and residue completeness. " + diagnostic,
+                )
+            pdbqt = output_path.read_text(encoding="utf-8")
+            validate_pdbqt(pdbqt, "Prepared receptor")
+    except HTTPException:
+        raise
+    except OSError:
+        raise HTTPException(500, "The receptor preparation files could not be processed.") from None
+
+    warnings = [
+        "Only standard ATOM protein residues from the selected chain were prepared.",
+        "Crystallographic waters, bound ligands, ions and cofactors were excluded. Retain essential cofactors in a reviewed receptor-preparation workflow before interpreting scores.",
+        "Missing side chains, alternate conformations and unresolved residues may affect the receptor model; inspect the prepared structure before relying on docking results.",
+    ]
+    if reference_ligand and center is None:
+        warnings.append(
+            f"Reference ligand {reference_ligand} was not found on chain {payload.chain}; set the grid centre manually."
+        )
+    return {
+        "status": "prepared",
+        "pdb_id": payload.pdb_id,
+        "chain": payload.chain,
+        "preparation_engine": "Meeko mk_prepare_receptor",
+        "receptor_pdbqt": pdbqt,
+        "atom_count": len(selected_atoms),
+        "residue_count": len(residues),
+        "reference_ligand": reference_ligand,
+        "suggested_center": center,
+        "warnings": warnings,
+    }
+
+
 
 class DockRequest(BaseModel):
     receptor_pdbqt: str = Field(min_length=100)
@@ -57,6 +198,13 @@ def validate_pdbqt(value: str, kind: str) -> None:
 
 def create_docking_router(auth_dependency: Callable[..., Any]) -> APIRouter:
     router = APIRouter()
+
+    @router.post("/v1/prepare-receptor")
+    def prepare_receptor(
+        payload: ReceptorPreparationRequest,
+        _: None = Depends(auth_dependency),
+    ) -> dict[str, Any]:
+        return _prepare_receptor_from_pdb(payload)
 
     @router.post("/v1/dock")
     def dock(
