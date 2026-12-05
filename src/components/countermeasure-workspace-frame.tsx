@@ -2,7 +2,6 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { WorkspaceShell } from "@/components/workspace-modules";
 
 const steps = [
@@ -13,10 +12,9 @@ const steps = [
   { label: "Screening plans", href: "/screening", active: "Molecular Docking & Screening" },
 ];
 
-export function TargetContextBar() {
-  const params = useSearchParams();
-  const targetId = params.get("targetId");
-  const targetName = params.get("targetName");
+export function TargetContextBar({ targetContext }: { targetContext?: { targetId: string; targetName?: string; structureAccession?: string } }) {
+  const targetId = targetContext?.targetId;
+  const targetName = targetContext?.targetName;
   if (!targetId) return null;
   const query = new URLSearchParams({ targetId });
   if (targetName) query.set("targetName", targetName);
@@ -30,6 +28,6 @@ export function TargetContextBar() {
   );
 }
 
-export function CountermeasureWorkspaceFrame({ children, active }: { children: ReactNode; active: string }) {
-  return <WorkspaceShell active={active} dataMode="supabase"><TargetContextBar />{children}</WorkspaceShell>;
+export function CountermeasureWorkspaceFrame({ children, active, targetContext }: { children: ReactNode; active: string; targetContext?: { targetId: string; targetName?: string; structureAccession?: string } }) {
+  return <WorkspaceShell active={active} dataMode="supabase"><TargetContextBar targetContext={targetContext} />{children}</WorkspaceShell>;
 }
