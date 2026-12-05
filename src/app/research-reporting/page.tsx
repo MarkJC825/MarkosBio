@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
 import Link from "next/link";
+import {SectionTabs} from "@/components/section-tabs";
 import {ArrowLeft,RefreshCw,Download,ChartNoAxesCombined,ShieldCheck,History,GitBranch,AlertTriangle,FolderKanban} from "lucide-react";
 import {getResearchPortfolioReport} from "@/app/actions/research-reporting";
 import "./research-reporting.css";
@@ -13,7 +14,7 @@ export default function ResearchReporting(){
  const programmes=useMemo(()=>report?.programmes.filter(p=>selected==="all"||p.id===selected)??[],[report,selected]);
  const count=useMemo(()=>report?.modules.reduce((s,m)=>s+m.count,0)??0,[report]);
  function exportReport(){if(!report)return;const payload={...report,programmes,exportedAt:new Date().toISOString()};const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="markos-bio-research-portfolio-report.json";a.click();URL.revokeObjectURL(url);}
- return <main className="rr-page"><header><Link href="/"><ArrowLeft size={15}/> Research workspace</Link><span>MARKOS BIO / INTEGRATED REPORTING</span></header><section className="rr-hero"><small>ORGANISATION-SCOPED · DATABASE-BACKED · CROSS-MODULE</small><h1>Research portfolio reporting</h1><p>One view across disease intelligence, biological records, therapeutic discovery, vaccine research, immunoinformatics, diagnostics, experiments and evidence governance.</p><div className="rr-controls"><label>Research programme<select value={selected} onChange={e=>setSelected(e.target.value)}><option value="all">All programmes</option>{report?.programmes.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label><button onClick={()=>void load()} disabled={loading}><RefreshCw size={14}/> Refresh</button><button onClick={exportReport} disabled={!report}><Download size={14}/> Export report</button></div></section>
+ return <main className="rr-page"><header><Link href="/"><ArrowLeft size={15}/> Research workspace</Link><span>MARKOS BIO / INTEGRATED REPORTING</span></header><SectionTabs tabs={[{label:"Candidate Dossier",href:"/candidate-dossier"},{label:"Programme Portfolio Report",href:"/research-reporting"}]}/><section className="rr-hero"><small>ORGANISATION-SCOPED · DATABASE-BACKED · CROSS-MODULE</small><h1>Research portfolio reporting</h1><p>One view across disease intelligence, biological records, therapeutic discovery, vaccine research, immunoinformatics, diagnostics, experiments and evidence governance.</p><div className="rr-controls"><label>Research programme<select value={selected} onChange={e=>setSelected(e.target.value)}><option value="all">All programmes</option>{report?.programmes.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label><button onClick={()=>void load()} disabled={loading}><RefreshCw size={14}/> Refresh</button><button onClick={exportReport} disabled={!report}><Download size={14}/> Export report</button></div></section>
  {error&&<div className="rr-error" role="alert">{error}</div>}
  {loading?<div className="rr-empty">Loading organisation research records…</div>:report&&<>
  <section className="rr-kpis"><article><small>Persisted records queried</small><b>{count.toLocaleString()}</b><span>Across {report.modules.length} scientific data classes</span></article><article><small>Research programmes</small><b>{report.programmes.length}</b><span>In the active organisation</span></article><article><small>Audit events</small><b>{report.audit.length}</b><span>Latest 100 events</span></article><article><small>Record versions</small><b>{report.versions.length}</b><span>Latest 100 snapshots</span></article></section>
@@ -33,5 +34,5 @@ export default function ResearchReporting(){
  {report.warnings.length>0&&<section className="rr-warnings"><AlertTriangle size={17}/><div><b>Reporting limitations</b>{report.warnings.map(w=><p key={w}>{w}</p>)}</div></section>}
  <section className="rr-links">{links.map(([label,url,Icon])=><Link key={url} href={url}><Icon size={16}/>{label}</Link>)}</section><p className="rr-scope">{report.scope} Generated {new Date(report.generatedAt).toLocaleString()}. Records are not automatically verified, validated or attributed to a programme unless explicitly linked.</p>
  </>}
- <footer>MARKOS BIO · INTEGRATED RESEARCH REPORTING · ORGANISATION SCOPE</footer></main>;
+ </main>;
 }
