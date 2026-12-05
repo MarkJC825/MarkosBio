@@ -7,7 +7,7 @@ import { WorkspaceShell } from "@/components/workspace-modules";
 import "./target-workspace.css";
 import { createResearchRecord, listResearchRecords, updateResearchRecord } from "@/app/actions/research-records";
 import { listDiseaseInvestigations } from "@/app/actions/disease-investigations";
-import { createBiologicalRecord, listBiologicalRecords, deleteBiologicalRecord } from "@/app/actions/biological-records";
+import { createBiologicalRecord, listBiologicalRecords } from "@/app/actions/biological-records";
 import { RecordDeleteButton } from "@/components/record-delete-button";
 
 type Investigation = { id:string; name:string; disease:string; pathogen:string|null; pathogen_type:string; };
