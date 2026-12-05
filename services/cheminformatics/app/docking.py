@@ -57,11 +57,16 @@ def _prepare_receptor_from_pdb(payload: ReceptorPreparationRequest) -> dict[str,
         raise HTTPException(413, "The downloaded PDB structure exceeds the 15 MB preparation limit.")
     lines = raw.splitlines()
     selected_atoms: list[str] = []
+    selected_records: list[str] = []
     residues: set[tuple[str, str, str]] = set()
-    # Build the receptor input from standard protein ATOM records only. This deliberately
-    # strips HETATM records (including HOH/WAT/DOD waters, ligands, ions and cofactors)
-    # before Meeko sees the structure, and keeps only blank/A alternate locations.
+    # Keep only standard protein ATOM records for the requested chain. HETATM
+    # records (waters, ligands, ions and cofactors) are deliberately excluded so
+    # Meeko receives a protein-only receptor. Preserve the selected chain's TER.
     for line in lines:
+        if line.startswith("TER"):
+            if line[21:22].strip() == payload.chain:
+                selected_records.append(line)
+            continue
         if not line.startswith("ATOM  ") or len(line) < 54:
             continue
         if line[21:22].strip() != payload.chain:
@@ -72,6 +77,7 @@ def _prepare_receptor_from_pdb(payload: ReceptorPreparationRequest) -> dict[str,
         if residue_name not in STANDARD_AMINO_ACIDS:
             continue
         selected_atoms.append(line)
+        selected_records.append(line)
         residues.add((line[21:22], line[22:26].strip(), line[26:27].strip()))
     if len(selected_atoms) < 30 or len(residues) < 5:
         raise HTTPException(
@@ -204,11 +210,30 @@ def validate_pdbqt(value: str, kind: str) -> None:
         raise HTTPException(413, f"{kind} PDBQT exceeds 20 MB.")
     if "\x00" in value:
         raise HTTPException(422, f"{kind} contains a null byte.")
-    records = [line for line in value.splitlines() if line.startswith(("ATOM  ", "HETATM"))]
-    if not records:
+    atom_records = [
+        line for line in value.splitlines()
+        if line.startswith(("ATOM  ", "HETATM"))
+    ]
+    if not atom_records:
         raise HTTPException(422, f"{kind} contains no ATOM/HETATM PDBQT records.")
-    if any(not re.search(r"\s[A-Z][A-Z0-9]?$", line) for line in records):
-        raise HTTPException(422, f"{kind} has records without a recognised PDBQT atom type.")
+
+    # AutoDock4/Vina atom types. PDBQT stores this in columns 77-79;
+    # fall back to the final token for whitespace-normalised records.
+    valid_atom_types = {
+        "C", "A", "N", "NA", "NS", "OA", "OS", "SA", "HD", "HS", "H",
+        "P", "S", "F", "Cl", "CL", "Br", "BR", "I", "Mg", "Mn", "Zn",
+        "Ca", "Fe",
+    }
+    for line in atom_records:
+        atom_type = line[76:79].strip() if len(line) >= 79 else ""
+        if not atom_type:
+            fields = line.split()
+            atom_type = fields[-1] if fields else ""
+        if atom_type not in valid_atom_types:
+            raise HTTPException(
+                422,
+                f"{kind} has an unsupported or missing AutoDock atom type: {atom_type or 'blank'}.",
+            )
 
 
 def create_docking_router(auth_dependency: Callable[..., Any]) -> APIRouter:
