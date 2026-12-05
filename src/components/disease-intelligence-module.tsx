@@ -5,6 +5,7 @@ import Link from "next/link";
 import { BookOpen, Plus, Search, Trash2, ArrowUpRight, ShieldCheck, CloudUpload, RefreshCw } from "lucide-react";
 import { useDemo, type DiseaseInvestigation } from "@/components/demo-provider";
 import { WorkspaceShell } from "@/components/workspace-modules";
+import { RecordDeleteButton } from "@/components/record-delete-button";
 import {
   createDiseaseInvestigation,
   deleteDiseaseInvestigation,
@@ -203,7 +204,7 @@ export function DiseaseIntelligenceModule() {
             {remoteIds.has(record.id) && <Link className="workspace-primary disease-next-step" href={`/targets/new?investigationId=${encodeURIComponent(record.id)}`}>Step 2: Add biological target for this disease <ArrowUpRight size={14}/></Link>}
             {!remoteIds.has(record.id) && <span className="workspace-disclaimer">Transfer this browser copy to the research database to continue to biological targets.</span>}
           </div>
-          <button className="workspace-delete" disabled={busy} onClick={() => void deleteRecord(record)} aria-label="Delete investigation"><Trash2 size={15}/></button>
+          <RecordDeleteButton recordName={record.name} disabled={busy} onDelete={async()=>{if(!remoteIds.has(record.id)){remove("diseaseInvestigations",record.id);return {ok:true};}return await deleteDiseaseInvestigation(record.id);}} onError={message=>setNotice(message)} onDeleted={()=>{setNotice("Investigation deleted.");void refreshRemote();}}/>
         </article>)
       }
     </div>
