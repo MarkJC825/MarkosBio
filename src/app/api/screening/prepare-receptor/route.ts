@@ -14,10 +14,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Sign in before preparing a receptor." }, { status: 401 });
   }
 
-  const { data: memberships, error: membershipError } = await supabase
+  const { data: membershipRows, error: membershipError } = await supabase
     .from("organisation_memberships")
     .select("organisation_id,role")
     .eq("user_id", user.id);
+  const memberships = (membershipRows ?? []) as unknown as Array<{ organisation_id: string; role: string }>;
   if (membershipError || !memberships?.length) {
     return NextResponse.json({ error: "An authorised research workspace is required." }, { status: 403 });
   }
@@ -64,7 +65,7 @@ export async function POST(request: Request) {
     if (new TextEncoder().encode(pdbText).byteLength > MAX_PDB_BYTES) {
       return NextResponse.json({ error: "The PDB structure exceeds the 15 MB preparation limit." }, { status: 413 });
     }
-    if (!pdbText.startsWith("HEADER") && !pdbText.includes("\\nATOM  ")) {
+    if (!pdbText.startsWith("HEADER") && !pdbText.includes("\nATOM  ")) {
       return NextResponse.json({ error: "RCSB did not return a recognised PDB coordinate file." }, { status: 422 });
     }
 
