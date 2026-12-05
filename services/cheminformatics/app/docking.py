@@ -58,6 +58,9 @@ def _prepare_receptor_from_pdb(payload: ReceptorPreparationRequest) -> dict[str,
     lines = raw.splitlines()
     selected_atoms: list[str] = []
     residues: set[tuple[str, str, str]] = set()
+    # Build the receptor input from standard protein ATOM records only. This deliberately
+    # strips HETATM records (including HOH/WAT/DOD waters, ligands, ions and cofactors)
+    # before Meeko sees the structure, and keeps only blank/A alternate locations.
     for line in lines:
         if not line.startswith("ATOM  ") or len(line) < 54:
             continue
@@ -125,7 +128,6 @@ def _prepare_receptor_from_pdb(payload: ReceptorPreparationRequest) -> dict[str,
                 "--read_pdb", str(pdb_path),
                 "--output_basename", str(root / "receptor"),
                 "--write_pdbqt",
-                "--charge_model", "gasteiger",
                 "--allow_bad_res",
             ]
             try:
@@ -149,7 +151,7 @@ def _prepare_receptor_from_pdb(payload: ReceptorPreparationRequest) -> dict[str,
 
     warnings = [
         "Only standard ATOM protein residues from the selected chain were prepared.",
-        "Crystallographic waters, bound ligands, ions and cofactors were excluded. Retain essential cofactors in a reviewed receptor-preparation workflow before interpreting scores.",
+        "All HETATM records were excluded from the receptor input, including crystallographic HOH/WAT/DOD waters, bound ligands, ions and cofactors; only standard amino-acid ATOM records were prepared. Retain essential cofactors in a separately reviewed receptor-preparation workflow before interpreting scores.",
         "Missing side chains, alternate conformations and unresolved residues may affect the receptor model; inspect the prepared structure before relying on docking results.",
     ]
     if reference_ligand and center is None:
