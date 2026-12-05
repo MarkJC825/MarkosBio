@@ -151,16 +151,28 @@ const DELETE_DEPENDENCIES: Partial<Record<RegistryKey, { table: string; column: 
   programmes: [
     { table: "stage_gate_decisions", column: "programme_id" },
     { table: "research_project_record_links", column: "programme_record_id" },
+    { table: "user_workspace_preferences", column: "active_programme_id" },
     { table: "targets", column: "programme_id" }, { table: "compounds", column: "programme_id" },
     { table: "experiments", column: "programme_id" }, { table: "disease_investigations", column: "programme_id" },
+    { table: "biological_records", column: "programme_id" }, { table: "evidence_sources", column: "programme_id" },
     { table: "vaccine_research_records", column: "programme_id" }, { table: "diagnostic_research_records", column: "programme_id" },
-    { table: "compound_libraries", column: "programme_id" }, { table: "candidate_assessments", column: "programme_id" },
+    { table: "immunoinformatics_analyses", column: "programme_id" }, { table: "compound_libraries", column: "programme_id" },
+    { table: "candidate_assessments", column: "programme_id" }, { table: "screening_jobs", column: "programme_id" },
+    { table: "scientific_candidates", column: "programme_id" }, { table: "scientific_engine_jobs", column: "programme_id" },
+    { table: "research_projects", column: "programme_id" }, { table: "research_protocol_records", column: "programme_id" },
+    { table: "dose_response_curves", column: "programme_id" }, { table: "evidence_relationships", column: "programme_id" },
+    { table: "programme_governance_charters", column: "programme_id" }, { table: "programme_milestones", column: "programme_id" },
+    { table: "programme_reviews", column: "programme_id" }, { table: "research_artifacts", column: "programme_id" },
+    { table: "research_artifact_links", column: "programme_id" }, { table: "research_files", column: "programme_id" },
+    { table: "assay_results", column: "programme_id" },
   ],
   targets: [
     { table: "biological_records", column: "target_id" },
     { table: "research_project_record_links", column: "target_id" },
     { table: "diagnostic_research_records", column: "target_record_id" },
     { table: "assay_results", column: "target_id" }, { table: "experiments", column: "target_id" },
+    { table: "screening_jobs", column: "target_id" }, { table: "dose_response_curves", column: "target_id" },
+    { table: "target_evidence", column: "target_id" },
   ],
   compounds: [
     { table: "compound_library_members", column: "compound_id" },
@@ -168,20 +180,32 @@ const DELETE_DEPENDENCIES: Partial<Record<RegistryKey, { table: string; column: 
     { table: "candidate_assessments", column: "compound_id" },
     { table: "assay_results", column: "compound_id" }, { table: "experiments", column: "compound_id" },
     { table: "research_project_record_links", column: "compound_id" },
+    { table: "compound_evidence", column: "compound_id" }, { table: "screening_results", column: "compound_id" },
+    { table: "dose_response_curves", column: "compound_id" }, { table: "molecular_analyses", column: "compound_id" },
   ],
   experiments: [
     { table: "assay_results", column: "experiment_id" },
     { table: "research_project_record_links", column: "experiment_id" },
+    { table: "dose_response_curves", column: "experiment_id" },
+  ],
+  screenJobs: [
+    { table: "screening_results", column: "screening_job_id" },
+    { table: "research_project_record_links", column: "screening_job_id" },
   ],
   candidateAssessments: [{ table: "research_project_record_links", column: "candidate_assessment_id" }],
-  evidence: [{ table: "research_project_record_links", column: "evidence_source_id" }],
+  evidence: [
+    { table: "research_project_record_links", column: "evidence_source_id" },
+    { table: "compound_evidence", column: "evidence_source_id" },
+    { table: "target_evidence", column: "evidence_source_id" },
+  ],
 };
 
 const DELETE_REVALIDATION_PATHS = [
   "/programmes", "/disease-intelligence", "/targets", "/biological-intelligence",
   "/compounds", "/compound-libraries", "/experiments", "/assay-results",
   "/candidate-dossier", "/decisions", "/research-governance", "/research-reporting",
-  "/vaccine-research", "/diagnostic-research",
+  "/vaccine-research", "/diagnostic-research", "/immunoinformatics", "/screening",
+  "/library", "/dose-response", "/assay-analysis", "/evidence-relationships",
 ];
 
 export async function deleteResearchRecord(key: RegistryKey, id: string) {
