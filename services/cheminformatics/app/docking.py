@@ -17,12 +17,8 @@ MAX_EXHAUSTIVENESS = 64
 MAX_MODES = 20
 MAX_RUNTIME_SECONDS = 240
 
-import os
 import shutil
 import subprocess
-import uuid
-from collections import defaultdict
-from pydantic import field_validator
 
 MAX_PDB_BYTES = 15 * 1024 * 1024
 STANDARD_AMINO_ACIDS = {
@@ -80,24 +76,40 @@ def _prepare_receptor_from_pdb(payload: ReceptorPreparationRequest) -> dict[str,
             f"PDB {payload.pdb_id} chain {payload.chain} does not contain enough standard protein atoms for receptor preparation.",
         )
 
+    hetero_groups: dict[tuple[str, str, str], list[tuple[float, float, float]]] = {}
+    excluded_solvent = {"HOH", "WAT", "DOD"}
+    for line in lines:
+        if not line.startswith("HETATM") or len(line) < 54 or line[21:22].strip() != payload.chain:
+            continue
+        residue_name = line[17:20].strip().upper()
+        if not residue_name or residue_name in excluded_solvent:
+            continue
+        key = (residue_name, line[22:26].strip(), line[26:27].strip())
+        try:
+            xyz = (float(line[30:38]), float(line[38:46]), float(line[46:54]))
+        except ValueError:
+            continue
+        hetero_groups.setdefault(key, []).append(xyz)
+
+    reference_ligands = []
+    for (residue_name, residue_number, insertion_code), coordinates in hetero_groups.items():
+        if len(coordinates) < 3:
+            continue
+        count = len(coordinates)
+        centroid = [round(sum(atom[i] for atom in coordinates) / count, 3) for i in range(3)]
+        reference_ligands.append({
+            "residue_name": residue_name,
+            "residue_number": residue_number + insertion_code,
+            "atom_count": count,
+            "center": centroid,
+        })
+
     center = None
     reference_ligand = payload.reference_ligand
     if reference_ligand:
-        ligand_xyz: list[tuple[float, float, float]] = []
-        for line in lines:
-            if not line.startswith("HETATM") or len(line) < 54:
-                continue
-            if line[21:22].strip() != payload.chain:
-                continue
-            if line[17:20].strip().upper() != reference_ligand.upper():
-                continue
-            try:
-                ligand_xyz.append((float(line[30:38]), float(line[38:46]), float(line[46:54])))
-            except ValueError:
-                continue
-        if ligand_xyz:
-            count = len(ligand_xyz)
-            center = [round(sum(atom[i] for atom in ligand_xyz) / count, 3) for i in range(3)]
+        selected = next((item for item in reference_ligands if item["residue_name"] == reference_ligand.upper()), None)
+        if selected:
+            center = selected["center"]
 
     executable = shutil.which("mk_prepare_receptor.py")
     if not executable:
@@ -114,7 +126,7 @@ def _prepare_receptor_from_pdb(payload: ReceptorPreparationRequest) -> dict[str,
                 "--output_basename", str(root / "prepared"),
                 "--write_pdbqt", str(output_path),
                 "--charge_model", "gasteiger",
-                "--allow_bad_res",
+                "--delete_bad_res",
             ]
             try:
                 completed = subprocess.run(
@@ -153,6 +165,7 @@ def _prepare_receptor_from_pdb(payload: ReceptorPreparationRequest) -> dict[str,
         "atom_count": len(selected_atoms),
         "residue_count": len(residues),
         "reference_ligand": reference_ligand,
+        "available_reference_ligands": reference_ligands,
         "suggested_center": center,
         "warnings": warnings,
     }
