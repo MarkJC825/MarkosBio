@@ -15,7 +15,7 @@ export async function getTeamAccessData(){
  const [members,programmes,assignments]=await Promise.all([
   c.supabase.from("organisation_memberships").select("id,user_id,role,created_at").eq("organisation_id",c.org).order("created_at",{ascending:true}),
   c.supabase.from("programmes").select("id,name,disease_area,status").eq("organisation_id",c.org).order("name"),
-  c.supabase.from("programme_memberships").select("id,programme_id,user_id,programme_role,created_at").eq("organisation_id",c.org).order("created_at",{ascending:false})
+  (c.supabase as any).from("programme_memberships").select("id,programme_id,user_id,programme_role,created_at").eq("organisation_id",c.org).order("created_at",{ascending:false})
  ]);
  if(members.error||programmes.error||assignments.error)return {ok:false as const,message:"Could not load complete team and programme assignment records."};
  return {ok:true as const,role:c.role,userId:c.user.id,members:members.data??[],programmes:programmes.data??[],assignments:assignments.data??[]};
@@ -28,14 +28,14 @@ export async function assignProgrammeMember(input:{programmeId:string;userId:str
  if(programmeError||!programme)return {ok:false as const,message:"The selected programme is not in this workspace."};
  const {data:member,error:memberError}=await c.supabase.from("organisation_memberships").select("user_id").eq("organisation_id",c.org).eq("user_id",input.userId).maybeSingle();
  if(memberError||!member)return {ok:false as const,message:"The selected person is not a member of this workspace."};
- const {error}=await c.supabase.from("programme_memberships").upsert({organisation_id:c.org,programme_id:input.programmeId,user_id:input.userId,programme_role:input.programmeRole,created_by:c.user.id},{onConflict:"programme_id,user_id"});
+ const {error}=await (c.supabase as any).from("programme_memberships").upsert({organisation_id:c.org,programme_id:input.programmeId,user_id:input.userId,programme_role:input.programmeRole,created_by:c.user.id},{onConflict:"programme_id,user_id"});
  if(error)return {ok:false as const,message:"Could not save programme assignment."};
  revalidatePath("/memberships");revalidatePath("/research-governance");return {ok:true as const};
 }
 export async function removeProgrammeMemberAssignment(id:string){
  const c=await ctx();if("error" in c)return {ok:false as const,message:c.error};
  if(!["owner","admin","principal_investigator"].includes(c.role))return {ok:false as const,message:"Only workspace leadership can manage programme assignments."};
- const {error}=await c.supabase.from("programme_memberships").delete().eq("id",id).eq("organisation_id",c.org);
+ const {error}=await (c.supabase as any).from("programme_memberships").delete().eq("id",id).eq("organisation_id",c.org);
  if(error)return {ok:false as const,message:"Could not remove programme assignment."};
  revalidatePath("/memberships");return {ok:true as const};
 }
