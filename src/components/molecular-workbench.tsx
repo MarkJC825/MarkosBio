@@ -2,9 +2,8 @@
 import { useState } from "react";
 import { saveMolecularAnalysis } from "@/app/molecules/actions";
 
-import Link from "next/link";
 import { WorkspaceShell } from "@/components/workspace-modules";
-import { ArrowLeft, Atom, Copy, FlaskConical, LoaderCircle, ShieldAlert } from "lucide-react";
+import { Atom, Copy, FlaskConical, LoaderCircle, ShieldAlert } from "lucide-react";
 
 type ChemistryResult = {
  submitted_smiles:string;canonical_isomeric_smiles:string;canonical_smiles:string;inchi:string|null;inchikey:string|null;formula:string;
@@ -17,7 +16,6 @@ export default function MolecularWorkbench(){
  async function saveToWorkspace(){if(!result)return;setSavedMessage("Saving to your research workspace…");try{const saved=await saveMolecularAnalysis(result.submitted_smiles);if(!saved.ok)throw new Error(saved.error);setSavedMessage(saved.reusedCompound?"Analysis saved against the existing compound record.":"Compound and analysis saved to the MARKOS BIO research database.");}catch(e){setSavedMessage(e instanceof Error?e.message:"Could not save the molecular analysis.");}}
  function copy(value:string){void navigator.clipboard?.writeText(value);}
  return <WorkspaceShell active="Compound Registry & Libraries" dataMode="supabase"><main className="min-h-screen bg-[#071016] text-[#e7eff0]">
-  <header className="border-b border-[#203039] px-5 py-4 md:px-10"><div className="mx-auto flex max-w-6xl items-center justify-between"><Link href="/" className="flex items-center gap-3 text-sm text-[#aabcc2] hover:text-white"><ArrowLeft size={16}/> Discovery OS</Link><span className="text-[10px] tracking-[.2em] text-[#78b8b3]">MARKOS BIO · MOLECULAR INTELLIGENCE</span></div></header>
   <section className="mx-auto max-w-6xl px-5 py-10 md:px-10">
    <div className="mb-8"><div className="mb-3 flex items-center gap-2 text-xs tracking-[.16em] text-[#77b8b2]"><Atom size={15}/> CHEMINFORMATICS WORKBENCH</div><h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Molecular structure analysis</h1><p className="mt-3 max-w-3xl text-sm leading-6 text-[#9aadb5]">Submit a SMILES representation for RDKit sanitisation, canonicalisation, molecular identifiers, calculated descriptors and a 2D structure depiction.</p></div>
    <div className="grid gap-6 lg:grid-cols-[1.1fr_.9fr]">
