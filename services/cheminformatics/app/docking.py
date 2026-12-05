@@ -126,7 +126,7 @@ def _prepare_receptor_from_pdb(payload: ReceptorPreparationRequest) -> dict[str,
                 "--output_basename", str(root / "prepared"),
                 "--write_pdbqt", str(output_path),
                 "--charge_model", "gasteiger",
-                "--delete_bad_res",
+                "--allow_bad_res",
             ]
             try:
                 completed = subprocess.run(
