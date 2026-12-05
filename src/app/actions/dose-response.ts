@@ -5,10 +5,9 @@ import { createClient } from "@/lib/supabase/server";
 
 async function context() {
   const supabase = await createClient();
-  const db = supabase as unknown as { from: (table: string) => any };
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return { error: "Authentication required." as const };
-  const db = supabase as any;
+  const db = supabase as unknown as { from: (table: string) => any };
   const { data: memberships, error } = await db.from("organisation_memberships")
     .select("organisation_id").eq("user_id", user.id);
   if (error || !memberships?.length) return { error: "No accessible research workspace." as const };
