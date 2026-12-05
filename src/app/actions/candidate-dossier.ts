@@ -7,7 +7,8 @@ export async function getCandidateDossierData() {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return { ok: false as const, message: "Sign in to assemble a candidate dossier." };
 
-  const { data: memberships, error: membershipError } = await supabase
+  const db = supabase as any;
+  const { data: memberships, error: membershipError } = await db
     .from("organisation_memberships").select("organisation_id").eq("user_id", user.id);
   if (membershipError || !memberships?.length) return { ok: false as const, message: "No accessible research workspace." };
   if (memberships.length !== 1) return { ok: false as const, message: "Select one active research workspace before assembling a dossier." };
@@ -24,7 +25,7 @@ export async function getCandidateDossierData() {
   ] as const;
 
   const results = await Promise.all(tables.map(async ([key, table]) => {
-    const { data, error } = await supabase.from(table as never).select("*")
+    const { data, error } = await db.from(table).select("*")
       .eq("organisation_id", organisationId).order("created_at", { ascending: false }).limit(1000);
     return { key, data: data ?? [], error };
   }));
