@@ -5,7 +5,7 @@ import {cloneProtocolTemplate,listProtocolTemplates,saveProtocolTemplate} from "
 type Template=Record<string,any>;
 export default function ProtocolTemplateLibrary(){
  const [rows,setRows]=useState<Template[]>([]),[name,setName]=useState(""),[description,setDescription]=useState(""),[kind,setKind]=useState<"wet_lab_sop"|"docking_protocol"|"qc_rule_set">("wet_lab_sop"),[definition,setDefinition]=useState(""),[roles,setRoles]=useState(""),[units,setUnits]=useState(""),[thresholds,setThresholds]=useState(""),[error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
- async function refresh(){const r=await listProtocolTemplates();if(r.ok)setRows(r.templates as Template[]);else setError(r.message);}
+ async function refresh(){const r=await listProtocolTemplates();if(r.ok)setRows(r.templates as Template[]);else setError(r.message ?? "Could not load protocol templates.");}
  useEffect(()=>{void refresh()},[]);
  function parse(value:string){if(!value.trim())return {};return JSON.parse(value);}
  async function submit(e:FormEvent){e.preventDefault();setError("");setNotice("");setBusy(true);try{const r=await saveProtocolTemplate({name,description,templateType:kind,protocolDefinition:parse(definition),plateRoles:parse(roles),measurementUnits:parse(units),qcThresholds:parse(thresholds)});if(!r.ok)setError(r.message);else{setNotice("Versioned template saved.");setName("");setDescription("");await refresh();}}catch{setError("Enter valid JSON objects for protocol definition, plate roles, units and QC thresholds.");}finally{setBusy(false)}}
