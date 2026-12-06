@@ -15,7 +15,7 @@ const navGroups: { label: string; items: readonly WorkspaceNavItem[] }[] = [
   { label: "Start here", items: [["Overview","/",LayoutDashboard],["Programmes & Projects","/programmes",FolderKanban],["Flagship outbreak demo","/outbreak-demo",BookOpen]] },
   { label: "Disease & biology", items: [["Disease intelligence","/disease-intelligence",BookOpen],["Biological targets","/targets",Target],["Target readiness hub","/biological-intelligence",Atom]] },
   { label: "Countermeasure discovery", items: [["Compound Registry & Libraries","/compounds",Boxes],["Ligand & Similarity Workbench","/ligands",Atom],["Molecular Docking & Screening","/docking",Workflow],["Vaccine & Immunoinformatics Studio","/vaccine-research",ShieldCheck],["Diagnostic Research","/diagnostic-research",FlaskConical]] },
-  { label: "Experiments & evidence", items: [["Scientific job ledger","/scientific-jobs",Workflow],["Experiments & protocols","/experiments",FlaskConical],["Assay results register","/assay-results",FlaskConical],["Assay quality control","/assay-qc",ClipboardCheck],["Assay & dose-response analysis","/dose-response",FileSpreadsheet],["Evidence relationships","/evidence-relationships",GitBranch]] },
+  { label: "Experiments & evidence", items: [["Experiments & protocols","/experiments",FlaskConical],["Assay results register","/assay-results",FlaskConical],["Assay quality control","/assay-qc",ClipboardCheck],["Assay & dose-response analysis","/dose-response",FileSpreadsheet],["Evidence relationships","/evidence-relationships",GitBranch]] },
   { label: "Governance & reporting", items: [["Stage-Gate Review & Decisions","/research-governance",ShieldCheck],["Candidate Evidence Dossier & Reporting","/candidate-dossier",BookOpen],["Audit Trail & Version History","/audit-trail",History],["Team & Access Controls","/memberships",Users]] }
 ];
 const links = navGroups.flatMap(group => group.items);
@@ -100,7 +100,7 @@ export function OverviewModule() {
             <div className="overview-workstream-kicker">03 · EXPERIMENTS &amp; EVIDENCE</div>
             <h3>Experiments &amp; Evidence</h3>
             <p>Track scientific jobs, define reproducible protocols, qualify assay data, and connect experimental findings to their evidence lineage.</p>
-            <div className="overview-card-links"><Link href="/scientific-jobs">Scientific Job Ledger <ArrowUpRight size={13}/></Link><Link href="/experiments">Experiments &amp; Protocols <ArrowUpRight size={13}/></Link><Link href="/assay-qc">Assay Quality Control <ArrowUpRight size={13}/></Link><Link href="/evidence-relationships">Evidence Relationships <ArrowUpRight size={13}/></Link></div>
+            <div className="overview-card-links"><Link href="/experiments">Experiments &amp; Protocols <ArrowUpRight size={13}/></Link><Link href="/assay-qc">Assay Quality Control <ArrowUpRight size={13}/></Link><Link href="/evidence-relationships">Evidence Relationships <ArrowUpRight size={13}/></Link></div>
           </article>
           <article className="overview-workstream">
             <div className="overview-workstream-icon"><Workflow size={20}/></div>
