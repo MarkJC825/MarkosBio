@@ -26,7 +26,18 @@ export async function getTeamAccessData(){
    c.supabase.from("programmes").select("id,name,disease_area,status").eq("organisation_id",c.org).order("name")
  ]);
  if(programmesResult.error)return {ok:false as const,message:"Could not load workspace programmes."};
- const members:TeamMember[]=(membersResult.data??[]).map((row):TeamMember=>({...row,display_name:null}));
+ const members:TeamMember[]=(membersResult.data??[]).flatMap((value):TeamMember[]=>{
+  if(!value||typeof value!=="object")return [];
+  const membership=value as Record<string,unknown>;
+  if(typeof membership.id!=="string"||typeof membership.user_id!=="string"||typeof membership.role!=="string"||typeof membership.created_at!=="string")return [];
+  return [{
+   id:membership.id,
+   user_id:membership.user_id,
+   role:membership.role,
+   created_at:membership.created_at,
+   display_name:null
+  }];
+ });
  // Profiles are optional and live in the public schema when configured. Never query auth.users.
  try{
   const {data:profiles}=await (c.supabase as any).from("public_profiles").select("user_id,display_name,full_name").in("user_id",members.map(row=>row.user_id));
