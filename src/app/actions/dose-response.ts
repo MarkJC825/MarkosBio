@@ -61,7 +61,7 @@ export async function saveDoseResponseCurve(input: {
     experiment_id: input.experimentId, compound_id: input.compoundId || null,
     target_id: input.targetId || null, concentration_unit: input.concentrationUnit.trim(),
     response_definition: input.responseDefinition.trim(), observations: input.observations,
-    fit_parameters: input.fitParameters, diagnostics: input.diagnostics, created_by: ctx.user.id
+    fit_parameters: input.fitParameters, is_provisional: input.fitParameters.converged === false, diagnostics: input.diagnostics, created_by: ctx.user.id
   }).select("*").single();
   if (error) {
     const detail = error && typeof error === "object" && "message" in error
