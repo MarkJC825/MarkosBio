@@ -26,7 +26,7 @@ const guidedWorkflows = [
   ["Compound Registry & Libraries","Ligand & Similarity Workbench","Molecular Docking & Screening","Scientific Candidate Registry"],
   ["Stage-Gate Review & Decisions","Candidate Evidence Dossier & Reporting","Research Artefacts","Audit Trail & Version History","Team & Access Controls"],
 ] as const;
-function guidedStep(active:string,direction:-1|1):[string,string,typeof LayoutDashboard]|null {
+function guidedStep(active:string,direction:-1|1):WorkspaceNavItem|null {
  const sequence=guidedWorkflows.find(items=>items.includes(active as never));
  if(!sequence)return null;
  const index=sequence.indexOf(active as never)+direction;
