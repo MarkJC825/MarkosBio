@@ -22,7 +22,31 @@ export async function listScientificCandidates() {
     c.supabase.from("compounds").select("id,preferred_name,submitted_smiles,canonical_smiles,molecular_formula,molecular_weight,programme_id").eq("organisation_id",c.organisationId).order("preferred_name")
   ]);
   if(a.error||b.error||d.error) return {ok:false as const,message:"Candidate registry unavailable. Apply migration 0056.",candidates:[],targets:[],compounds:[]};
-  const compounds=(d.data??[]) as Array<Record<string,unknown>>;\n  const ids=compounds.map(x=>String(x.id));\n  const {data:descriptors}=ids.length?await c.supabase.from("molecular_descriptors").select("compound_id,descriptor_name,descriptor_value,descriptor_unit").eq("organisation_id",c.organisationId).in("compound_id",ids):{data:[]};\n  const enriched=compounds.map(x=>{const rows=(descriptors??[]).filter(y=>y.compound_id===x.id);const value=(name:string)=>rows.find(y=>y.descriptor_name===name)?.descriptor_value??null;return {...x,molecular_weight:value("molecular_weight")??x.molecular_weight,clogp:value("logp_wildman_crippen"),tpsa:value("tpsa_angstrom2"),lipinski_status:value("lipinski_status")}});\n  return {ok:true as const,candidates:a.data??[],targets:b.data??[],compounds:enriched};
+  const compounds=(d.data??[]) as Array<Record<string,unknown>>;
+  const ids=compounds.map(x=>String(x.id));
+  const db=c.supabase as any;
+  const {data:analyses,error:analysisError}=ids.length
+    ? await db.from("molecular_analyses").select("compound_id,descriptors,created_at").eq("organisation_id",c.organisationId).in("compound_id",ids).order("created_at",{ascending:false})
+    : {data:[],error:null};
+  if(analysisError)return {ok:false as const,message:"Could not load molecular descriptor provenance.",candidates:[],targets:[],compounds:[]};
+  const latest=new Map<string,Record<string,unknown>>();
+  for(const row of analyses??[])if(!latest.has(String(row.compound_id)))latest.set(String(row.compound_id),(row.descriptors||{}) as Record<string,unknown>);
+  const enrichedCompounds=compounds.map(x=>{
+    const desc=latest.get(String(x.id))||{};
+    const lipinski=(desc.lipinski_rule_of_five||{}) as Record<string,unknown>;
+    return {...x,clogp:desc.logp_wildman_crippen??null,tpsa:desc.tpsa_angstrom2??null,
+      lipinski_status:lipinski.status??x.lipinski_rule_of_five??"not_assessed"};
+  });
+  const compoundById=new Map(enrichedCompounds.map(x=>[String(x.id),x]));
+  const candidates=(a.data??[]).map((candidate:Record<string,unknown>)=>{
+    const compound=compoundById.get(String(candidate.source_compound_id));
+    return {...candidate,
+      molecular_weight:candidate.molecular_weight??compound?.molecular_weight??null,
+      clogp:candidate.clogp??compound?.clogp??null,
+      tpsa:candidate.tpsa??compound?.tpsa??null,
+      lipinski_status:candidate.lipinski_status??compound?.lipinski_status??"not_assessed"};
+  });
+  return {ok:true as const,candidates,targets:b.data??[],compounds:enrichedCompounds};
 }
 
 export async function createScientificCandidate(input:{compoundId:string;targetId:string;programmeId?:string;candidateType:"small_molecule"|"natural_product"|"peptide"|"vaccine"|"biologic";label?:string;status?:"identified"|"preliminary_hit"|"confirmed_hit"|"lead_candidate"|"under_optimisation"|"on_hold"|"rejected"|"advanced"}) {
