@@ -22,9 +22,10 @@ export default function CandidateDossier(){
  const observations=scoped("observations").filter((x:Row)=>!x.compound_id||x.compound_id===selected?.id);
  const assessments=((data?.assessments??[]) as Row[]).filter(x=>x.compound_id===selected?.id);
  const relationships=((data?.relationships??[]) as Row[]).filter(x=>(x.source_type==="compound"&&x.source_id===selected?.id)||(x.target_type==="compound"&&x.target_id===selected?.id));
- const linkedTargetIds=new Set<string>(observations.map((x:Row)=>x.target_id).filter(Boolean));
+ const compoundObservations=((data?.observations??[]) as Row[]).filter((x:Row)=>x.compound_id===selected?.id);
+ const linkedTargetIds=new Set<string>(compoundObservations.map((x:Row)=>x.target_id).filter(Boolean));
  relationships.forEach((x:Row)=>{if(x.source_type==="compound"&&x.source_id===selected?.id&&["target","biological_target","biological_targets"].includes(String(x.target_type).toLowerCase())&&x.target_id)linkedTargetIds.add(x.target_id);if(x.target_type==="compound"&&x.target_id===selected?.id&&["target","biological_target","biological_targets"].includes(String(x.source_type).toLowerCase())&&x.source_id)linkedTargetIds.add(x.source_id)});
- const targets=((data?.targets??[]) as Row[]).filter(x=>x.programme_id===selected?.programme_id||linkedTargetIds.has(x.id)).filter(x=>linkedTargetIds.has(x.id));
+ const targets=((data?.targets??[]) as Row[]).filter(x=>linkedTargetIds.has(x.id));
  const engineJobs=((data?.engineJobs??[]) as Row[]).filter(x=>x.programme_id===selected?.programme_id);
  const scientificCandidates=((data?.scientificCandidates??[]) as Row[]).filter(x=>x.programme_id===selected?.programme_id);
  const immunoinformaticsAnalyses=((data?.immunoinformaticsAnalyses??[]) as Row[]).filter(x=>x.programme_id===selected?.programme_id);
