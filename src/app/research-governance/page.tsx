@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useMemo,useState,type FormEvent} from "react";
-import {ShieldCheck,Flag,ClipboardCheck,RefreshCw,GitBranch} from "lucide-react";
+import Link from "next/link";
+import {ArrowLeft,ShieldCheck,Flag,ClipboardCheck,RefreshCw,GitBranch} from "lucide-react";
 import {getProgrammeGovernanceData,saveProgrammeCharter,createProgrammeMilestone,createProgrammeReview,updateProgrammeMilestone,submitStageGate,decideStageGate} from "@/app/actions/research-governance";
 import {RegistryModule} from "@/components/workspace-modules";
 import "./research-governance.css";
@@ -47,4 +48,6 @@ export default function ResearchGovernance(){
  <section className="rg-card"><div className="rg-heading"><div><small>SCIENTIFIC OVERSIGHT</small><h2>Programme reviews</h2></div><ClipboardCheck size={19}/></div>{isReviewer?<form className="rg-form" onSubmit={addReview}><label>Review date<input type="date" required value={review.reviewDate} onChange={e=>setReview(x=>({...x,reviewDate:e.target.value}))}/></label><label>Review type<select value={review.reviewType} onChange={e=>setReview(x=>({...x,reviewType:e.target.value as typeof review.reviewType}))}><option value="scheduled">Scheduled</option><option value="stage_gate">Stage gate</option><option value="exception">Exception</option></select></label><label>Decision<select value={review.decision} onChange={e=>setReview(x=>({...x,decision:e.target.value as typeof review.decision}))}><option value="continue">Continue</option><option value="continue_with_actions">Continue with actions</option><option value="hold">Hold</option><option value="close">Close</option></select></label><label>Next review date<input type="date" value={review.nextReviewDate} onChange={e=>setReview(x=>({...x,nextReviewDate:e.target.value}))}/></label><label className="rg-wide">Rationale<textarea required minLength={5} rows={3} value={review.rationale} onChange={e=>setReview(x=>({...x,rationale:e.target.value}))}/></label><label className="rg-wide">Actions / follow-up<textarea rows={2} value={review.actions} onChange={e=>setReview(x=>({...x,actions:e.target.value}))}/></label><button disabled={busy}>Record review</button></form>:<p className="rg-empty">Your workspace role cannot record independent programme reviews.</p>}<div className="rg-list">{reviews.map(r=><article key={r.id}><b>{r.decision.replaceAll("_"," ")} · {r.review_type}</b><span>{r.review_date} · reviewer {String(r.reviewer_id??"").slice(0,8)}…</span><p>{r.rationale}</p>{r.actions&&<p>Actions: {r.actions}</p>}</article>)}{!reviews.length&&<p className="rg-empty">No programme reviews recorded.</p>}</div></section>
  }</>}
  </div>
- 
+ <section className="rg-links"><Link href="/candidate-dossier">Next Step: Candidate Evidence Dossier <span aria-hidden="true">→</span></Link></section>
+ </main>;
+}
