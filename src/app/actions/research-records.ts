@@ -58,6 +58,7 @@ function toDatabase(key: RegistryKey, input: InputRecord) {
   for (const [source, target] of Object.entries(config.fields)) {
     const value = input[source];
     if (value === undefined || value === "") continue;
+    if (value === null) { output[target] = null; continue; }
     if (["controls", "conditions", "replicates", "parameters", "evidenceSummary"].includes(source)) {
       output[target] = typeof value === "string" ? { text: value } : value;
     } else if (["knownLiabilities", "unresolvedQuestions"].includes(source)) {
