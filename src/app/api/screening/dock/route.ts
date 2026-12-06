@@ -51,8 +51,20 @@ export async function POST(request: Request) {
   if (!programmeId) return NextResponse.json({ error: "Select an active research programme before executing a docking run so the result can be attributed to a scientific investigation." }, { status: 400 });
   const targetId = typeof bodyRecord.target_id === "string" ? bodyRecord.target_id : "";
   const compoundId = typeof bodyRecord.compound_id === "string" ? bodyRecord.compound_id : "";
-  if (!/^[0-9a-f-]{36}$/i.test(targetId) || !/^[0-9a-f-]{36}$/i.test(compoundId) || (programmeId && !/^[0-9a-f-]{36}$/i.test(programmeId))) {
-    return NextResponse.json({ error: "A valid target, compound and optional programme record are required for an attributable docking run." }, { status: 400 });
+  if (!/^[0-9a-f-]{36}$/i.test(targetId) || !/^[0-9a-f-]{36}$/i.test(compoundId) || !/^[0-9a-f-]{36}$/i.test(programmeId)) {
+    return NextResponse.json({ error: "A valid target, compound and programme record are required for an attributable docking run." }, { status: 400 });
+  }
+  const organisationId = membershipRows[0].organisation_id;
+  const [programmeRecord, targetRecord, compoundRecord] = await Promise.all([
+    supabase.from("programmes").select("id").eq("id", programmeId).eq("organisation_id", organisationId).maybeSingle(),
+    supabase.from("targets").select("id").eq("id", targetId).eq("organisation_id", organisationId).maybeSingle(),
+    supabase.from("compounds").select("id,preferred_name,inchikey,canonical_smiles").eq("id", compoundId).eq("organisation_id", organisationId).maybeSingle()
+  ]);
+  if (programmeRecord.error || targetRecord.error || compoundRecord.error) {
+    return NextResponse.json({ error: "Could not verify programme, target and compound workspace ownership. No docking run was submitted." }, { status: 500 });
+  }
+  if (!programmeRecord.data || !targetRecord.data || !compoundRecord.data) {
+    return NextResponse.json({ error: "The selected programme, target and compound must all belong to your active research workspace." }, { status: 403 });
   }
 
   try {
@@ -71,7 +83,7 @@ export async function POST(request: Request) {
     const input = (payload.inputs && typeof payload.inputs === "object" ? payload.inputs : {}) as Record<string, unknown>;
     const poses = typeof payload.poses_pdbqt === "string" ? payload.poses_pdbqt : "";
     const { data: job, error: persistError } = await supabase.from("screening_jobs").insert({
-      organisation_id: membershipRows[0].organisation_id,
+      organisation_id: organisationId,
       programme_id: programmeId,
       target_id: targetId,
       compound_id: compoundId,
@@ -83,6 +95,7 @@ export async function POST(request: Request) {
       engine_version: String(payload.engine_version || "version-not-reported"),
       parameters: { ...parameters, scoring_function: payload.scoring_function || "vina" },
       docking_configuration: { structure_accession: bodyRecord.structure_accession ?? null, receptor_chain: bodyRecord.receptor_chain ?? null },
+      ligand_selection_snapshot: { compound_id: compoundId, preferred_name: compoundRecord.data.preferred_name, inchikey: compoundRecord.data.inchikey, canonical_smiles: compoundRecord.data.canonical_smiles, ligand_sha256: String(input.ligand_sha256 || "") },
       status: "completed",
       started_at: new Date(Date.now() - Math.max(0, Number(payload.runtime_seconds) || 0) * 1000).toISOString(),
       completed_at: new Date().toISOString(),
