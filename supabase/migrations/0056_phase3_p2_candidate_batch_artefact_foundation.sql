@@ -1,6 +1,10 @@
 -- Phase 3 P2: candidate lifecycle, batch screening queue, and governed research artefacts.
 -- Additive only: preserve existing candidate review fields and generated scientific outputs.
 
+-- Composite uniqueness supports tenant-safe foreign keys while preserving the UUID primary keys.
+create unique index if not exists compounds_id_organisation_uidx on public.compounds(id,organisation_id);
+create unique index if not exists targets_id_organisation_uidx on public.targets(id,organisation_id);
+
 alter table public.scientific_candidates
   drop constraint if exists scientific_candidates_candidate_type_check;
 alter table public.scientific_candidates
