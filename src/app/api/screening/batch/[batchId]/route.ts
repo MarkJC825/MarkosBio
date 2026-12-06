@@ -1,7 +1,7 @@
 import {NextResponse} from "next/server";
 import {createClient} from "@/lib/supabase/server";
 export async function GET(_request:Request,{params}:{params:Promise<{batchId:string}>}){
- const {batchId}=await params,db=await createClient(),{data:{user},error}=await db.auth.getUser();
+ const {batchId}=await params,db=(await createClient()) as any,{data:{user},error}=await db.auth.getUser();
  if(error||!user)return NextResponse.json({error:"Authentication required."},{status:401});
  const {data:members,error:membershipError}=await db.from("organisation_memberships").select("organisation_id").eq("user_id",user.id);
  if(membershipError||!members?.length)return NextResponse.json({error:"Workspace membership required."},{status:403});
