@@ -98,7 +98,7 @@ export async function POST(request: Request) {
       co_crystallized_ligands: ligandLike.map(item => ({ ...item, common_name: ligandNames[item.residue_name] ?? null })),
       cofactors: coCrystallized.filter(item => ["NDP", "NAP", "FAD", "FMN", "HEM"].includes(item.residue_name)).map(item => ({ ...item, common_name: item.residue_name === "NDP" ? "NADPH" : null })),
       reference_substrates: coCrystallized.filter(item => item.residue_name === "UMP").map(item => ({ ...item, common_name: "dUMP" })),
-      reference_substrates: coCrystallized.filter(item => item.residue_name === "UMP").map(item => ({ ...item, common_name: "dUMP" })),
+
       query_compound_name: compoundName || null,
       warning: mismatch ? "PDB " + pdbId + " is co-crystallized with reference ligand/inhibitor " + ligandLike.map(item => item.residue_name + (ligandNames[item.residue_name] ? " (" + ligandNames[item.residue_name] + ")" : "")).join(", ") + " and may contain cofactors " + coCrystallized.filter(item => ["NDP", "NAP", "FAD", "FMN", "HEM"].includes(item.residue_name)).map(item => item.residue_name).join(", ") + ", not " + compoundName + ". Verify binding-site residue compatibility before docking." : null
     };
