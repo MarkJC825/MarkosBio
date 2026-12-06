@@ -29,8 +29,8 @@ export async function globalScientificSearch(query:string){
  }));
  // PDB accessions and UniProt IDs are identifiers, not names.
  const {data:structureRows}=await db.from("targets").select("id,preferred_name,structure_accession,organism").eq("organisation_id",org).ilike("structure_accession",pattern).limit(5);
- const structures=(structureRows||[]).map(r=>({kind:"Targets / structures",id:r.id,title:r.preferred_name,detail:[r.structure_accession,r.organism].filter(Boolean).join(" · "),href:"/targets"}));
+ const structures=(structureRows||[]).map((r:Record<string,any>)=>({kind:"Targets / structures",id:r.id,title:r.preferred_name,detail:[r.structure_accession,r.organism].filter(Boolean).join(" · "),href:"/targets"}));
  const {data:proteinRows}=await db.from("proteins").select("id,protein_name,uniprot_id,organism").eq("organisation_id",org).ilike("uniprot_id",pattern).limit(5);
- const proteins=(proteinRows||[]).map(r=>({kind:"Proteins",id:r.id,title:r.protein_name,detail:[r.uniprot_id,r.organism].filter(Boolean).join(" · "),href:"/literature-sources"}));
- return {ok:true as const,results:[...matches.flat(),...structures,...proteins].filter((r,i,a)=>a.findIndex(x=>x.kind===r.kind&&x.id===r.id)===i).slice(0,50)};
+ const proteins=(proteinRows||[]).map((r:Record<string,any>)=>({kind:"Proteins",id:r.id,title:r.protein_name,detail:[r.uniprot_id,r.organism].filter(Boolean).join(" · "),href:"/literature-sources"}));
+ return {ok:true as const,results:[...matches.flat(),...structures,...proteins].filter((r:SearchResult,i:number,a:SearchResult[])=>a.findIndex((x:SearchResult)=>x.kind===r.kind&&x.id===r.id)===i).slice(0,50)};
 }
