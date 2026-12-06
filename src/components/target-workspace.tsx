@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent, type ChangeEvent } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Circle, Database, Dna, FileCheck2, FlaskConical, FolderOpen, LoaderCircle, Search, ShieldAlert, UploadCloud } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-modules";
@@ -9,6 +10,7 @@ import { createResearchRecord, listResearchRecords, updateResearchRecord, delete
 import { listDiseaseInvestigations } from "@/app/actions/disease-investigations";
 import { createBiologicalRecord, listBiologicalRecords, deleteBiologicalRecord } from "@/app/actions/biological-records";
 import { RecordDeleteButton } from "@/components/record-delete-button";
+const Molecule3DViewer = dynamic(() => import("@/components/visualizers/Molecule3DViewer"), { ssr: false, loading: () => <div className="molecule-viewer-loading">Loading 3D protein structure…</div> });
 
 type Investigation = { id:string; name:string; disease:string; pathogen:string|null; pathogen_type:string; };
 type TargetRow = { id:string; preferred_name:string; gene_symbol:string|null; organism:string; taxon_id:string|null; uniprot_accession:string|null; target_class:string|null; protein_sequence:string|null; sequence_checksum:string|null; structure_accession:string|null; structure_source:string|null; structure_version:string|null; biological_rationale:string|null; validation_status:string; disease_investigation_id:string|null; };
@@ -192,6 +194,7 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
       <label className="target-file"><UploadCloud size={15}/> Upload .pdb file<input type="file" accept=".pdb,.ent,text/plain" onChange={readPdbFile}/>{fileName&&<small>{fileName}</small>}</label>
       <label className="target-field">PDB coordinate text<textarea className="target-sequence-input" rows={7} value={structureText} onChange={e=>{setStructureText(e.target.value);setStructureResult(null);}} spellCheck={false} placeholder="Paste PDB ATOM/HETATM records here, or fetch a PDB entry above."/></label>
       <div className="target-actions"><button type="button" className="target-secondary" disabled={busy||!structureText.trim()} onClick={inspectStructure}><FileCheck2 size={14}/> Inspect structure</button><button type="button" className="workspace-primary" disabled={busy||!structureResult?.valid||!activeTarget} onClick={attachStructure}>Attach to saved target <ArrowRight size={14}/></button></div>
+      {structureText.trim()&&<div className="target-structure-viewer"><Molecule3DViewer receptorData={structureText} receptorFormat="pdb" /></div>}
       {structureResult&&<div className="target-result-card"><div className="target-result-heading"><CheckCircle2 size={17}/><b>Coordinate parsing passed</b><span>{structureResult.chainCount} chain(s)</span></div><div className="target-metrics"><div><small>ATOM records</small><b>{structureResult.atomRecords.toLocaleString()}</b></div><div><small>Chains</small><b>{structureResult.chainCount}</b></div><div><small>Residues</small><b>{structureResult.chains.reduce((n,c)=>n+c.residueCount,0).toLocaleString()}</b></div></div>{structureResult.chains.map(c=><p key={c.chain}>Chain {c.chain}: {c.residueCount} residues · mean B-factor {c.meanBFactor??"not available"}</p>)}{structureResult.warnings.map(w=><p className="target-warning" key={w}>{w}</p>)}<small className="target-hash">SHA-256 · {structureResult.sha256}</small></div>}
       {!activeTarget&&<p className="target-help">Save the target and its sequence in Panel A before attaching structure evidence.</p>}
     </section>
