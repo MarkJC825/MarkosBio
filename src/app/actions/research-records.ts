@@ -22,7 +22,7 @@ const TABLES: Record<RegistryKey, { table: string; fields: Record<string, string
   },
   compounds: {
     table: "compounds",
-    fields: { programmeId: "programme_id", name: "preferred_name", smiles: "submitted_smiles", canonicalSmiles: "canonical_smiles", isomericSmiles: "isomeric_smiles", inchi: "inchi", inchiKey: "inchikey", formula: "molecular_formula", molecularWeight: "molecular_weight", formalCharge: "formal_charge", source: "source_type", reference: "source_reference", evidenceStatus: "evidence_class", notes: "notes", structureVersion: "structure_standardisation_version" },
+    fields: { programmeId: "programme_id", name: "preferred_name", smiles: "submitted_smiles", canonicalSmiles: "canonical_smiles", isomericSmiles: "isomeric_smiles", inchi: "inchi", inchiKey: "inchikey", formula: "molecular_formula", molecularWeight: "molecular_weight", formalCharge: "formal_charge", source: "source_type", reference: "source_reference", evidenceStatus: "evidence_class", notes: "notes", structureVersion: "structure_standardisation_version", lipinskiStatus: "lipinski_rule_of_five" },
     required: ["name"],
     path: "/compounds",
   },
