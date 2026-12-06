@@ -257,6 +257,6 @@ export default function ScientificJobsWorkbench({initialJobs,associations}:{init
         </article>)}
       </div>}
     </section>
-    <p style={{fontSize:12,opacity:.6,marginTop:24}}>Research outputs remain computational or database-derived evidence. De novo GPU prediction, MD, and wet-lab experiments require separately provisioned and validated resources.</p>
+    
   </main>;
 }
