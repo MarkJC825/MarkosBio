@@ -62,9 +62,12 @@ function toDatabase(key: RegistryKey, input: InputRecord) {
       output[target] = typeof value === "string" ? { text: value } : value;
     } else if (["knownLiabilities", "unresolvedQuestions"].includes(source)) {
       output[target] = Array.isArray(value) ? value : String(value).split("\n").map(item => item.trim()).filter(Boolean);
-    } else if (source === "year" && value !== null) {
+    } else if (["year", "molecularWeight"].includes(source) && value !== null) {
       const parsed = Number(value);
       if (Number.isFinite(parsed)) output[target] = parsed;
+    } else if (source === "formalCharge") {
+      const parsed = Number(value);
+      if (Number.isInteger(parsed)) output[target] = parsed;
     } else {
       output[target] = value;
     }
