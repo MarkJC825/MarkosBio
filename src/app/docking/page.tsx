@@ -12,7 +12,7 @@ import "./docking.css";
 type Row=Record<string,unknown>;
 type Target={id:string;name:string;organism:string;structure:string;programmeId:string};
 type Compound={id:string;name:string;smiles:string;formula:string;inchikey:string};
-type Result={engine:string;engine_version:string;runtime_seconds:number;inputs:{receptor_sha256:string;ligand_sha256:string};energies:unknown;poses_pdbqt:string;interpretation:string[]};
+type Result={engine:string;engine_version:string;runtime_seconds:number;inputs:{receptor_sha256:string;ligand_sha256:string};energies:unknown;poses_pdbqt:string;interpretation:string[];persistence?:{screening_job_id:string;screening_result_ids?:string[]}};
 type Pocket={residue_name:string;residue_number:string;atom_count:number;center:number[]};
 type ReceptorPreparation={status:string;pdb_id:string;chain:string;preparation_engine:string;receptor_pdbqt:string;atom_count:number;residue_count:number;available_reference_ligands:Pocket[];suggested_center:number[]|null;warnings:string[];structure_suitability?:Record<string,unknown>};
 const str=(r:Row,k:string)=>r[k]==null?"":String(r[k]);
