@@ -5,7 +5,7 @@ export const runtime="nodejs";
 const MAX_BYTES=50*1024*1024;
 const categories=["literature","experimental_raw","computational_output","chemical_file","structural_file","protocol_sop","report"];
 export async function POST(request:Request){
- const db=await createClient(),{data:{user},error:authError}=await db.auth.getUser();
+ const db=(await createClient()) as any,{data:{user},error:authError}=await db.auth.getUser();
  if(authError||!user)return NextResponse.json({error:"Authentication required."},{status:401});
  const {data:members,error:memberError}=await db.from("organisation_memberships").select("organisation_id,role").eq("user_id",user.id);
  if(memberError||!members?.length)return NextResponse.json({error:"Workspace membership required."},{status:403});
