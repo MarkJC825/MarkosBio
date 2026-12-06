@@ -58,7 +58,7 @@ create index if not exists scientific_candidates_org_target_idx
 create index if not exists scientific_candidates_org_compound_idx
   on public.scientific_candidates(organisation_id,source_compound_id);
 
--- Existing system-generated artefacts are retained as unverified, not misclassified as new external uploads.\nupdate public.research_artifacts set verification_status='unverified', is_external_upload=false;\n\n-- Keep legacy artifact_type values stable; the broader research classification is additive.
+-- Keep legacy artifact_type values stable; the broader research classification is additive.
 alter table public.research_artifacts
   add column if not exists research_category text,
   add column if not exists verification_status text not null default 'unverified',
@@ -69,6 +69,9 @@ alter table public.research_artifacts
   add column if not exists duplicate_of_artifact_id uuid,
   add column if not exists original_filename text,
   add column if not exists uploaded_mime_type text;
+
+-- Existing system-generated artefacts are retained as unverified, not misclassified as new external uploads.
+update public.research_artifacts set verification_status='unverified', is_external_upload=false;
 
 alter table public.research_artifacts
   add constraint research_artifacts_category_check
