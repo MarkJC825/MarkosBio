@@ -43,7 +43,7 @@ export async function createProgrammeCollaboratorInvite(input:{programmeId:strin
  const {data,error}=await c.db.from("programme_collaborator_invitations").insert({organisation_id:c.org,programme_id:input.programmeId,invited_email:email,invited_role:input.role,permission_scope:input.scope,institution_name:input.institution?.trim()||null,invitation_token_hash:hash,status:"pending",invited_by:c.user.id,expires_at:new Date(Date.now()+7*86400000).toISOString()}).select("id,expires_at").single();
  if(error)return{ok:false as const,message:"Could not create collaborator invitation."};
  const origin=process.env.NEXT_PUBLIC_SITE_URL;
- const inviteUrl=origin?origin.replace(/\\/$/,"")+"/collaborations/accept?token="+raw:null;
+ const inviteUrl=origin?new URL("/collaborations/accept",origin).toString()+"?token="+raw:null;
  revalidatePath("/research-activity");
  return{ok:true as const,invitation:data,inviteUrl,token:raw,message:"Invitation created. Share the one-time link securely; it expires in seven days."};
 }
