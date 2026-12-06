@@ -6,7 +6,7 @@ export const maxDuration = 60;
 
 export async function POST(_request: Request, {params}: {params: Promise<{batchId: string}>}) {
   const {batchId} = await params;
-  const db = await createClient();
+  const db = (await createClient()) as any;
   const {data: {user}, error: authError} = await db.auth.getUser();
   if (authError || !user) return NextResponse.json({error: "Authentication required."}, {status: 401});
 
