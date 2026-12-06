@@ -78,8 +78,10 @@ export default function Molecule3DViewer({
         if (highlightResidue) viewer.zoomTo({ resn: highlightResidue });
         else viewer.zoomTo();
         viewer.render();
-        resizeObserver = new ResizeObserver(() => viewer?.resize());
-        resizeObserver.observe(containerRef.current);
+        if (typeof ResizeObserver !== "undefined") {
+          resizeObserver = new ResizeObserver(() => viewer?.resize());
+          resizeObserver.observe(containerRef.current);
+        }
         setError("");
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "The molecular structure could not be rendered.");
