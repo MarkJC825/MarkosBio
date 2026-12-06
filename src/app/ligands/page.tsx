@@ -8,7 +8,7 @@ import {useState} from "react";
 import Link from "next/link";
 import {ArrowLeft,ArrowUpRight,Atom,Copy,FlaskConical,AlertTriangle} from "lucide-react";
 const Molecule3DViewer = dynamic(() => import("@/components/visualizers/Molecule3DViewer"), { ssr: false, loading: () => <div className="molecule-viewer-loading">Loading 3D molecule viewer…</div> });
-import "./ligands.css";
+
 type Result={svg_2d:string;software:{name:string;version:string};input:{sha256:string};identifiers:{canonical_isomeric_smiles:string;inchi:string;inchikey:string};descriptors:Record<string,string|number>;fingerprint:{type:string;radius:number;bits:number;on_bit_count:number;on_bits:number[]};three_dimensional_conformer:{generated:boolean;format:string|null;mol_block:string|null;random_seed:number|null;force_field:string|null;warning:string|null};limitations:string[]};
 function LigandWorkbench(){
  const searchParams = useSearchParams();
