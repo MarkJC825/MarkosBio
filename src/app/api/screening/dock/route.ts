@@ -85,6 +85,13 @@ export async function POST(request: Request) {
   if (!programmeRecord.data || !targetRecord.data || !compoundRecord.data) {
     return NextResponse.json({ error: "The selected programme, target and compound must all belong to your active research workspace." }, { status: 403 });
   }
+  // The generated Supabase Database type currently omits the compounds table,
+  // so narrow its runtime row explicitly after the ownership check above.
+  const compoundSnapshot = compoundRecord.data as unknown as {
+    preferred_name: string;
+    inchikey: string | null;
+    canonical_smiles: string | null;
+  };
 
   try {
     const response = await fetch(new URL("/v1/dock", upstream), {
@@ -114,7 +121,7 @@ export async function POST(request: Request) {
       engine_version: String(payload.engine_version || "version-not-reported"),
       parameters: { ...parameters, scoring_function: payload.scoring_function || "vina" },
       docking_configuration: { structure_accession: bodyRecord.structure_accession ?? null, receptor_chain: bodyRecord.receptor_chain ?? null },
-      ligand_selection_snapshot: { compound_id: compoundId, preferred_name: compoundRecord.data.preferred_name, inchikey: compoundRecord.data.inchikey, canonical_smiles: compoundRecord.data.canonical_smiles, ligand_sha256: String(input.ligand_sha256 || "") },
+      ligand_selection_snapshot: { compound_id: compoundId, preferred_name: compoundSnapshot.preferred_name, inchikey: compoundSnapshot.inchikey, canonical_smiles: compoundSnapshot.canonical_smiles, ligand_sha256: String(input.ligand_sha256 || "") },
       status: "completed",
       started_at: new Date(Date.now() - Math.max(0, Number(payload.runtime_seconds) || 0) * 1000).toISOString(),
       completed_at: new Date().toISOString(),
