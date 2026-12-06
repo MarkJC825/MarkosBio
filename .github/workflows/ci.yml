@@ -34,7 +34,7 @@ jobs:
         working-directory: services/cheminformatics
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
           cache: pip
@@ -46,8 +46,7 @@ jobs:
           CHEMISTRY_SERVICE_TOKEN: ci-test-token
         run: python -m unittest discover -s tests -v
       - name: Build RDKit service container
-        working-directory: ../..
-        run: docker build -t markos-rdkit services/cheminformatics
+        run: docker build -t markos-rdkit .
 
   vina-docking:
     name: Vina docking container build
@@ -62,7 +61,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
       - name: Install OpenMM CPU runtime
