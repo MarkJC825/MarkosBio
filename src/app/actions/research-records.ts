@@ -128,13 +128,12 @@ export async function createResearchRecord(key: RegistryKey, input: InputRecord)
     const inchikey = typeof input.inchiKey === "string" ? input.inchiKey.trim().toUpperCase() : "";
     const canonical = typeof input.canonicalSmiles === "string" ? input.canonicalSmiles.trim() : "";
     if (inchikey || canonical) {
-      const identityQueries = await Promise.all([
+      const checks = await Promise.all([
         inchikey ? context.supabase.from("compounds").select("id,preferred_name,inchikey,canonical_smiles").eq("organisation_id", context.organisationId).ilike("inchikey", inchikey).limit(5) : Promise.resolve({ data: [], error: null }),
         canonical ? context.supabase.from("compounds").select("id,preferred_name,inchikey,canonical_smiles").eq("organisation_id", context.organisationId).eq("canonical_smiles", canonical).limit(5) : Promise.resolve({ data: [], error: null }),
       ]);
-      const failedIdentityCheck = identityQueries.find(result => result.error);
-      if (failedIdentityCheck) return { ok: false as const, message: "Could not verify chemical identity against the workspace. No compound was created." };
-      const matches = [...(identityQueries[0].data ?? []), ...(identityQueries[1].data ?? [])];
+      if (checks.some(check => check.error)) return { ok: false as const, message: "Could not verify chemical identity against the workspace. No compound was created." };
+      const matches = [...(checks[0].data ?? []), ...(checks[1].data ?? [])];
       const existing = matches.find((row, index) => matches.findIndex(other => other.id === row.id) === index);
       if (existing) return { ok: false as const, duplicate: true as const, existingRecord: existing, message: "This chemical structure is already registered in this workspace. Open the existing compound instead of creating a duplicate." };
     }
