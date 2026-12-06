@@ -63,7 +63,12 @@ export async function saveDoseResponseCurve(input: {
     response_definition: input.responseDefinition.trim(), observations: input.observations,
     fit_parameters: input.fitParameters, diagnostics: input.diagnostics, created_by: ctx.user.id
   }).select("*").single();
-  if (error) return { ok: false as const, message: "Could not save the fitted curve. Check database permissions and linked records." };
-  revalidatePath("/assay-analysis");
+  if (error) {
+    const detail = error && typeof error === "object" && "message" in error
+      ? String((error as { message: unknown }).message)
+      : String(error);
+    return { ok: false as const, message: detail || "Supabase rejected the dose-response curve insert." };
+  }
+  revalidatePath("/dose-response");
   return { ok: true as const, record: data };
 }
