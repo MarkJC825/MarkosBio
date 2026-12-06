@@ -18,7 +18,7 @@ const str=(r:Row,k:string)=>r[k]==null?"":String(r[k]);
 type EnergyRow={mode:number;affinity:number|null;rmsd:number|null};
 
 function extractDockingPose(poses:string, mode:number):string {
- const modelPattern=/^MODEL\\s+(\\d+)[^\\r\\n]*\\r?\\n[\\s\\S]*?^ENDMDL[^\\r\\n]*$/gm;
+ const modelPattern=/^MODEL\s+(\d+)[^\r\n]*\r?\n[\s\S]*?^ENDMDL[^\r\n]*$/gm;
  const models=[...poses.matchAll(modelPattern)];
  const selected=models.find(match=>Number(match[1])===mode);
  if(selected)return selected[0];
