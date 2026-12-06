@@ -12,8 +12,12 @@ export type Molecule3DViewerProps = {
   highlightResidue?: string;
 };
 
+type ViewerModel = {
+  setStyle: (selection: Record<string, unknown>, style: Record<string, unknown>, add?: boolean) => void;
+};
+
 type ViewerApi = {
-  addModel: (data: string, format: string) => any;
+  addModel: (data: string, format: string) => ViewerModel;
   zoomTo: (selection?: Record<string, unknown>) => void;
   render: () => void;
   resize: () => void;
@@ -32,8 +36,8 @@ export default function Molecule3DViewer({
 }: Molecule3DViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<ViewerApi | null>(null);
-  const receptorRef = useRef<any>(null);
-  const ligandRef = useRef<any>(null);
+  const receptorRef = useRef<ViewerModel | null>(null);
+  const ligandRef = useRef<ViewerModel | null>(null);
   const [surfaceVisible, setSurfaceVisible] = useState(false);
   const [spinning, setSpinning] = useState(false);
   const [error, setError] = useState("");
@@ -55,25 +59,25 @@ export default function Molecule3DViewer({
         viewerRef.current = viewer;
 
         if (receptorData) {
-          const receptor = viewer.addModel(receptorData, receptorFormat);
-          receptorRef.current = receptor;
-          receptor.setStyle({}, { cartoon: { color: "spectrum" } });
+          const receptorModel = viewer.addModel(receptorData, receptorFormat);
+          receptorRef.current = receptorModel;
+          receptorModel.setStyle({}, { cartoon: { color: "spectrum" } });
           // Keep crystallographic hetero-ligands visible alongside the protein cartoon.
-          receptor.addStyle({ hetflag: true }, {
+          receptorModel.setStyle({ hetflag: true }, {
             stick: { radius: 0.22, colorscheme: "greenCarbon" },
             sphere: { scale: 0.3 },
-          });
+          }, true);
           if (highlightResidue) {
-            receptor.addStyle({ resn: highlightResidue }, {
+            receptorModel.setStyle({ resn: highlightResidue }, {
               stick: { radius: 0.18, color: "#f59e0b" },
               sphere: { scale: 0.28, color: "#f59e0b" },
-            });
+            }, true);
           }
         }
         if (ligandData) {
-          const ligand = viewer.addModel(ligandData, ligandFormat);
-          ligandRef.current = ligand;
-          ligand.setStyle({ stick: { radius: 0.22, colorscheme: "greenCarbon" }, sphere: { scale: 0.3 } });
+          const ligandModel = viewer.addModel(ligandData, ligandFormat);
+          ligandRef.current = ligandModel;
+          ligandModel.setStyle({}, { stick: { radius: 0.22, colorscheme: "greenCarbon" }, sphere: { scale: 0.3 } });
         }
         if (highlightResidue) viewer.zoomTo({ resn: highlightResidue });
         else viewer.zoomTo();
@@ -108,9 +112,9 @@ export default function Molecule3DViewer({
 
   async function toggleSurface() {
     const viewer = viewerRef.current;
-    const receptor = receptorRef.current;
-    const ligand = ligandRef.current;
-    if (!viewer || !receptor || !ligand) return;
+    const receptorModel = receptorRef.current;
+    const ligandModel = ligandRef.current;
+    if (!viewer || !receptorModel || !ligandModel) return;
     const next = !surfaceVisible;
     viewer.removeAllSurfaces();
     if (next) {
@@ -119,9 +123,8 @@ export default function Molecule3DViewer({
         if (viewerRef.current !== viewer) return;
         viewer.addSurface(
           module.SurfaceType?.VDW ?? 1,
-          { opacity: 0.42, color: "#94a3b8" },
-          { within: { distance: 5, sel: { model: ligand } } },
-          { model: receptor },
+          { opacity: 0.65, color: "white" },
+          { model: receptorModel },
         );
         viewer.render();
       } catch {
