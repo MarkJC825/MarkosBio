@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 
 async function context() {
-  const supabase = await createClient();
+  const supabase = (await createClient()) as any;
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) return { error: "Authentication required." as const };
   const { data: memberships, error: membershipError } = await supabase.from("organisation_memberships").select("organisation_id,role").eq("user_id", user.id);
