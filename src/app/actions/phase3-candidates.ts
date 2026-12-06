@@ -19,10 +19,10 @@ export async function listScientificCandidates() {
   const [a,b,d] = await Promise.all([
     c.supabase.from("scientific_candidates").select("*").eq("organisation_id",c.organisationId).order("created_at",{ascending:false}).limit(500),
     c.supabase.from("targets").select("id,preferred_name,organism,programme_id").eq("organisation_id",c.organisationId).order("preferred_name"),
-    c.supabase.from("compounds").select("id,preferred_name,submitted_smiles,canonical_smiles,molecular_formula,molecular_weight,clogp,tpsa,lipinski_rule_of_five,programme_id").eq("organisation_id",c.organisationId).order("preferred_name")
+    c.supabase.from("compounds").select("id,preferred_name,submitted_smiles,canonical_smiles,molecular_formula,molecular_weight,programme_id").eq("organisation_id",c.organisationId).order("preferred_name")
   ]);
   if(a.error||b.error||d.error) return {ok:false as const,message:"Candidate registry unavailable. Apply migration 0056.",candidates:[],targets:[],compounds:[]};
-  return {ok:true as const,candidates:a.data??[],targets:b.data??[],compounds:d.data??[]};
+  const compounds=(d.data??[]) as Array<Record<string,unknown>>;\n  const ids=compounds.map(x=>String(x.id));\n  const {data:descriptors}=ids.length?await c.supabase.from("molecular_descriptors").select("compound_id,descriptor_name,descriptor_value,descriptor_unit").eq("organisation_id",c.organisationId).in("compound_id",ids):{data:[]};\n  const enriched=compounds.map(x=>{const rows=(descriptors??[]).filter(y=>y.compound_id===x.id);const value=(name:string)=>rows.find(y=>y.descriptor_name===name)?.descriptor_value??null;return {...x,molecular_weight:value("molecular_weight")??x.molecular_weight,clogp:value("logp_wildman_crippen"),tpsa:value("tpsa_angstrom2"),lipinski_status:value("lipinski_status")}});\n  return {ok:true as const,candidates:a.data??[],targets:b.data??[],compounds:enriched};
 }
 
 export async function createScientificCandidate(input:{compoundId:string;targetId:string;programmeId?:string;candidateType:"small_molecule"|"natural_product"|"peptide"|"vaccine"|"biologic";label?:string;status?:"identified"|"preliminary_hit"|"confirmed_hit"|"lead_candidate"|"under_optimisation"|"on_hold"|"rejected"|"advanced"}) {
