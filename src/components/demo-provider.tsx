@@ -1,7 +1,7 @@
 "use client";
 import { createContext,useContext,useEffect,useMemo,useRef,useState,type ReactNode } from "react";
 export type DiseaseInvestigation={id:string;name:string;disease:string;pathogen:string;pathogenType:string;geographicScope:string;population:string;researchQuestion:string;evidenceSummary:string;sourceReferences:string;confidence:"low"|"moderate"|"high"|"unassessed";priority:"routine"|"elevated"|"high"|"critical";status:"proposed"|"under_review"|"active"|"closed";createdAt:string};
-export type Programme={id:string;name:string;diseaseArea:string;stage:string;status:string;question:string;rationale:string;createdAt:string};
+export type Programme={id:string;name:string;diseaseArea:string;stage:string;status:string;question:string;rationale:string;createdAt:string;methodology?:string;objectives?:string;questions?:string;hypothesis?:string};
 export type OrganisationMember={id:string;name:string;email:string;role:"principal_investigator"|"supervisor"|"research_scientist"|"data_steward"|"external_reviewer"|"workspace_administrator"|"read_only_collaborator";status:"invited"|"active"|"suspended";notes:string;createdAt:string};
 export type ProgrammeAssignment={id:string;programmeId:string;memberId:string;programmeRole:"programme_lead"|"supervisor"|"research_scientist"|"data_steward"|"external_reviewer"|"read_only";status:"active"|"pending"|"ended";scopeNotes:string;createdAt:string};
 export type ProgrammeGovernance={id:string;programmeId:string;programmeLeadMemberId:string;supervisorMemberId:string;reviewCadenceDays:number;nextReviewDate:string;charter:string;successCriteria:string;gateCriteria:string;updatedAt:string};
