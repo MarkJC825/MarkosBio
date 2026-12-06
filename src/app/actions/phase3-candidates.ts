@@ -76,7 +76,14 @@ export async function updateScientificCandidate(input:{id:string;status:"identif
  if(input.dockingAffinity!=null&&!Number.isFinite(input.dockingAffinity))return {ok:false as const,message:"Docking affinity must be numeric."};
  if(input.potencyValue!=null&&input.potencyValue<=0)return {ok:false as const,message:"Potency must be greater than zero."};
  if(input.cytotoxicityValue!=null&&input.cytotoxicityValue<=0)return {ok:false as const,message:"Cytotoxicity must be greater than zero."};
- const patch={status:input.status,docking_affinity_kcal:input.dockingAffinity??null,experimental_potency_value:input.potencyValue??null,experimental_potency_endpoint:input.potencyEndpoint??null,experimental_potency_unit:input.potencyUnit??null,mammalian_cytotoxicity_value:input.cytotoxicityValue??null,mammalian_cytotoxicity_unit:input.cytotoxicityUnit??null,known_liabilities:input.knownLiabilities??[]};
+ const patch:Record<string,unknown>={status:input.status};
+ if(input.dockingAffinity!==undefined)patch.docking_affinity_kcal=input.dockingAffinity;
+ if(input.potencyValue!==undefined)patch.experimental_potency_value=input.potencyValue;
+ if(input.potencyEndpoint!==undefined)patch.experimental_potency_endpoint=input.potencyEndpoint;
+ if(input.potencyUnit!==undefined)patch.experimental_potency_unit=input.potencyUnit;
+ if(input.cytotoxicityValue!==undefined)patch.mammalian_cytotoxicity_value=input.cytotoxicityValue;
+ if(input.cytotoxicityUnit!==undefined)patch.mammalian_cytotoxicity_unit=input.cytotoxicityUnit;
+ if(input.knownLiabilities!==undefined)patch.known_liabilities=input.knownLiabilities;
  const {data,error}=await c.supabase.from("scientific_candidates").update(patch).eq("id",input.id).eq("organisation_id",c.organisationId).select("*").maybeSingle();
  if(error||!data)return {ok:false as const,message:"Candidate update failed or record not found."};
  revalidatePath("/scientific-candidates");return {ok:true as const,candidate:data};
