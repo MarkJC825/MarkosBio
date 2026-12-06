@@ -13,7 +13,7 @@ import { listProtocolRecords } from "@/app/actions/protocol-records";
 import { Atom,BookOpen,Boxes,FlaskConical,FolderKanban,LayoutDashboard,Target,Workflow,ShieldCheck,Plus,Search,ArrowUpRight,Trash2,Download,Upload,ClipboardCheck,FileSpreadsheet,GitBranch,GitCommit,ClipboardList,Users,Building2,CalendarDays,ChartNoAxesCombined,History } from "lucide-react";
 type WorkspaceNavItem = readonly [string, string, typeof LayoutDashboard];
 const navGroups: { label: string; items: readonly WorkspaceNavItem[] }[] = [
-  { label: "Start here", items: [["Overview","/",LayoutDashboard],["Programmes & Projects","/programmes",FolderKanban],["Flagship outbreak demo","/outbreak-demo",BookOpen]] },
+  { label: "Start here", items: [["Overview","/",LayoutDashboard],["Programmes & Projects","/programmes",FolderKanban],["Research Activity","/research-activity",ChartNoAxesCombined],["Flagship outbreak demo","/outbreak-demo",BookOpen]] },
   { label: "Disease & biology", items: [["Disease intelligence","/disease-intelligence",BookOpen],["Biological targets","/targets",Target],["Genes, proteins & literature","/literature-sources",BookOpen],["Target readiness hub","/biological-intelligence",Atom]] },
   { label: "Countermeasure discovery", items: [["Compound Registry & Libraries","/compounds",Boxes],["Ligand & Similarity Workbench","/ligands",Atom],["Molecular Docking & Screening","/docking",Workflow],["Scientific Candidate Registry","/scientific-candidates",Boxes],["Vaccine & Immunoinformatics Studio","/vaccine-research",ShieldCheck],["Diagnostic Research","/diagnostic-research",FlaskConical]] },
   { label: "Experiments & evidence", items: [["Experiments & protocols","/experiments",FlaskConical],["Assay results register","/assay-results",FlaskConical],["Assay quality control","/assay-qc",ClipboardCheck],["Assay & dose-response analysis","/dose-response",FileSpreadsheet],["Evidence relationships","/evidence-relationships",GitBranch]] },
@@ -89,14 +89,14 @@ export function OverviewModule() {
             <div className="overview-workstream-kicker">01 · DISEASE &amp; BIOLOGY</div>
             <h3>Disease &amp; Biology</h3>
             <p>Define the disease question, register its biological target, and confirm target readiness before discovery begins.</p>
-            <div className="overview-card-links"><Link href="/disease-intelligence">Disease Intelligence <ArrowUpRight size={13}/></Link><Link href="/targets">Biological Targets <ArrowUpRight size={13}/></Link><Link href="/biological-intelligence">Target Readiness Hub <ArrowUpRight size={13}/></Link></div>
+            <div className="overview-card-links"><Link href="/disease-intelligence">Disease Intelligence <ArrowUpRight size={13}/></Link><Link href="/targets">Biological Targets <ArrowUpRight size={13}/></Link><Link href="/literature-sources">Genes, Proteins &amp; Literature <ArrowUpRight size={13}/></Link><Link href="/biological-intelligence">Target Readiness Hub <ArrowUpRight size={13}/></Link></div>
           </article>
           <article className="overview-workstream">
             <div className="overview-workstream-icon"><Atom size={20}/></div>
             <div className="overview-workstream-kicker">02 · COUNTERMEASURE DISCOVERY</div>
             <h3>Countermeasure Discovery</h3>
             <p>Develop and compare compound, molecular, vaccine, and diagnostic approaches from verified biological targets.</p>
-            <div className="overview-card-links"><Link href="/compounds">Compound Registry &amp; Libraries <ArrowUpRight size={13}/></Link><Link href="/docking">Molecular Docking &amp; Screening <ArrowUpRight size={13}/></Link><Link href="/vaccine-research">Vaccine &amp; Immunoinformatics Studio <ArrowUpRight size={13}/></Link><Link href="/diagnostic-research">Diagnostic Research <ArrowUpRight size={13}/></Link></div>
+            <div className="overview-card-links"><Link href="/compounds">Compound Registry &amp; Libraries <ArrowUpRight size={13}/></Link><Link href="/ligands">Ligand &amp; Similarity Workbench <ArrowUpRight size={13}/></Link><Link href="/docking">Molecular Docking &amp; Screening <ArrowUpRight size={13}/></Link><Link href="/scientific-candidates">Scientific Candidate Registry <ArrowUpRight size={13}/></Link><Link href="/vaccine-research">Vaccine &amp; Immunoinformatics Studio <ArrowUpRight size={13}/></Link><Link href="/diagnostic-research">Diagnostic Research <ArrowUpRight size={13}/></Link></div>
           </article>
           <article className="overview-workstream">
             <div className="overview-workstream-icon"><FlaskConical size={20}/></div>
@@ -110,7 +110,7 @@ export function OverviewModule() {
             <div className="overview-workstream-kicker">04 · GOVERNANCE &amp; REPORTING</div>
             <h3>Governance &amp; Reporting</h3>
             <p>Review candidate progression, compile evidence dossiers, preserve an auditable history, and manage workspace access.</p>
-            <div className="overview-card-links"><Link href="/research-governance">Stage-Gate Review &amp; Decisions <ArrowUpRight size={13}/></Link><Link href="/candidate-dossier">Candidate Evidence Dossier <ArrowUpRight size={13}/></Link><Link href="/audit-trail">Audit Trail &amp; Version History <ArrowUpRight size={13}/></Link><Link href="/memberships">Team &amp; Access Controls <ArrowUpRight size={13}/></Link></div>
+            <div className="overview-card-links"><Link href="/research-governance">Stage-Gate Review &amp; Decisions <ArrowUpRight size={13}/></Link><Link href="/candidate-dossier">Candidate Evidence Dossier <ArrowUpRight size={13}/></Link><Link href="/research-artefacts">Research Artefacts <ArrowUpRight size={13}/></Link><Link href="/audit-trail">Audit Trail &amp; Version History <ArrowUpRight size={13}/></Link><Link href="/memberships">Team &amp; Access Controls <ArrowUpRight size={13}/></Link></div>
           </article>
         </div>
       </section>
