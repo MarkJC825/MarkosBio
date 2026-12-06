@@ -13,7 +13,8 @@ import "./candidate-dossier.css";
 type Row=Record<string,any>;
 export default function CandidateDossier(){
  const [data,setData]=useState<any>(null),[error,setError]=useState(""),[loading,setLoading]=useState(true),[programmeId,setProgrammeId]=useState("all"),[compoundId,setCompoundId]=useState("");
- const requestedCompoundId=typeof window!=="undefined"?new URLSearchParams(window.location.search).get("compoundId")||"":"";
+ const [requestedCompoundId,setRequestedCompoundId]=useState("");
+ useEffect(()=>{setRequestedCompoundId(new URLSearchParams(window.location.search).get("compoundId")||"");},[]);
  useEffect(()=>{let live=true;getActiveProgrammePreference().then(r=>{if(live&&r.ok)setProgrammeId(r.programmeId||"all")});const sync=(event:Event)=>{const next=(event as CustomEvent<string>).detail;setProgrammeId(next||"all");setCompoundId("")};window.addEventListener("markos-active-programme-change",sync);return()=>{live=false;window.removeEventListener("markos-active-programme-change",sync)}},[]);
  useEffect(()=>{let live=true;getCandidateDossierData().then(r=>{if(!live)return;if(r.ok)setData(r);else setError(r.message)}).catch(()=>{if(live)setError("Could not load persisted candidate records.")}).finally(()=>{if(live)setLoading(false)});return()=>{live=false}},[]);
  const candidates=useMemo(()=>((data?.compounds??[]) as Row[]).filter(c=>programmeId==="all"||c.programme_id===programmeId),[data,programmeId]);
