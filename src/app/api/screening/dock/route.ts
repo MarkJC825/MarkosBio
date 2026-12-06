@@ -7,6 +7,25 @@ export const maxDuration = 30;
 const MAX_REQUEST_BYTES = 4 * 1024 * 1024;
 const EXECUTION_ROLES = ["owner", "admin", "principal_investigator", "researcher"];
 
+// The deployed schema is ahead of the generated Supabase TypeScript snapshot.
+// Keep the runtime Supabase client, but explicitly type the two insert contracts
+// introduced by the scientific-integrity migration until database types regenerate.
+type PersistedScreeningJob = { id: string };
+type ScreeningJobInsert = Record<string, unknown>;
+type ScreeningResultInsert = Record<string, unknown>;
+const screeningJobTable = (client: Awaited<ReturnType<typeof createClient>>) =>
+  client.from("screening_jobs") as unknown as {
+    insert(values: ScreeningJobInsert): {
+      select(columns: string): {
+        single(): Promise<{ data: PersistedScreeningJob | null; error: { message: string } | null }>;
+      };
+    };
+  };
+const screeningResultTable = (client: Awaited<ReturnType<typeof createClient>>) =>
+  client.from("screening_results") as unknown as {
+    insert(values: ScreeningResultInsert[]): Promise<{ error: { message: string } | null }>;
+  };
+
 export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
@@ -82,7 +101,7 @@ export async function POST(request: Request) {
     const parameters = (payload.parameters && typeof payload.parameters === "object" ? payload.parameters : {}) as Record<string, unknown>;
     const input = (payload.inputs && typeof payload.inputs === "object" ? payload.inputs : {}) as Record<string, unknown>;
     const poses = typeof payload.poses_pdbqt === "string" ? payload.poses_pdbqt : "";
-    const { data: job, error: persistError } = await supabase.from("screening_jobs").insert({
+    const { data: job, error: persistError } = await screeningJobTable(supabase).insert({
       organisation_id: organisationId,
       programme_id: programmeId,
       target_id: targetId,
@@ -124,7 +143,7 @@ export async function POST(request: Request) {
       return { organisation_id: organisationId, screening_job_id: job.id, compound_id: compoundId, score_name: "vina_affinity", score_value: Number.isFinite(affinity) ? affinity : null, score_unit: "kcal/mol", rank: index + 1, raw_output_reference: "screening_jobs:" + job.id, interpretation: "AutoDock Vina scoring output; not an experimentally measured binding free energy.", limitations: "Docking scores are approximate computational estimates and do not establish binding, efficacy or safety." };
     }).filter((row: Record<string, unknown>) => row.score_value !== null);
     if (resultRows.length) {
-      const { error: resultError } = await supabase.from("screening_results").insert(resultRows);
+      const { error: resultError } = await screeningResultTable(supabase).insert(resultRows);
       if (resultError) return NextResponse.json({ error: "Docking run was persisted, but ranked screening result rows could not be saved.", job_id: job.id, result_error: resultError.message, execution: payload }, { status: 500 });
     }
     return NextResponse.json({ ...payload, persistence: { screening_job_id: job.id, screening_results: resultRows.length, execution_source: "executed_in_markos_bio" } }, { status: 200 });
