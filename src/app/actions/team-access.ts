@@ -12,13 +12,34 @@ async function ctx(){
 }
 export async function getTeamAccessData(){
  const c=await ctx();if("error" in c)return {ok:false as const,message:c.error};
- const [members,programmes,assignments]=await Promise.all([
+ const [membersResult,programmesResult]=await Promise.all([
   c.supabase.from("organisation_memberships").select("id,user_id,role,created_at").eq("organisation_id",c.org).order("created_at",{ascending:true}),
-  c.supabase.from("programmes").select("id,name,disease_area,status").eq("organisation_id",c.org).order("name"),
-  (c.supabase as any).from("programme_memberships").select("id,programme_id,user_id,programme_role,created_at").eq("organisation_id",c.org).order("created_at",{ascending:false})
+  c.supabase.from("programmes").select("id,name,disease_area,status").eq("organisation_id",c.org).order("name")
  ]);
- if(members.error||programmes.error||assignments.error)return {ok:false as const,message:"Could not load complete team and programme assignment records."};
- return {ok:true as const,role:c.role,userId:c.user.id,members:members.data??[],programmes:programmes.data??[],assignments:assignments.data??[]};
+ if(programmesResult.error)return {ok:false as const,message:"Could not load workspace programmes."};
+ const members=(membersResult.data??[]).map(row=>({...row,display_name:null as string|null}));
+ // Profiles are optional and live in the public schema when configured. Never query auth.users.
+ try{
+  const {data:profiles}=await (c.supabase as any).from("public_profiles").select("user_id,display_name,full_name").in("user_id",members.map(row=>row.user_id));
+  for(const profile of profiles??[]){
+   const member=members.find(row=>row.user_id===profile.user_id);
+   if(member)member.display_name=profile.display_name||profile.full_name||null;
+  }
+ }catch{
+  // Public profile data is an optional enhancement; membership data remains authoritative.
+ }
+ // A missing membership row must not hide the signed-in workspace owner from this screen.
+ if(!members.some(row=>row.user_id===c.user.id)){
+  members.unshift({id:"current-user-"+c.user.id,user_id:c.user.id,role:c.role==="owner"?"owner":c.role,created_at:new Date().toISOString(),display_name:null});
+ }
+ let assignments:any[]=[];
+ try{
+  const {data,error}=await (c.supabase as any).from("programme_memberships").select("id,programme_id,user_id,programme_role,created_at").eq("organisation_id",c.org).order("created_at",{ascending:false});
+  if(!error)assignments=data??[];
+ }catch{
+  // Programme assignments may not exist yet; workspace membership still renders.
+ }
+ return {ok:true as const,role:c.role,userId:c.user.id,members,programmes:programmesResult.data??[],assignments};
 }
 export async function assignProgrammeMember(input:{programmeId:string;userId:string;programmeRole:string}){
  const c=await ctx();if("error" in c)return {ok:false as const,message:c.error};
