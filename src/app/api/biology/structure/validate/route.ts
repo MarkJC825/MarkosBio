@@ -29,7 +29,7 @@ export async function POST(req:Request){
  const header=lines.find(line=>line.startsWith("HEADER"))?.slice(10).trim()??null;
  const expdta=lines.filter(line=>line.startsWith("EXPDTA")).map(line=>line.slice(10).trim()).join(" ");
  const resolutionLine=lines.find(line=>line.startsWith("REMARK   2")&&line.includes("RESOLUTION."));
- const resolutionMatch=resolutionLine?.match(/RESOLUTION\\.\\s+([0-9.]+)\\s+ANGSTROMS/i);
+ const resolutionMatch=resolutionLine?.match(/RESOLUTION\.\s+([0-9.]+)\s+ANGSTROMS/i);
  const missingResidues=lines.filter(line=>line.startsWith("REMARK 465")&&line.length>15).map(line=>line.slice(10).trim()).filter(Boolean);
  const heteroCounts=new Map<string,number>();
  for(const line of lines){if(!line.startsWith("HETATM")||line.length<54)continue;const res=line.slice(17,20).trim().toUpperCase();if(res&&!["HOH","WAT","DOD"].includes(res))heteroCounts.set(res,(heteroCounts.get(res)??0)+1);}
