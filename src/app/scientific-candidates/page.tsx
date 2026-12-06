@@ -30,9 +30,9 @@ export default function ScientificCandidatesPage(){
   if([docking,potency,cc50].some(v=>v!==null&&!Number.isFinite(v))){setMessage("Enter valid numeric values for scientific measurements.");setBusy(false);return;}
   const liabilities=String(form.get("liabilities")||"").split(",").map(x=>x.trim()).filter(Boolean);
   const result=await updateScientificCandidate({id:c.id,status:c.status||"identified",dockingAffinity:docking,potencyValue:potency,potencyEndpoint:(String(form.get("endpoint")||"")||null) as "IC50"|"EC50"|null,potencyUnit:String(form.get("potencyUnit")||"")||null,cytotoxicityValue:cc50,cytotoxicityUnit:String(form.get("cc50Unit")||"")||null,knownLiabilities:liabilities});
-  setMessage(result.ok?"Candidate evidence metrics saved.":result.message);if(result.ok)await refresh();setBusy(false);
+  setMessage(result.ok?"Candidate evidence metrics saved.":(result.message||"Could not save candidate evidence metrics."));if(result.ok)await refresh();setBusy(false);
  }
- async function promote(){setBusy(true);const r=await createScientificCandidate({compoundId,targetId,candidateType:candidateType as any});setMessage(r.ok?"Candidate registered.":r.message);if(r.ok){setCompoundId("");await refresh()}setBusy(false)}
+ async function promote(){setBusy(true);const r=await createScientificCandidate({compoundId,targetId,candidateType:candidateType as any});setMessage(r.ok?"Candidate registered.":(r.message||"Could not register candidate."));if(r.ok){setCompoundId("");await refresh()}setBusy(false)}
  return <CountermeasureWorkspaceFrame active="Scientific Candidate Registry"><main className="mx-auto max-w-7xl space-y-6 p-6 text-slate-100">
  <header><p className="text-xs tracking-widest text-cyan-300">HIT-TO-LEAD / CANDIDATE GOVERNANCE</p><h1 className="mt-2 text-3xl font-semibold">Scientific Candidate Registry</h1><p className="mt-2 text-sm text-slate-400">Governed candidate entities are distinct from raw compounds and screening outputs.</p></header>
  <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-5"><h2 className="font-semibold">Promote a registered compound</h2><div className="mt-4 grid gap-3 md:grid-cols-3">
