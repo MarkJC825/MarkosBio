@@ -128,12 +128,15 @@ export async function createResearchRecord(key: RegistryKey, input: InputRecord)
     const inchikey = typeof input.inchiKey === "string" ? input.inchiKey.trim().toUpperCase() : "";
     const canonical = typeof input.canonicalSmiles === "string" ? input.canonicalSmiles.trim() : "";
     if (inchikey || canonical) {
-      let query = context.supabase.from("compounds").select("id,preferred_name,inchikey,canonical_smiles").eq("organisation_id", context.organisationId);
-      if (inchikey) query = query.ilike("inchikey", inchikey);
-      else query = query.eq("canonical_smiles", canonical);
-      const { data: matches, error: duplicateError } = await query.limit(5);
-      if (duplicateError) return { ok: false as const, message: "Could not verify chemical identity against the workspace. No compound was created." };
-      if (matches?.length) return { ok: false as const, duplicate: true as const, existingRecord: matches[0], message: "This chemical structure is already registered in this workspace. Open the existing compound instead of creating a duplicate." };
+      const identityQueries = await Promise.all([
+        inchikey ? context.supabase.from("compounds").select("id,preferred_name,inchikey,canonical_smiles").eq("organisation_id", context.organisationId).ilike("inchikey", inchikey).limit(5) : Promise.resolve({ data: [], error: null }),
+        canonical ? context.supabase.from("compounds").select("id,preferred_name,inchikey,canonical_smiles").eq("organisation_id", context.organisationId).eq("canonical_smiles", canonical).limit(5) : Promise.resolve({ data: [], error: null }),
+      ]);
+      const failedIdentityCheck = identityQueries.find(result => result.error);
+      if (failedIdentityCheck) return { ok: false as const, message: "Could not verify chemical identity against the workspace. No compound was created." };
+      const matches = [...(identityQueries[0].data ?? []), ...(identityQueries[1].data ?? [])];
+      const existing = matches.find((row, index) => matches.findIndex(other => other.id === row.id) === index);
+      if (existing) return { ok: false as const, duplicate: true as const, existingRecord: existing, message: "This chemical structure is already registered in this workspace. Open the existing compound instead of creating a duplicate." };
     }
   }
   const row: InputRecord = { ...toDatabase(key, input), organisation_id: context.organisationId };
