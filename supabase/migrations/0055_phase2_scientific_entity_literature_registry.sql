@@ -13,19 +13,19 @@ create table if not exists public.proteins(
  gene_id uuid, protein_name text not null, uniprot_id text, amino_acid_sequence text, organism text not null,
  protein_family text, biological_pathway text, relevant_domains jsonb not null default '[]', source_url text,
  created_by uuid references auth.users(id) on delete set null, created_at timestamptz not null default now(),
- updated_at timestamptz not null default now(), unique(id,organisation_id),
+ updated_at timestamptz not null default now(), unique(id,organisation_id), unique(organisation_id,uniprot_id),
  foreign key(gene_id,organisation_id) references public.genes(id,organisation_id) on delete set null(gene_id),
  check(amino_acid_sequence is null or amino_acid_sequence ~* '^[ABCDEFGHIKLMNPQRSTVWXYZUO*\s>0-9|._-]+$'));
-create unique index if not exists proteins_uniprot_org_uidx on public.proteins(organisation_id,uniprot_id) where uniprot_id is not null;
 create table if not exists public.biological_targets(
  id uuid primary key default gen_random_uuid(), organisation_id uuid not null references public.organisations(id) on delete cascade,
- programme_id uuid, gene_id uuid, protein_id uuid, legacy_target_id uuid references public.targets(id) on delete set null,
+ programme_id uuid, gene_id uuid, protein_id uuid, legacy_target_id uuid,
  target_classification text not null, therapeutic_rationale text not null, genetic_evidence text not null,
  functional_evidence text not null, pharmacological_evidence text not null, known_limitations text,
  validation_status text not null default 'unassessed' check(validation_status in('unassessed','literature_supported','computational_hypothesis','experimentally_observed','independently_replicated')),
  validation_evidence text, validation_source_url text, created_by uuid references auth.users(id) on delete set null,
  created_at timestamptz not null default now(), updated_at timestamptz not null default now(), unique(id,organisation_id),
  foreign key(programme_id,organisation_id) references public.programmes(id,organisation_id) on delete set null(programme_id),
+ foreign key(legacy_target_id,organisation_id) references public.targets(id,organisation_id) on delete set null(legacy_target_id),
  foreign key(gene_id,organisation_id) references public.genes(id,organisation_id) on delete restrict,
  foreign key(protein_id,organisation_id) references public.proteins(id,organisation_id) on delete restrict,
  check(gene_id is not null or protein_id is not null),
