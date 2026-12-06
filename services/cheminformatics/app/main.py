@@ -18,7 +18,9 @@ from rdkit.Chem import (
     Lipinski,
     rdFingerprintGenerator,
     rdMolDescriptors,
+    rdDepictor,
 )
+from rdkit.Chem.Draw import rdMolDraw2D
 
 APP_VERSION = "0.2.0"
 STANDARDISATION_PIPELINE = "rdkit-basic-v1"
@@ -341,6 +343,16 @@ def analyse_ligand(
     fingerprint = fingerprint_generator.GetFingerprint(molecule)
     descriptor_values = molecular_descriptors(molecule)
 
+    depiction_molecule = Chem.Mol(molecule)
+    rdDepictor.Compute2DCoords(depiction_molecule)
+    drawer = rdMolDraw2D.MolDraw2DSVG(320, 220)
+    draw_options = drawer.drawOptions()
+    draw_options.bondLineWidth = 1.6
+    draw_options.clearBackground = False
+    drawer.DrawMolecule(depiction_molecule)
+    drawer.FinishDrawing()
+    svg_2d = drawer.GetDrawingText()
+
     conformer_block = None
     conformer_warning = None
     force_field = None
@@ -389,6 +401,7 @@ def analyse_ligand(
             "sha256": sha256_text(payload.smiles),
         },
         "identifiers": identifiers,
+        "svg_2d": svg_2d,
         "descriptors": {
             "molecular_formula": rdMolDescriptors.CalcMolFormula(molecule),
             "molecular_weight_g_mol": round(Descriptors.MolWt(molecule), 4),
