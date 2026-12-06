@@ -283,3 +283,31 @@
 .clib-library-row .clib-select{flex:1;min-width:0}
 .clib-library-row .workspace-delete{flex:0 0 34px}
 .target-readiness-title>div:last-child{display:flex;align-items:center;gap:10px}
+
+/* Consistent dark controls for workspace forms, including legacy registry pages. */
+.workspace-content input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.workspace-content select,
+.workspace-content textarea {
+  color: #e2e8f0;
+  background-color: #020617;
+  border: 1px solid #334155;
+  border-radius: .5rem;
+  padding: .55rem .75rem;
+  color-scheme: dark;
+}
+.workspace-content input::placeholder,
+.workspace-content textarea::placeholder { color: #64748b; }
+.workspace-content input:focus,
+.workspace-content select:focus,
+.workspace-content textarea:focus {
+  outline: 2px solid #059669;
+  outline-offset: 1px;
+  border-color: #059669;
+}
+.workspace-content button:not([class]) {
+  border: 1px solid #334155;
+  border-radius: .5rem;
+  background: #1e293b;
+  color: #e2e8f0;
+  padding: .5rem .8rem;
+}
