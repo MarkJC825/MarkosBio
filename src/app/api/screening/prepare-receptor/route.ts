@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Your workspace role cannot prepare docking structures." }, { status: 403 });
   }
 
-  let body: { pdb_id?: unknown; chain?: unknown; reference_ligand?: unknown };
+  let body: { pdb_id?: unknown; chain?: unknown; reference_ligand?: unknown; query_compound_name?: unknown };
   try { body = await request.json(); }
   catch { return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 }); }
 
@@ -69,6 +69,38 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "RCSB did not return a recognised PDB coordinate file." }, { status: 422 });
     }
 
+    const pdbLines = pdbText.split(/\r?\n/);
+    const header = pdbLines.find(line => line.startsWith("HEADER"))?.slice(10).trim() ?? null;
+    const expdta = pdbLines.filter(line => line.startsWith("EXPDTA")).map(line => line.slice(10).trim()).join(" ");
+    const resolutionLine = pdbLines.find(line => line.startsWith("REMARK   2") && line.includes("RESOLUTION."));
+    const resolutionMatch = resolutionLine?.match(/RESOLUTION\.\s+([0-9.]+)\s+ANGSTROMS/i);
+    const missingResidues = pdbLines.filter(line => line.startsWith("REMARK 465") && line.length > 15).map(line => line.slice(10).trim()).filter(Boolean);
+    const heteroCounts = new Map<string, number>();
+    for (const line of pdbLines) {
+      if (!line.startsWith("HETATM") || line.length < 54) continue;
+      const residue = line.slice(17, 20).trim().toUpperCase();
+      if (!residue || ["HOH", "WAT", "DOD"].includes(residue)) continue;
+      heteroCounts.set(residue, (heteroCounts.get(residue) ?? 0) + 1);
+    }
+    const heteroResidues = Array.from(heteroCounts, ([residue_name, atom_count]) => ({ residue_name, atom_count }));
+    const ligandNames: Record<string, string> = { WRA: "WR99210", NDP: "NADPH" };
+    const compoundName = typeof body.query_compound_name === "string" ? body.query_compound_name.trim() : "";
+    const coCrystallized = heteroResidues.filter(item => item.atom_count >= 3);
+    const ligandLike = coCrystallized.filter(item => !["NDP", "NAP", "FAD", "FMN", "HEM", "MG", "ZN", "CA", "CL", "SO4", "PO4"].includes(item.residue_name));
+    const mismatch = ligandLike.length > 0 && compoundName && !ligandLike.some(item => {
+      const name = (ligandNames[item.residue_name] ?? item.residue_name).toLowerCase();
+      return compoundName.toLowerCase().includes(name) || name.includes(compoundName.toLowerCase());
+    });
+    const structureSuitability = {
+      pdb_id: pdbId, header, experimental_method: expdta || null,
+      resolution_angstrom: resolutionMatch ? Number(resolutionMatch[1]) : null,
+      missing_residues: missingResidues, hetero_residues: heteroResidues,
+      co_crystallized_ligands: ligandLike.map(item => ({ ...item, common_name: ligandNames[item.residue_name] ?? null })),
+      cofactors: coCrystallized.filter(item => ["NDP", "NAP", "FAD", "FMN", "HEM"].includes(item.residue_name)),
+      query_compound_name: compoundName || null,
+      warning: mismatch ? "PDB " + pdbId + " is co-crystallized with reference inhibitor " + ligandLike.map(item => item.residue_name + (ligandNames[item.residue_name] ? " (" + ligandNames[item.residue_name] + ")" : "")).join(", ") + " and may contain cofactors " + coCrystallized.filter(item => ["NDP", "NAP", "FAD", "FMN", "HEM"].includes(item.residue_name)).map(item => item.residue_name).join(", ") + ", not " + compoundName + ". Verify binding-site residue compatibility before docking." : null
+    };
+
     const response = await fetch(new URL("/v1/prepare-receptor", upstream), {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -77,7 +109,8 @@ export async function POST(request: Request) {
       signal: AbortSignal.timeout(110000),
     });
     const payload = await response.json();
-    return NextResponse.json(payload, { status: response.status });
+    if (!response.ok) return NextResponse.json(payload, { status: response.status });
+    return NextResponse.json({ ...payload, structure_suitability: structureSuitability }, { status: response.status });
   } catch {
     return NextResponse.json({ error: "RCSB retrieval or receptor preparation timed out. Check the structure accession and retry." }, { status: 504 });
   }
