@@ -31,7 +31,7 @@ export async function listScientificCandidates() {
   if(analysisError)return {ok:false as const,message:"Could not load molecular descriptor provenance.",candidates:[],targets:[],compounds:[]};
   const latest=new Map<string,Record<string,unknown>>();
   for(const row of analyses??[])if(!latest.has(String(row.compound_id)))latest.set(String(row.compound_id),(row.descriptors||{}) as Record<string,unknown>);
-  const enrichedCompounds=compounds.map(x=>{
+  const enrichedCompounds: Array<Record<string,unknown>>=compounds.map((x:Record<string,unknown>)=>{
     const desc=latest.get(String(x.id))||{};
     const lipinski=(desc.lipinski_rule_of_five||{}) as Record<string,unknown>;
     return {...x,clogp:desc.logp_wildman_crippen??null,tpsa:desc.tpsa_angstrom2??null,
