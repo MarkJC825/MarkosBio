@@ -111,21 +111,21 @@ export function OverviewModule() {
             <div className="overview-workstream-kicker">02 · COUNTERMEASURE DISCOVERY</div>
             <h3>Countermeasure Discovery</h3>
             <p>Develop and compare compound, molecular, vaccine, and diagnostic approaches from verified biological targets.</p>
-            <div className="overview-card-links"><Link href="/compounds">Compound Registry &amp; Libraries <ArrowUpRight size={13}/></Link><Link href="/ligands">Ligand &amp; Similarity Workbench <ArrowUpRight size={13}/></Link><Link href="/docking">Molecular Docking &amp; Screening <ArrowUpRight size={13}/></Link><Link href="/scientific-candidates">Scientific Candidate Registry <ArrowUpRight size={13}/></Link><Link href="/vaccine-research">Vaccine &amp; Immunoinformatics Studio <ArrowUpRight size={13}/></Link><Link href="/diagnostic-research">Diagnostic Research <ArrowUpRight size={13}/></Link></div>
+            <div className="overview-card-links"><Link href="/compounds">Compound Registry &amp; Libraries <ArrowUpRight size={13}/></Link><Link href="/ligands">Ligand &amp; Similarity Workbench <ArrowUpRight size={13}/></Link><Link href="/docking">Molecular Docking &amp; Screening <ArrowUpRight size={13}/></Link><Link href="/scientific-candidates">Scientific Candidate Registry <ArrowUpRight size={13}/></Link><Link href="/vaccine-research">Vaccine &amp; Immunoinformatics Studio <ArrowUpRight size={13}/></Link><Link href="/diagnostic-research">Diagnostic Research <ArrowUpRight size={13}/></Link><Link href="/similarity">Similarity Screening <ArrowUpRight size={13}/></Link></div>
           </article>
           <article className="overview-workstream">
             <div className="overview-workstream-icon"><FlaskConical size={20}/></div>
             <div className="overview-workstream-kicker">03 · EXPERIMENTS &amp; EVIDENCE</div>
             <h3>Experiments &amp; Evidence</h3>
             <p>Track scientific jobs, define reproducible protocols, qualify assay data, and connect experimental findings to their evidence lineage.</p>
-            <div className="overview-card-links"><Link href="/experiments">Experiments &amp; Protocols <ArrowUpRight size={13}/></Link><Link href="/assay-qc">Assay Quality Control <ArrowUpRight size={13}/></Link><Link href="/evidence-relationships">Evidence Relationships <ArrowUpRight size={13}/></Link></div>
+            <div className="overview-card-links"><Link href="/experiments">Experiments &amp; Protocols <ArrowUpRight size={13}/></Link><Link href="/assay-results">Assay Results Register <ArrowUpRight size={13}/></Link><Link href="/assay-qc">Assay Quality Control <ArrowUpRight size={13}/></Link><Link href="/dose-response">Dose-Response Analysis <ArrowUpRight size={13}/></Link><Link href="/scientific-jobs">Scientific Job Ledger <ArrowUpRight size={13}/></Link><Link href="/evidence-relationships">Evidence Relationships <ArrowUpRight size={13}/></Link></div>
           </article>
           <article className="overview-workstream">
             <div className="overview-workstream-icon"><Workflow size={20}/></div>
             <div className="overview-workstream-kicker">04 · GOVERNANCE &amp; REPORTING</div>
             <h3>Governance &amp; Reporting</h3>
             <p>Review candidate progression, compile evidence dossiers, preserve an auditable history, and manage workspace access.</p>
-            <div className="overview-card-links"><Link href="/research-governance">Stage-Gate Review &amp; Decisions <ArrowUpRight size={13}/></Link><Link href="/candidate-dossier">Candidate Evidence Dossier <ArrowUpRight size={13}/></Link><Link href="/research-artefacts">Research Artefacts <ArrowUpRight size={13}/></Link><Link href="/audit-trail">Audit Trail &amp; Version History <ArrowUpRight size={13}/></Link><Link href="/memberships">Team &amp; Access Controls <ArrowUpRight size={13}/></Link></div>
+            <div className="overview-card-links"><Link href="/research-governance">Stage-Gate Review &amp; Decisions <ArrowUpRight size={13}/></Link><Link href="/candidate-dossier">Candidate Evidence Dossier <ArrowUpRight size={13}/></Link><Link href="/research-artefacts">Research Artefacts <ArrowUpRight size={13}/></Link><Link href="/audit-trail">Audit Trail &amp; Version History <ArrowUpRight size={13}/></Link><Link href="/research-reporting">Research Portfolio Reporting <ArrowUpRight size={13}/></Link><Link href="/research-activity">Research Activity &amp; Notifications <ArrowUpRight size={13}/></Link><Link href="/memberships">Team &amp; Access Controls <ArrowUpRight size={13}/></Link></div>
           </article>
         </div>
       </section>
