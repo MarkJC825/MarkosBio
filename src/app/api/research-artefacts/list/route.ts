@@ -8,7 +8,7 @@ export async function GET(){
  if(members.length!==1)return NextResponse.json({error:"Select one active workspace."},{status:409});
  const {data,error:readError}=await db.from("research_artifacts").select("id,label,artifact_type,research_category,verification_status,checksum_sha256,mime_type,file_size_bytes,original_filename,duplicate_of_artifact_id,review_notes,created_at,storage_path").eq("organisation_id",members[0].organisation_id).order("created_at",{ascending:false}).limit(300);
  if(readError)return NextResponse.json({error:"Could not load artefact registry."},{status:500});
- const artifacts=await Promise.all((data||[]).map(async row=>{
+ const artifacts=await Promise.all((data||[]).map(async (row: {storage_path:string|null; [key:string]:unknown})=>{
   if(!row.storage_path)return {...row,download_url:null};
   const {data:signed}=await db.storage.from("scientific-artifacts").createSignedUrl(row.storage_path,300);
   return {...row,download_url:signed?.signedUrl||null};
