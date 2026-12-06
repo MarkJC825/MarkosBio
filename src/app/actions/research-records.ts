@@ -129,18 +129,26 @@ export async function createResearchRecord(key: RegistryKey, input: InputRecord)
   const context = await getWorkspaceContext();
   if ("error" in context) return { ok: false as const, message: context.error };
   if (key === "compounds") {
+    type CompoundIdentity = { id: string; preferred_name: string; inchikey: string | null; canonical_smiles: string | null };
     const inchikey = typeof input.inchiKey === "string" ? input.inchiKey.trim().toUpperCase() : "";
     const canonical = typeof input.canonicalSmiles === "string" ? input.canonicalSmiles.trim() : "";
-    if (inchikey || canonical) {
-      const checks = await Promise.all([
-        inchikey ? context.supabase.from("compounds").select("id,preferred_name,inchikey,canonical_smiles").eq("organisation_id", context.organisationId).ilike("inchikey", inchikey).limit(5) : Promise.resolve({ data: [], error: null }),
-        canonical ? context.supabase.from("compounds").select("id,preferred_name,inchikey,canonical_smiles").eq("organisation_id", context.organisationId).eq("canonical_smiles", canonical).limit(5) : Promise.resolve({ data: [], error: null }),
-      ]);
-      if (checks.some(check => check.error)) return { ok: false as const, message: "Could not verify chemical identity against the workspace. No compound was created." };
-      const matches = [...(checks[0].data ?? []), ...(checks[1].data ?? [])];
-      const existing = matches.find((row, index) => matches.findIndex(other => other.id === row.id) === index);
-      if (existing) return { ok: false as const, duplicate: true as const, existingRecord: existing, message: "This chemical structure is already registered in this workspace. Open the existing compound instead of creating a duplicate." };
+    const matches: CompoundIdentity[] = [];
+    if (inchikey) {
+      const { data, error } = await context.supabase.from("compounds")
+        .select("id,preferred_name,inchikey,canonical_smiles")
+        .eq("organisation_id", context.organisationId).ilike("inchikey", inchikey).limit(5);
+      if (error) return { ok: false as const, message: "Could not verify chemical identity against the workspace. No compound was created." };
+      matches.push(...((data ?? []) as CompoundIdentity[]));
     }
+    if (canonical) {
+      const { data, error } = await context.supabase.from("compounds")
+        .select("id,preferred_name,inchikey,canonical_smiles")
+        .eq("organisation_id", context.organisationId).eq("canonical_smiles", canonical).limit(5);
+      if (error) return { ok: false as const, message: "Could not verify chemical identity against the workspace. No compound was created." };
+      matches.push(...((data ?? []) as CompoundIdentity[]));
+    }
+    const existing = matches[0];
+    if (existing) return { ok: false as const, duplicate: true as const, existingRecord: existing, message: "This chemical structure is already registered in this workspace. Open the existing compound instead of creating a duplicate." };
   }
   const row: InputRecord = { ...toDatabase(key, input), organisation_id: context.organisationId };
   if (key !== "candidateAssessments") row.created_by = context.user.id;
