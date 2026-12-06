@@ -127,11 +127,25 @@ def structure_record(smiles: str, include_2d: bool = False) -> dict[str, Any]:
     submitted = smiles.strip()
     molecule = parse_molecule(submitted)
     identifiers = molecular_identifiers(molecule)
+    descriptors = molecular_descriptors(molecule)
+    violations = sum([
+        descriptors["molecular_weight"] > 500,
+        descriptors["h_bond_donors"] > 5,
+        descriptors["h_bond_acceptors"] > 10,
+        descriptors["logp_wildman_crippen"] > 5,
+    ])
     result: dict[str, Any] = {
         "submitted_smiles": submitted,
         **identifiers,
         "formula": rdMolDescriptors.CalcMolFormula(molecule),
-        "descriptors": molecular_descriptors(molecule),
+        "descriptors": descriptors,
+        "lipinski_rule_of_five": {
+            "passes": violations <= 1,
+            "violations": violations,
+            "status": "pass" if violations <= 1 else "does_not_pass",
+            "criteria": {"molecular_weight_max": 500, "h_bond_donors_max": 5, "h_bond_acceptors_max": 10, "logp_max": 5},
+            "interpretation": "Heuristic drug-likeness filter, not a prediction of oral bioavailability, efficacy or safety."
+        },
         "standardisation": {
             "method": "RDKit sanitisation and canonical SMILES serialisation",
             "rdkit_version": rdBase.rdkitVersion,

@@ -10,8 +10,8 @@ type InputRecord = Record<string, unknown>;
 const TABLES: Record<RegistryKey, { table: string; fields: Record<string, string>; required: string[]; path: string }> = {
   programmes: {
     table: "programmes",
-    fields: { name: "name", diseaseArea: "disease_area", question: "research_question", rationale: "scientific_rationale", stage: "discovery_stage", status: "status" },
-    required: ["name", "diseaseArea"],
+    fields: { name: "name", diseaseArea: "disease_area", question: "research_question", rationale: "scientific_rationale", stage: "discovery_stage", status: "status", methodology: "research_methodology", objectives: "research_objectives", questions: "research_questions", hypothesis: "research_hypothesis" },
+    required: ["name"],
     path: "/programmes",
   },
   targets: {
@@ -22,7 +22,7 @@ const TABLES: Record<RegistryKey, { table: string; fields: Record<string, string
   },
   compounds: {
     table: "compounds",
-    fields: { programmeId: "programme_id", name: "preferred_name", smiles: "submitted_smiles", inchiKey: "inchikey", formula: "molecular_formula", source: "source_type", reference: "source_reference", evidenceStatus: "evidence_class", notes: "notes" },
+    fields: { programmeId: "programme_id", name: "preferred_name", smiles: "submitted_smiles", canonicalSmiles: "canonical_smiles", isomericSmiles: "isomeric_smiles", inchi: "inchi", inchiKey: "inchikey", formula: "molecular_formula", molecularWeight: "molecular_weight", formalCharge: "formal_charge", source: "source_type", reference: "source_reference", evidenceStatus: "evidence_class", notes: "notes", structureVersion: "structure_standardisation_version", lipinskiStatus: "lipinski_rule_of_five" },
     required: ["name"],
     path: "/compounds",
   },
@@ -58,13 +58,17 @@ function toDatabase(key: RegistryKey, input: InputRecord) {
   for (const [source, target] of Object.entries(config.fields)) {
     const value = input[source];
     if (value === undefined || value === "") continue;
+    if (value === null) { output[target] = null; continue; }
     if (["controls", "conditions", "replicates", "parameters", "evidenceSummary"].includes(source)) {
       output[target] = typeof value === "string" ? { text: value } : value;
     } else if (["knownLiabilities", "unresolvedQuestions"].includes(source)) {
       output[target] = Array.isArray(value) ? value : String(value).split("\n").map(item => item.trim()).filter(Boolean);
-    } else if (source === "year" && value !== null) {
+    } else if (["year", "molecularWeight"].includes(source) && value !== null) {
       const parsed = Number(value);
       if (Number.isFinite(parsed)) output[target] = parsed;
+    } else if (source === "formalCharge") {
+      const parsed = Number(value);
+      if (Number.isInteger(parsed)) output[target] = parsed;
     } else {
       output[target] = value;
     }
@@ -124,6 +128,28 @@ export async function createResearchRecord(key: RegistryKey, input: InputRecord)
   }
   const context = await getWorkspaceContext();
   if ("error" in context) return { ok: false as const, message: context.error };
+  if (key === "compounds") {
+    type CompoundIdentity = { id: string; preferred_name: string; inchikey: string | null; canonical_smiles: string | null };
+    const inchikey = typeof input.inchiKey === "string" ? input.inchiKey.trim().toUpperCase() : "";
+    const canonical = typeof input.canonicalSmiles === "string" ? input.canonicalSmiles.trim() : "";
+    const matches: CompoundIdentity[] = [];
+    if (inchikey) {
+      const { data, error } = await context.supabase.from("compounds")
+        .select("id,preferred_name,inchikey,canonical_smiles")
+        .eq("organisation_id", context.organisationId).ilike("inchikey", inchikey).limit(5);
+      if (error) return { ok: false as const, message: "Could not verify chemical identity against the workspace. No compound was created." };
+      matches.push(...((data ?? []) as CompoundIdentity[]));
+    }
+    if (canonical) {
+      const { data, error } = await context.supabase.from("compounds")
+        .select("id,preferred_name,inchikey,canonical_smiles")
+        .eq("organisation_id", context.organisationId).eq("canonical_smiles", canonical).limit(5);
+      if (error) return { ok: false as const, message: "Could not verify chemical identity against the workspace. No compound was created." };
+      matches.push(...((data ?? []) as CompoundIdentity[]));
+    }
+    const existing = matches[0];
+    if (existing) return { ok: false as const, duplicate: true as const, existingRecord: existing, message: "This chemical structure is already registered in this workspace. Open the existing compound instead of creating a duplicate." };
+  }
   const row: InputRecord = { ...toDatabase(key, input), organisation_id: context.organisationId };
   if (key !== "candidateAssessments") row.created_by = context.user.id;
   const registryTable = context.supabase.from(config.table as never) as unknown as { insert: (values: InputRecord) => { select: (columns: string) => { single: () => Promise<{ data: unknown; error: { message: string } | null }> } } };
