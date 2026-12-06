@@ -10,8 +10,8 @@ type InputRecord = Record<string, unknown>;
 const TABLES: Record<RegistryKey, { table: string; fields: Record<string, string>; required: string[]; path: string }> = {
   programmes: {
     table: "programmes",
-    fields: { name: "name", diseaseArea: "disease_area", question: "research_question", rationale: "scientific_rationale", stage: "discovery_stage", status: "status" },
-    required: ["name", "diseaseArea"],
+    fields: { name: "name", diseaseArea: "disease_area", question: "research_question", rationale: "scientific_rationale", stage: "discovery_stage", status: "status", methodology: "research_methodology", objectives: "research_objectives", questions: "research_questions", hypothesis: "research_hypothesis" },
+    required: ["name"],
     path: "/programmes",
   },
   targets: {
@@ -22,7 +22,7 @@ const TABLES: Record<RegistryKey, { table: string; fields: Record<string, string
   },
   compounds: {
     table: "compounds",
-    fields: { programmeId: "programme_id", name: "preferred_name", smiles: "submitted_smiles", inchiKey: "inchikey", formula: "molecular_formula", source: "source_type", reference: "source_reference", evidenceStatus: "evidence_class", notes: "notes" },
+    fields: { programmeId: "programme_id", name: "preferred_name", smiles: "submitted_smiles", canonicalSmiles: "canonical_smiles", isomericSmiles: "isomeric_smiles", inchi: "inchi", inchiKey: "inchikey", formula: "molecular_formula", molecularWeight: "molecular_weight", formalCharge: "formal_charge", source: "source_type", reference: "source_reference", evidenceStatus: "evidence_class", notes: "notes", structureVersion: "structure_standardisation_version" },
     required: ["name"],
     path: "/compounds",
   },
@@ -124,6 +124,18 @@ export async function createResearchRecord(key: RegistryKey, input: InputRecord)
   }
   const context = await getWorkspaceContext();
   if ("error" in context) return { ok: false as const, message: context.error };
+  if (key === "compounds") {
+    const inchikey = typeof input.inchiKey === "string" ? input.inchiKey.trim().toUpperCase() : "";
+    const canonical = typeof input.canonicalSmiles === "string" ? input.canonicalSmiles.trim() : "";
+    if (inchikey || canonical) {
+      let query = context.supabase.from("compounds").select("id,preferred_name,inchikey,canonical_smiles").eq("organisation_id", context.organisationId);
+      if (inchikey) query = query.ilike("inchikey", inchikey);
+      else query = query.eq("canonical_smiles", canonical);
+      const { data: matches, error: duplicateError } = await query.limit(5);
+      if (duplicateError) return { ok: false as const, message: "Could not verify chemical identity against the workspace. No compound was created." };
+      if (matches?.length) return { ok: false as const, duplicate: true as const, existingRecord: matches[0], message: "This chemical structure is already registered in this workspace. Open the existing compound instead of creating a duplicate." };
+    }
+  }
   const row: InputRecord = { ...toDatabase(key, input), organisation_id: context.organisationId };
   if (key !== "candidateAssessments") row.created_by = context.user.id;
   const registryTable = context.supabase.from(config.table as never) as unknown as { insert: (values: InputRecord) => { select: (columns: string) => { single: () => Promise<{ data: unknown; error: { message: string } | null }> } } };
