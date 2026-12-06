@@ -30,7 +30,7 @@ export async function POST(_request: Request, {params}: {params: Promise<{batchI
   if (itemsError) return NextResponse.json({error: "Could not load validated ligands."}, {status: 500});
   if (!items?.length) return NextResponse.json({error: "No validated ligands remain."}, {status: 422});
 
-  const chemistryUrl = process.env.CHEMISTRY_SERVICE_URL?.replace(/\\/$/, "");
+  const chemistryUrl = process.env.CHEMISTRY_SERVICE_URL?.replace(/\/$/, "");
   const chemistryToken = process.env.CHEMISTRY_SERVICE_TOKEN;
   if (!chemistryUrl || !chemistryToken) return NextResponse.json({error: "Cheminformatics service is not configured."}, {status: 503});
   const receptor = batch.receptor_snapshot?.receptor_pdbqt;
