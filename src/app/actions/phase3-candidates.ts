@@ -92,3 +92,47 @@ export async function reviewResearchArtifact(input:{id:string;decision:"approved
  if(error||!data)return {ok:false as const,message:"Artefact review could not be saved."};
  revalidatePath("/research-artefacts");return {ok:true as const};
 }
+
+
+export async function promoteScreeningHit(input:{batchId:string;itemId:string;targetId:string}) {
+ const c=await context();if("error"in c)return {ok:false as const,message:c.error};
+ if(!writable.includes(c.role))return {ok:false as const,message:"Your workspace role cannot promote screening hits."};
+ const {data:item,error:itemError}=await c.supabase.from("screening_batch_items").select("*,screening_batches!inner(id,organisation_id,programme_id,target_id,status)")
+  .eq("id",input.itemId).eq("batch_id",input.batchId).eq("organisation_id",c.organisationId).maybeSingle();
+ if(itemError||!item)return {ok:false as const,message:"Screening hit not found in this workspace."};
+ const batch=(item as any).screening_batches;
+ if(!batch||batch.organisation_id!==c.organisationId||batch.target_id!==input.targetId)return {ok:false as const,message:"Target does not match the screening batch."};
+ if(item.execution_status!=="completed"||typeof item.affinity_kcal!=="number")return {ok:false as const,message:"Only completed docking hits with a recorded affinity can be promoted."};
+ const smiles=item.canonical_smiles;
+ if(!smiles)return {ok:false as const,message:"The hit has no validated canonical SMILES."};
+ let compoundId=item.compound_id as string|null;
+ if(!compoundId){
+  const {data:compound,error:compoundError}=await c.supabase.from("compounds").insert({
+   organisation_id:c.organisationId,programme_id:batch.programme_id||null,preferred_name:item.ligand_label,
+   submitted_smiles:item.submitted_smiles,canonical_smiles:smiles,inchikey:item.inchikey||null,
+   molecular_formula:item.molecular_formula||null,molecular_weight:item.molecular_weight||null,
+   source_type:"manual",evidence_class:"computational_hypothesis",notes:"Promoted from batch virtual screening "+input.batchId
+  }).select("id").single();
+  if(compoundError||!compound)return {ok:false as const,message:"Could not create a compound record for this hit. It may already exist by InChIKey."};
+  compoundId=compound.id;
+ }
+ const {data:existing,error:existingError}=await c.supabase.from("scientific_candidates").select("id").eq("organisation_id",c.organisationId).eq("target_id",input.targetId).eq("source_compound_id",compoundId).maybeSingle();
+ if(existingError)return {ok:false as const,message:"Could not check for an existing candidate."};
+ let candidateId=existing?.id as string|undefined;
+ if(!candidateId){
+  const {data:candidate,error:candidateError}=await c.supabase.from("scientific_candidates").insert({
+   organisation_id:c.organisationId,created_by:c.user.id,programme_id:batch.programme_id||null,target_id:input.targetId,
+   source_compound_id:compoundId,candidate_type:"small_molecule",candidate_key:item.inchikey||compoundId,
+   label:item.ligand_label,prioritisation_method:"batch_virtual_screening",
+   prioritisation_explanation:"Promoted from validated batch screening. Docking affinity is a computational prioritisation metric, not experimental potency.",
+   evidence_class:"unassessed",review_status:"pending",status:"preliminary_hit",docking_affinity_kcal:item.affinity_kcal,
+   molecular_weight:item.molecular_weight||null,clogp:item.clogp||null,tpsa:item.tpsa||null,
+   source_snapshot:{batch_id:input.batchId,batch_item_id:item.id,compound_id:compoundId,canonical_smiles:smiles,inchikey:item.inchikey,affinity_kcal:item.affinity_kcal}
+  }).select("id").single();
+  if(candidateError||!candidate)return {ok:false as const,message:"Candidate registration failed. Check for a duplicate candidate key."};
+  candidateId=candidate.id;
+ }
+ const {error:updateError}=await c.supabase.from("screening_batch_items").update({compound_id:compoundId,promoted_candidate_id:candidateId}).eq("id",item.id).eq("organisation_id",c.organisationId);
+ if(updateError)return {ok:false as const,message:"Candidate created, but the screening hit link could not be updated."};
+ revalidatePath("/scientific-candidates");return {ok:true as const,candidateId};
+}
