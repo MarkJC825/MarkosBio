@@ -58,11 +58,11 @@ create index if not exists scientific_candidates_org_target_idx
 create index if not exists scientific_candidates_org_compound_idx
   on public.scientific_candidates(organisation_id,source_compound_id);
 
--- Keep legacy artifact_type values stable; the broader research classification is additive.
+-- Existing system-generated artefacts are retained as unverified, not misclassified as new external uploads.\nupdate public.research_artifacts set verification_status='unverified', is_external_upload=false;\n\n-- Keep legacy artifact_type values stable; the broader research classification is additive.
 alter table public.research_artifacts
   add column if not exists research_category text,
-  add column if not exists verification_status text not null default 'quarantined',
-  add column if not exists is_external_upload boolean not null default true,
+  add column if not exists verification_status text not null default 'unverified',
+  add column if not exists is_external_upload boolean not null default false,
   add column if not exists reviewed_by uuid references auth.users(id) on delete set null,
   add column if not exists reviewed_at timestamptz,
   add column if not exists review_notes text,
