@@ -48,6 +48,7 @@ export async function POST(request: Request) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ error: "Docking request must be an object." }, { status: 400 });
   bodyRecord = body as Record<string, unknown>;
   const programmeId = typeof bodyRecord.programme_id === "string" && bodyRecord.programme_id ? bodyRecord.programme_id : null;
+  if (!programmeId) return NextResponse.json({ error: "Select an active research programme before executing a docking run so the result can be attributed to a scientific investigation." }, { status: 400 });
   const targetId = typeof bodyRecord.target_id === "string" ? bodyRecord.target_id : "";
   const compoundId = typeof bodyRecord.compound_id === "string" ? bodyRecord.compound_id : "";
   if (!/^[0-9a-f-]{36}$/i.test(targetId) || !/^[0-9a-f-]{36}$/i.test(compoundId) || (programmeId && !/^[0-9a-f-]{36}$/i.test(programmeId))) {
