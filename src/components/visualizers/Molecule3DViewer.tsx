@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { RotateCcw, Sparkles, RotateCw } from "lucide-react";
 import "./molecule-3d-viewer.css";
-import "./molecule-3d-viewer.css";
 
 export type Molecule3DViewerProps = {
   receptorData?: string;
@@ -58,15 +57,26 @@ export default function Molecule3DViewer({
         if (receptorData) {
           const receptor = viewer.addModel(receptorData, receptorFormat);
           receptorRef.current = receptor;
-          receptor.setStyle({ cartoon: { color: "spectrum" } });
-          if (highlightResidue) receptor.addStyle({ resn: highlightResidue }, { stick: { radius: 0.16, color: "#f59e0b" } });
+          receptor.setStyle({}, { cartoon: { color: "spectrum" } });
+          // Keep crystallographic hetero-ligands visible alongside the protein cartoon.
+          receptor.addStyle({ hetflag: true }, {
+            stick: { radius: 0.22, colorscheme: "greenCarbon" },
+            sphere: { scale: 0.3 },
+          });
+          if (highlightResidue) {
+            receptor.addStyle({ resn: highlightResidue }, {
+              stick: { radius: 0.18, color: "#f59e0b" },
+              sphere: { scale: 0.28, color: "#f59e0b" },
+            });
+          }
         }
         if (ligandData) {
           const ligand = viewer.addModel(ligandData, ligandFormat);
           ligandRef.current = ligand;
           ligand.setStyle({ stick: { radius: 0.22, colorscheme: "greenCarbon" }, sphere: { scale: 0.3 } });
         }
-        viewer.zoomTo();
+        if (highlightResidue) viewer.zoomTo({ resn: highlightResidue });
+        else viewer.zoomTo();
         viewer.render();
         resizeObserver = new ResizeObserver(() => viewer?.resize());
         resizeObserver.observe(containerRef.current);
@@ -104,11 +114,17 @@ export default function Molecule3DViewer({
     if (next) {
       try {
         const module = await import("3dmol") as unknown as { SurfaceType?: { VDW?: number } };
-        viewer.addSurface(module.SurfaceType?.VDW ?? 1, { opacity: 0.42, color: "#94a3b8" },
-          { within: { distance: 5, sel: { model: ligand } } }, { model: receptor });
+        if (viewerRef.current !== viewer) return;
+        viewer.addSurface(
+          module.SurfaceType?.VDW ?? 1,
+          { opacity: 0.42, color: "#94a3b8" },
+          { within: { distance: 5, sel: { model: ligand } } },
+          { model: receptor },
+        );
         viewer.render();
       } catch {
-        setError("The binding-pocket surface could not be generated.");
+        if (viewerRef.current === viewer) setError("The binding-pocket surface could not be generated.");
+        return;
       }
     } else viewer.render();
     setSurfaceVisible(next);
