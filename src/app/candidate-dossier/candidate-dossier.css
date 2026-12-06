@@ -4,11 +4,11 @@
  @page{size:A4 portrait;margin:14mm}
  html,body{background:#ffffff!important;color:#0f172a!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
  body,body *{box-shadow:none!important;text-shadow:none!important}
- .workspace-shell,.workspace-main,.workspace-content{display:block!important;width:100%!important;max-width:none!important;min-height:0!important;margin:0!important;padding:0!important;background:#ffffff!important;color:#0f172a!important}
- .workspace-sidebar,.workspace-topbar,.workspace-header,.workspace-footer,.workspace-content>.mb-5,aside,nav,header[role="banner"]{display:none!important}
- .dossier-page,.dossier-page *{color:#0f172a!important}
+ .workspace-shell{display:block!important;width:100%!important;min-height:0!important;background:#ffffff!important}
+ .workspace-sidebar,.workspace-topbar,.workspace-content>.mb-5,.workspace-content>nav,aside,header[role="banner"]{display:none!important}
+ .workspace-main,.workspace-content{display:block!important;width:100%!important;max-width:none!important;min-height:0!important;margin:0!important;padding:0!important;background:#ffffff!important;color:#0f172a!important}
+ .dossier-page,.dossier-page *{color:#0f172a!important;box-shadow:none!important;text-shadow:none!important}
  .dossier-page{min-height:0!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;background:#ffffff!important;color:#0f172a!important;font-family:Arial,sans-serif!important}
- .dossier-page *{box-shadow:none!important;text-shadow:none!important}
  .dossier-page .dossier-select,.dossier-page .dossier-actions,.dossier-page button,.dossier-page input,.dossier-page select,.dossier-page textarea,.dossier-page [role="button"],.dossier-page .workspace-delete,.dossier-page .record-delete-backdrop,.dossier-page [class*="delete"],.dossier-page [aria-label*="Delete"],.dossier-page [title*="Delete"],.dossier-page svg.lucide-trash-2{display:none!important}
  .dossier-page .dossier-hero{padding:0 0 12px}
  .dossier-page .dossier-hero h1{font-size:22pt}
