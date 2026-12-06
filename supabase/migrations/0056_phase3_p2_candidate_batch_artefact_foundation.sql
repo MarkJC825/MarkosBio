@@ -142,7 +142,7 @@ create table if not exists public.screening_batch_items (
   molecular_weight numeric,
   clogp numeric,
   tpsa numeric,
-  validation_status text not null default 'pending' check (validation_status in ('pending','valid','invalid')),
+  validation_status text not null default 'pending' check (validation_status in ('pending','valid','invalid','duplicate')),
   validation_message text,
   execution_status text not null default 'pending' check (execution_status in ('pending','queued','running','completed','failed','skipped')),
   screening_job_id uuid references public.screening_jobs(id) on delete set null,
