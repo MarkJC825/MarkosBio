@@ -653,6 +653,44 @@ def batch_standardise(
         ],
     }
 
+
+class SDFBatchInput(BaseModel):
+    sdf_text: str = Field(min_length=1, max_length=20_000_000)
+
+@app.post("/v1/chemistry/sdf-to-smiles")
+def sdf_to_smiles(
+    payload: SDFBatchInput,
+    _: None = Depends(verify_service_token),
+) -> dict[str, Any]:
+    import io
+    supplier = Chem.ForwardSDMolSupplier(
+        io.BytesIO(payload.sdf_text.encode("utf-8")),
+        sanitize=True,
+        removeHs=True,
+        strictParsing=False,
+    )
+    structures = []
+    invalid = []
+    for index, molecule in enumerate(supplier):
+        if molecule is None:
+            invalid.append({"row_id": str(index + 1), "error": "RDKit could not parse or sanitise this SDF record."})
+            continue
+        name = molecule.GetProp("_Name") if molecule.HasProp("_Name") else f"Ligand {index + 1}"
+        structures.append({
+            "row_id": str(index + 1),
+            "name": name[:240] or f"Ligand {index + 1}",
+            "smiles": Chem.MolToSmiles(molecule, canonical=True, isomericSmiles=True),
+        })
+    return {
+        "format": "SDF",
+        "record_count": len(structures) + len(invalid),
+        "valid_record_count": len(structures),
+        "invalid_records": invalid,
+        "structures": structures,
+        "rdkit_version": rdBase.rdkitVersion,
+        "limitations": ["SDF sanitisation and SMILES conversion do not establish chemical identity, purity, biological activity or safety."]
+    }
+
 from .docking import create_docking_router
 
 app.include_router(create_docking_router(verify_service_token))

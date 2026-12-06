@@ -1,4 +1,5 @@
 import csv
+import datetime
 import hashlib
 import io
 import json
@@ -367,15 +368,55 @@ def execute(job):
         return
 
     finish(job, "succeeded", metadata, files, warnings)
+    batch_id = snap.get("screening_batch_id")
+    batch_item_id = snap.get("screening_batch_item_id")
+    if engine == "autodock_vina" and batch_id and batch_item_id:
+        energies = metadata.get("energies") or []
+        best_affinity = None
+        try:
+            best_affinity = float(energies[0][0])
+        except (TypeError, ValueError, IndexError, KeyError):
+            warnings.append("Vina completed but did not return a parseable best-pose affinity.")
+        patch = {"execution_status": "completed", "affinity_kcal": best_affinity,
+                 "completed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                 "worker_error": None}
+        request(BASE + "/rest/v1/screening_batch_items?id=eq." + urllib.parse.quote(str(batch_item_id))
+                + "&organisation_id=eq." + urllib.parse.quote(str(job["organisation_id"])),
+                "PATCH", patch, headers({"Content-Type": "application/json", "Prefer": "return=minimal"}), 30)
+        refresh_batch_counts(str(batch_id), str(job["organisation_id"]))
     log.info("Job %s succeeded; stored %s artefact(s)", job["id"], len(files))
 
+def refresh_batch_counts(batch_id, organisation_id):
+    query = ("organisation_id=eq." + urllib.parse.quote(organisation_id)
+             + "&batch_id=eq." + urllib.parse.quote(batch_id)
+             + "&select=execution_status")
+    raw = request(BASE + "/rest/v1/screening_batch_items?" + query, headers=headers(), timeout=30)
+    rows = json.loads(raw)
+    completed = sum(1 for row in rows if row.get("execution_status") == "completed")
+    failed = sum(1 for row in rows if row.get("execution_status") == "failed")
+    pending = sum(1 for row in rows if row.get("execution_status") in ("pending", "queued", "running"))
+    status = "running" if pending else ("completed" if completed else "failed")
+    patch = {"completed_ligands": completed, "failed_ligands": failed, "status": status,
+             "completed_at": datetime.datetime.now(datetime.timezone.utc).isoformat() if not pending else None}
+    request(BASE + "/rest/v1/screening_batches?id=eq." + urllib.parse.quote(batch_id)
+            + "&organisation_id=eq." + urllib.parse.quote(organisation_id),
+            "PATCH", patch, headers({"Content-Type": "application/json", "Prefer": "return=minimal"}), 30)
+
 def process(job):
+    snap = job.get("input_snapshot") or {}
     try:
         execute(job)
     except Exception as exc:
         log.exception("Job %s failed", job.get("id"))
         try:
             finish(job, "failed", {"worker_id": WORKER}, [], [], (type(exc).__name__ + ": " + str(exc))[:1800])
+            if snap.get("screening_batch_id") and snap.get("screening_batch_item_id"):
+                patch = {"execution_status": "failed", "worker_error": (type(exc).__name__ + ": " + str(exc))[:1000],
+                         "completed_at": datetime.datetime.now(datetime.timezone.utc).isoformat()}
+                request(BASE + "/rest/v1/screening_batch_items?id=eq." + urllib.parse.quote(str(snap["screening_batch_item_id"]))
+                        + "&organisation_id=eq." + urllib.parse.quote(str(job["organisation_id"])),
+                        "PATCH", patch, headers({"Content-Type": "application/json", "Prefer": "return=minimal"}), 30)
+                refresh_batch_counts(str(snap["screening_batch_id"]), str(job["organisation_id"]))
         except Exception:
             log.exception("Could not persist failure; lease expiry recovery will handle it.")
 
