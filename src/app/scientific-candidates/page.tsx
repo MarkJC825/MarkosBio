@@ -1,4 +1,5 @@
 "use client";
+// Keep production-build verification tied to the restored Phase 3 candidate registry.
 import {Fragment,useEffect,useMemo,useState} from "react";
 import Link from "next/link";
 import {CountermeasureWorkspaceFrame} from "@/components/countermeasure-workspace-frame";
