@@ -83,10 +83,10 @@ export async function POST(request: Request) {
       heteroCounts.set(residue, (heteroCounts.get(residue) ?? 0) + 1);
     }
     const heteroResidues = Array.from(heteroCounts, ([residue_name, atom_count]) => ({ residue_name, atom_count }));
-    const ligandNames: Record<string, string> = { WRA: "WR99210", NDP: "NADPH" };
+    const ligandNames: Record<string, string> = { WRA: "WR99210" };
     const compoundName = typeof body.query_compound_name === "string" ? body.query_compound_name.trim() : "";
     const coCrystallized = heteroResidues.filter(item => item.atom_count >= 3);
-    const ligandLike = coCrystallized.filter(item => !["NDP", "NAP", "FAD", "FMN", "HEM", "MG", "ZN", "CA", "CL", "SO4", "PO4"].includes(item.residue_name));
+    const ligandLike = coCrystallized.filter(item => !["NDP", "NAP", "FAD", "FMN", "HEM", "MG", "ZN", "CA", "CL", "SO4", "PO4", "UMP"].includes(item.residue_name));
     const mismatch = ligandLike.length > 0 && compoundName && !ligandLike.some(item => {
       const name = (ligandNames[item.residue_name] ?? item.residue_name).toLowerCase();
       return compoundName.toLowerCase().includes(name) || name.includes(compoundName.toLowerCase());
@@ -96,9 +96,10 @@ export async function POST(request: Request) {
       resolution_angstrom: resolutionMatch ? Number(resolutionMatch[1]) : null,
       missing_residues: missingResidues, hetero_residues: heteroResidues,
       co_crystallized_ligands: ligandLike.map(item => ({ ...item, common_name: ligandNames[item.residue_name] ?? null })),
-      cofactors: coCrystallized.filter(item => ["NDP", "NAP", "FAD", "FMN", "HEM"].includes(item.residue_name)),
+      cofactors: coCrystallized.filter(item => ["NDP", "NAP", "FAD", "FMN", "HEM"].includes(item.residue_name)).map(item => ({ ...item, common_name: item.residue_name === "NDP" ? "NADPH" : null })),
+      reference_substrates: coCrystallized.filter(item => item.residue_name === "UMP").map(item => ({ ...item, common_name: "dUMP" })),
       query_compound_name: compoundName || null,
-      warning: mismatch ? "PDB " + pdbId + " is co-crystallized with reference inhibitor " + ligandLike.map(item => item.residue_name + (ligandNames[item.residue_name] ? " (" + ligandNames[item.residue_name] + ")" : "")).join(", ") + " and may contain cofactors " + coCrystallized.filter(item => ["NDP", "NAP", "FAD", "FMN", "HEM"].includes(item.residue_name)).map(item => item.residue_name).join(", ") + ", not " + compoundName + ". Verify binding-site residue compatibility before docking." : null
+      warning: mismatch ? "PDB " + pdbId + " is co-crystallized with reference ligand/inhibitor " + ligandLike.map(item => item.residue_name + (ligandNames[item.residue_name] ? " (" + ligandNames[item.residue_name] + ")" : "")).join(", ") + " and may contain cofactors " + coCrystallized.filter(item => ["NDP", "NAP", "FAD", "FMN", "HEM"].includes(item.residue_name)).map(item => item.residue_name).join(", ") + ", not " + compoundName + ". Verify binding-site residue compatibility before docking." : null
     };
 
     const response = await fetch(new URL("/v1/prepare-receptor", upstream), {
