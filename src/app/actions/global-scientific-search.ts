@@ -4,7 +4,7 @@ type SearchResult={kind:string;id:string;title:string;detail:string;href:string}
 export async function globalScientificSearch(query:string){
  const q=String(query||"").trim().slice(0,100);
  if(q.length<2)return {ok:true as const,results:[] as SearchResult[]};
- const db=await createClient(),{data:{user},error:authError}=await db.auth.getUser();
+ const db=(await createClient()) as any,{data:{user},error:authError}=await db.auth.getUser();
  if(authError||!user)return {ok:false as const,message:"Sign in to search.",results:[] as SearchResult[]};
  const {data:members,error}=await db.from("organisation_memberships").select("organisation_id").eq("user_id",user.id);
  if(error||!members?.length)return {ok:false as const,message:"No accessible research workspace.",results:[] as SearchResult[]};
