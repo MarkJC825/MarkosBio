@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { RotateCcw, Sparkles, RotateCw } from "lucide-react";
+import "./molecule-3d-viewer.css";
 
 export type Molecule3DViewerProps = {
   receptorData?: string;
@@ -124,9 +125,9 @@ export default function Molecule3DViewer({
     <div className="molecule-viewer-shell">
       <div ref={containerRef} className="molecule-viewer-canvas" aria-label="Interactive 3D molecular structure" />
       <div className="molecule-viewer-controls">
-        <button type="button" onClick={resetView} title="Reset view" aria-label="Reset view"><RotateCcw size={14}/><span>Reset</span></button>
-        {receptorData && ligandData && <button type="button" onClick={toggleSurface} title="Toggle binding-pocket surface" aria-pressed={surfaceVisible}><Sparkles size={14}/><span>{surfaceVisible ? "Hide surface" : "Surface"}</span></button>}
-        <button type="button" onClick={toggleSpin} title="Toggle spin" aria-pressed={spinning}><RotateCw size={14}/><span>{spinning ? "Stop" : "Spin"}</span></button>
+        <button type="button" onClick={resetView} title="Reset view" aria-label="Reset view"><RotateCcw size={14}/><span>Reset View</span></button>
+        {receptorData && ligandData && <button type="button" onClick={toggleSurface} title="Toggle binding-pocket surface" aria-pressed={surfaceVisible}><Sparkles size={14}/><span>{surfaceVisible ? "Hide Surface" : "Toggle Surface"}</span></button>}
+        <button type="button" onClick={toggleSpin} title="Toggle spin" aria-pressed={spinning}><RotateCw size={14}/><span>{spinning ? "Stop Spin" : "Spin"}</span></button>
       </div>
       {error && <div className="molecule-viewer-error" role="status">{error}</div>}
     </div>
