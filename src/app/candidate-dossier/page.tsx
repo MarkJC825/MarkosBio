@@ -50,4 +50,5 @@ export default function CandidateDossier(){
  <section className="dossier-section dossier-full"><h3>Assay observations</h3>{observations.length?observations.map((x:Row)=><article key={x.id}><b>{x.endpoint}: {x.value_numeric} {x.unit}</b><span>{x.control_role} · replicate {x.replicate_number}</span><small>{x.raw_data_reference??"Raw data reference not recorded"}</small></article>):<p className="dossier-muted">No linked assay observations recorded.</p>}</section></div>
  </>}</>}
  </main>
+ </WorkspaceShell>
 }
