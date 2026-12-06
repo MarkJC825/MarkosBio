@@ -27,3 +27,34 @@
  .dossier-page .dossier-section article,.dossier-page .dossier-observations{border-color:#cbd5e1!important}
  .dossier-page footer{display:none!important}
 }
+@media print {
+  @page {
+    background: #ffffff;
+    color: #0f172a;
+  }
+  html,
+  body,
+  .workspace-shell,
+  .workspace-main,
+  .workspace-content,
+  .dossier-page {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .dossier-page,
+  .dossier-page * {
+    color: #0f172a !important;
+  }
+  .dossier-page .dossier-compound,
+  .dossier-page .dossier-warning,
+  .dossier-page .dossier-section,
+  .dossier-page .dossier-metrics article,
+  .dossier-page .dossier-gaps,
+  .dossier-page .dossier-select,
+  .dossier-page .dossier-tags span,
+  .dossier-page .dossier-empty,
+  .dossier-page .dossier-empty-inline {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+  }
+}
