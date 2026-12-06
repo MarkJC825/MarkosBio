@@ -45,6 +45,17 @@ jobs:
         env:
           CHEMISTRY_SERVICE_TOKEN: ci-test-token
         run: python -m unittest discover -s tests -v
+      - name: Build RDKit service container
+        working-directory: ../..
+        run: docker build -t markos-rdkit services/cheminformatics
+
+  vina-docking:
+    name: Vina docking container build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build Vina docking service container
+        run: docker build -t markos-vina services/docking
 
   scientific-worker:
     name: Scientific worker syntax checks
