@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { RotateCcw, Sparkles, RotateCw } from "lucide-react";
 import "./molecule-3d-viewer.css";
+import "./molecule-3d-viewer.css";
 
 export type Molecule3DViewerProps = {
   receptorData?: string;
