@@ -18,7 +18,7 @@ export default function CandidateDossier(){
  const candidates=useMemo(()=>((data?.compounds??[]) as Row[]).filter(c=>programmeId==="all"||c.programme_id===programmeId),[data,programmeId]);
  const selected=candidates.find(c=>c.id===compoundId)||candidates[0],programme=data?.programmes?.find((p:Row)=>p.id===selected?.programme_id);
  const scoped=(key:string)=>((data?.[key]??[]) as Row[]).filter(x=>x.programme_id===selected?.programme_id);
- const evidence=scoped("evidence"),experiments=scoped("experiments"),screening=scoped("screening");
+ const evidence=scoped("evidence"),experiments=scoped("experiments"),screening=((data?.screening??[]) as Row[]).filter(x=>x.compound_id===selected?.id || (x.compound_id==null && x.programme_id===selected?.programme_id));
  const observations=scoped("observations").filter((x:Row)=>!x.compound_id||x.compound_id===selected?.id);
  const assessments=((data?.assessments??[]) as Row[]).filter(x=>x.compound_id===selected?.id);
  const relationships=((data?.relationships??[]) as Row[]).filter(x=>(x.source_type==="compound"&&x.source_id===selected?.id)||(x.target_type==="compound"&&x.target_id===selected?.id));
