@@ -10,6 +10,8 @@ import { RecordDeleteButton } from "@/components/record-delete-button";
 import { getActiveProgrammePreference } from "@/app/actions/workspace-preferences";
 import {
   createDiseaseInvestigation,
+  updateDiseaseInvestigation,
+  listDiseaseProgrammeOptions,
   deleteDiseaseInvestigation,
   importDiseaseInvestigations,
   listDiseaseInvestigations,
@@ -71,6 +73,10 @@ export function DiseaseIntelligenceModule() {
   const [remoteRecords, setRemoteRecords] = useState<DiseaseInvestigation[] | null>(null);
   const [remoteIds, setRemoteIds] = useState<Set<string>>(new Set());
   const [form, setForm] = useState(initialForm);
+  const [programmes, setProgrammes] = useState<Array<{id:string;name:string}>>([]);
+  const [selectedProgrammeIds, setSelectedProgrammeIds] = useState<string[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [programmeIdsByRecord, setProgrammeIdsByRecord] = useState<Record<string,string[]>>({});
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("");
@@ -87,7 +93,9 @@ export function DiseaseIntelligenceModule() {
       setNotice(result.message ?? "The requested disease investigation action failed.");
       return false;
     }
-    const mapped = (result.records as unknown as RemoteRecord[]).map(fromRemote);
+    const rawRecords = result.records as unknown as Array<RemoteRecord & { programme_ids?: string[]; programme_id?: string | null }>;
+    const mapped = rawRecords.map(fromRemote);
+    setProgrammeIdsByRecord(Object.fromEntries(rawRecords.map(record => [record.id, record.programme_ids || (record.programme_id ? [record.programme_id] : [])])));
     setRemoteRecords(mapped);
     setRemoteIds(new Set(mapped.map(record => record.id)));
     return true;
@@ -105,6 +113,7 @@ export function DiseaseIntelligenceModule() {
       void refreshRemote(selected);
     };
     window.addEventListener("markos-active-programme-change", onProgrammeChange);
+    void listDiseaseProgrammeOptions().then(result => { if (result.ok) setProgrammes(result.programmes as Array<{id:string;name:string}>); });
     void getActiveProgrammePreference().then(result => {
       if (!live || programmeChangeSeen.current) return;
       if (result.ok) {
@@ -145,13 +154,19 @@ export function DiseaseIntelligenceModule() {
       setNotice("Select an Active Programme in the top navigation before saving this investigation.");
       return;
     }
-    const result = await createDiseaseInvestigation({ ...form, programmeId: activeProgrammeId });
+    const payload = { ...form, programmeId: selectedProgrammeIds[0] || activeProgrammeId, programmeIds: selectedProgrammeIds.length ? selectedProgrammeIds : [activeProgrammeId] };
+    const result = editingId ? await updateDiseaseInvestigation({ ...payload, id: editingId }) : await createDiseaseInvestigation(payload);
     setBusy(false);
     if (!result.ok) { setNotice(result.message ?? "The requested disease investigation action failed."); return; }
-    setForm(initialForm);
-    setOpen(false);
-    setNotice("Investigation saved to the MARKOS BIO research database.");
+    setForm(initialForm); setSelectedProgrammeIds([]); setEditingId(null); setOpen(false);
+    setNotice(editingId ? "Investigation and programme links updated." : "Investigation saved to the selected research programmes.");
     await refreshRemote();
+  }
+
+  function editInvestigation(record: DiseaseInvestigation) {
+    setForm({ name:record.name,disease:record.disease,pathogen:record.pathogen || "",pathogenType:record.pathogenType || "unknown",geographicScope:record.geographicScope || "",population:record.population || "",researchQuestion:record.researchQuestion || "",evidenceSummary:record.evidenceSummary || "",sourceReferences:record.sourceReferences || "",confidence:record.confidence,priority:record.priority,status:record.status });
+    setSelectedProgrammeIds(programmeIdsByRecord[record.id] || (activeProgrammeId ? [activeProgrammeId] : []));
+    setEditingId(record.id); setOpen(true);
   }
 
   async function transferLegacyRecords() {
@@ -205,8 +220,9 @@ export function DiseaseIntelligenceModule() {
       <label><Search size={15}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search disease investigations…"/></label>
     </div>
     {open && <form className="workspace-form" onSubmit={submit}>
-      <div className="workspace-form-head"><div><b>New disease investigation</b><small>Use traceable sources and distinguish evidence from assumptions.</small></div><button type="button" onClick={() => setOpen(false)}>Close</button></div>
+      <div className="workspace-form-head"><div><b>{editingId ? "Edit disease investigation" : "New disease investigation"}</b><small>Select every research programme this investigation belongs to.</small></div><button type="button" onClick={() => setOpen(false)}>Close</button></div>
       <div className="workspace-fields">
+        <fieldset className="workspace-field wide"><legend>Linked research programmes *</legend><div className="flex flex-wrap gap-3">{programmes.map(programme => <label key={programme.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedProgrammeIds.includes(programme.id)} onChange={event => setSelectedProgrammeIds(current => event.target.checked ? [...current,programme.id] : current.filter(id => id !== programme.id))}/>{programme.name}</label>)}</div></fieldset>
         <label className="workspace-field"><span>Investigation title *</span><input required value={form.name} onChange={e => setForm(p => ({...p,name:e.target.value}))} placeholder="e.g. Regional investigation of emerging respiratory pathogen"/></label>
         <label className="workspace-field"><span>Disease / syndrome *</span><input required value={form.disease} onChange={e => setForm(p => ({...p,disease:e.target.value}))} placeholder="Disease or clinical syndrome"/></label>
         <label className="workspace-field"><span>Pathogen / organism *</span><input required value={form.pathogen} onChange={e => setForm(p => ({...p,pathogen:e.target.value}))} placeholder="Name, species or provisional identifier"/></label>
@@ -221,7 +237,7 @@ export function DiseaseIntelligenceModule() {
         <label className="workspace-field"><span>Investigation status</span><select value={form.status} onChange={e => setForm(p => ({...p,status:e.target.value as DiseaseInvestigation["status"]}))}>{["proposed","under_review","active","closed"].map(x=><option key={x} value={x}>{x.replaceAll("_"," ")}</option>)}</select></label>
       </div></details>
       </div>
-      <button className="workspace-primary" type="submit" disabled={busy || !activeProgrammeReady || !activeProgrammeId}>{busy ? "Saving…" : "Save investigation to Supabase"}</button>
+      <button className="workspace-primary" type="submit" disabled={busy || !activeProgrammeReady || (!selectedProgrammeIds.length && !activeProgrammeId)}>{busy ? "Saving…" : editingId ? "Save investigation changes" : "Save investigation to selected programmes"}</button>
     </form>}
     <div className="workspace-records">
       {!ready || remoteRecords === null ? <div className="workspace-empty"><RefreshCw size={20}/><b>Loading research records…</b></div> : records.length === 0 ?
@@ -242,7 +258,7 @@ export function DiseaseIntelligenceModule() {
             {remoteIds.has(record.id) && <Link className="workspace-primary disease-next-step" href={`/targets/new?investigationId=${encodeURIComponent(record.id)}`}>Step 2: Add biological target for this disease <ArrowUpRight size={14}/></Link>}
             {!remoteIds.has(record.id) && <span className="workspace-disclaimer">Transfer this browser copy to the research database to continue to biological targets.</span>}
           </div>
-          <RecordDeleteButton recordName={record.name} disabled={busy} onDelete={async()=>{if(!remoteIds.has(record.id)){remove("diseaseInvestigations",record.id);return {ok:true};}return await deleteDiseaseInvestigation(record.id);}} onError={message=>setNotice(message)} onDeleted={()=>{setNotice("Investigation deleted.");void refreshRemote();}}/>
+          <button type="button" className="workspace-primary" onClick={() => editInvestigation(record)}>Open / edit</button><RecordDeleteButton recordName={record.name} disabled={busy} onDelete={async()=>{if(!remoteIds.has(record.id)){remove("diseaseInvestigations",record.id);return {ok:true};}return await deleteDiseaseInvestigation(record.id);}} onError={message=>setNotice(message)} onDeleted={()=>{setNotice("Investigation deleted.");void refreshRemote();}}/>
         </article>)
       }
     </div>
