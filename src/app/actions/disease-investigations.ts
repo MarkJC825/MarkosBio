@@ -19,6 +19,7 @@ export type DiseaseInvestigationInput = {
   status?: string;
   createdAt?: string;
   programmeId?: string;
+  programmeIds?: string[];
   scenarioKey?: string;
 };
 
@@ -70,10 +71,21 @@ export async function listDiseaseInvestigations(programmeId?: string) {
       .eq("id", selectedProgrammeId).eq("organisation_id", c.organisationId).maybeSingle();
     if (programmeError || !programme) return { ok: false as const, message: "The selected programme is not available in this workspace." };
   }
-  let query = c.supabase.from("disease_investigations").select("*").eq("organisation_id", c.organisationId);
+  const associationTable = c.supabase.from("disease_investigation_programmes" as never) as unknown as {
+    select: (columns: string) => {
+      eq: (column: string, value: string) => { order: (column: string, options: { ascending: boolean }) => Promise<{ data: unknown[] | null; error: unknown }> };
+      order: (column: string, options: { ascending: boolean }) => Promise<{ data: unknown[] | null; error: unknown }>;
+    }
+  };
+  let query = associationTable.select("*, disease_investigations!inner(*)").eq("organisation_id", c.organisationId);
   if (selectedProgrammeId && selectedProgrammeId !== "all") query = query.eq("programme_id", selectedProgrammeId);
   const { data, error } = await query.order("created_at", { ascending: false });
   if (error) return { ok: false as const, message: "Could not load disease investigations from Supabase." };
+  const unique = new Map<string, unknown>();
+  for (const row of (data ?? []) as Array<{ disease_investigations: { id: string } }>) {
+    if (row.disease_investigations?.id) unique.set(row.disease_investigations.id, row.disease_investigations);
+  }
+  return { ok: true as const, records: [...unique.values()] };
   return { ok: true as const, records: data ?? [] };
 }
 
@@ -84,10 +96,12 @@ export async function createDiseaseInvestigation(input: DiseaseInvestigationInpu
   const { data: preference, error: preferenceError } = await (c.supabase as any).from("user_workspace_preferences")
     .select("active_programme_id").eq("user_id", c.user.id).eq("organisation_id", c.organisationId).maybeSingle();
   if (preferenceError) return { ok: false as const, message: "Could not resolve the active programme. Nothing was saved." };
-  const programmeId = input.programmeId || preference?.active_programme_id || null;
-  if (!programmeId) return { ok: false as const, message: "Select an Active Programme before saving this investigation. This record must be linked to a programme." };
-  const { data: programme, error: programmeError } = await c.supabase.from("programmes").select("id").eq("id", programmeId).eq("organisation_id", c.organisationId).maybeSingle();
-  if (programmeError || !programme) return { ok: false as const, message: "The selected programme is not available in this workspace. Nothing was saved." };
+  const requestedProgrammeIds = [...new Set((input.programmeIds?.length ? input.programmeIds : [input.programmeId || preference?.active_programme_id || ""]).filter(Boolean))];
+  if (!requestedProgrammeIds.length) return { ok: false as const, message: "Select at least one research programme before saving this investigation." };
+  if (requestedProgrammeIds.length > 20) return { ok: false as const, message: "An investigation can be linked to a maximum of 20 programmes." };
+  const { data: programmes, error: programmeError } = await c.supabase.from("programmes").select("id").eq("organisation_id", c.organisationId).in("id", requestedProgrammeIds);
+  if (programmeError || !programmes || programmes.length !== requestedProgrammeIds.length) return { ok: false as const, message: "One or more selected programmes are unavailable in this workspace. Nothing was saved." };
+  const programmeId = input.programmeId && requestedProgrammeIds.includes(input.programmeId) ? input.programmeId : requestedProgrammeIds[0];
   const table = c.supabase.from("disease_investigations" as never) as unknown as {
     insert: (row: Record<string, unknown>) => {
       select: (columns: string) => { single: () => Promise<{ data: unknown; error: unknown }> }
@@ -96,7 +110,16 @@ export async function createDiseaseInvestigation(input: DiseaseInvestigationInpu
   const { data, error } = await table.insert({
     ...mapInput({ ...input, programmeId }), organisation_id: c.organisationId, created_by: c.user.id,
   }).select("*").single();
-  if (error) return { ok: false as const, message: "Could not save the investigation. Check your workspace permissions and field values." };
+  if (error || !data) return { ok: false as const, message: "Could not save the investigation. Check your workspace permissions and field values." };
+  const associationRows = requestedProgrammeIds.map(selectedId => ({
+    organisation_id: c.organisationId, disease_investigation_id: (data as { id: string }).id,
+    programme_id: selectedId, created_by: c.user.id,
+  }));
+  const { error: associationError } = await (c.supabase as any).from("disease_investigation_programmes").insert(associationRows);
+  if (associationError) {
+    await c.supabase.from("disease_investigations").delete().eq("id", (data as { id: string }).id).eq("organisation_id", c.organisationId);
+    return { ok: false as const, message: "The investigation could not be linked to every selected programme. The incomplete save was rolled back; please retry." };
+  }
   revalidatePath("/disease-intelligence");
   return { ok: true as const, record: data };
 }
