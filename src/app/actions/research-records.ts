@@ -34,7 +34,7 @@ const TABLES: Record<RegistryKey, { table: string; fields: Record<string, string
   },
   experiments: {
     table: "experiments",
-    fields: { programmeId: "programme_id", name: "name", type: "experiment_type", protocolId: "protocol_record_id", protocol: "protocol_name", protocolName: "protocol_name", protocolVersion: "protocol_version", system: "biological_system", controls: "controls", conditions: "conditions", replicates: "replicate_design", status: "status", result: "result_summary", limitations: "limitations", deviations: "deviations", date: "performed_on" },
+    fields: { programmeId: "programme_id", name: "name", type: "experiment_type", protocolId: "protocol_record_id", protocol: "protocol_name", protocolName: "protocol_name", protocolVersion: "protocol_version", system: "biological_system", controls: "controls", conditions: "conditions", replicates: "replicate_design", status: "status", result: "result_summary", limitations: "limitations", deviations: "deviations", date: "performed_on", sampleManifest: "sample_manifest" },
     required: ["name", "type"],
     path: "/experiments",
   },
@@ -59,7 +59,7 @@ function toDatabase(key: RegistryKey, input: InputRecord) {
     const value = input[source];
     if (value === undefined || value === "") continue;
     if (value === null) { output[target] = null; continue; }
-    if (["controls", "conditions", "replicates", "parameters", "evidenceSummary"].includes(source)) {
+    if (["controls", "conditions", "replicates", "parameters", "evidenceSummary", "sampleManifest"].includes(source)) {
       output[target] = typeof value === "string" ? { text: value } : value;
     } else if (["knownLiabilities", "unresolvedQuestions"].includes(source)) {
       output[target] = Array.isArray(value) ? value : String(value).split("\n").map(item => item.trim()).filter(Boolean);
