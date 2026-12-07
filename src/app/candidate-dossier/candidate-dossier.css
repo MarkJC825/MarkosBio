@@ -58,3 +58,13 @@
     color: #0f172a !important;
   }
 }
+
+@media print{
+ .dossier-page details{display:block!important;break-inside:auto}
+ .dossier-page details:not([open])>:not(summary){display:block!important}
+ .dossier-page details>summary{font-weight:700!important}
+ .dossier-page pre{max-height:none!important;overflow:visible!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important;font-size:7pt!important}
+ .dossier-page table{width:100%!important;border-collapse:collapse!important;font-size:7pt!important}
+ .dossier-page th,.dossier-page td{border:1px solid #cbd5e1!important;padding:3px!important;color:#111!important}
+ .dossier-page .dossier-section details{break-inside:auto}
+}
