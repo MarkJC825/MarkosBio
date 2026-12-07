@@ -61,7 +61,7 @@ export async function getResearchPortfolioReport(){
   const biologicalIds=new Set([...directBiologicalIds,...linkedBiologicalIds]);
   for(const b of rows("biological_records"))if(b.target_id&&targetIds.has(String(b.target_id)))biologicalIds.add(String(b.id));
   const count=(table:string)=>programmeRows(table).length;
-  return{id:p.id,name:p.name,diseaseArea:p.disease_area,stage:p.discovery_stage,status:p.status,counts:{
+  return{id:p.id,name:p.name,diseaseArea:p.disease_area,stage:p.discovery_stage,status:p.status,records:{vaccineResearch:programmeRows("vaccine_research_records"),immunoinformatics:programmeRows("immunoinformatics_analyses"),diagnostics:programmeRows("diagnostic_research_records"),screeningJobs:programmeRows("screening_jobs"),experiments:programmeRows("experiments"),assayObservations:programmeRows("assay_results"),evidenceSources:programmeRows("evidence_sources"),candidateAssessments:programmeRows("candidate_assessments")},counts:{
    diseaseInvestigations:rows("disease_investigations").filter(r=>diseaseIds.has(String(r.id))).length,
    biologicalRecords:rows("biological_records").filter(r=>biologicalIds.has(String(r.id))).length,
    pathogenVariants:rows("pathogen_variants").filter(r=>diseaseIds.has(String(r.disease_investigation_id))).length,
