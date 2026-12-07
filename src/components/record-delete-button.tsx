@@ -4,10 +4,11 @@ import { useState } from "react";
 import { Trash2, X } from "lucide-react";
 
 type DeleteResult = { ok: boolean; message?: string };
-export function RecordDeleteButton({ recordName, onDelete, onDeleted, onError, disabled = false }: {
+export function RecordDeleteButton({ recordName, onDelete, onDeleted, onError, disabled = false, confirmMessage }: {
   recordName: string;
   onDelete: () => Promise<DeleteResult>;
-  onDeleted?: () => void;
+  onDeleted?: (result: DeleteResult) => void;
+  confirmMessage?: string;
   onError?: (message: string) => void;
   disabled?: boolean;
 }) {
@@ -23,7 +24,7 @@ export function RecordDeleteButton({ recordName, onDelete, onDeleted, onError, d
         return;
       }
       setOpen(false);
-      onDeleted?.();
+      onDeleted?.(result);
     } catch {
       onError?.("Deletion could not be completed. Please try again.");
     } finally {
@@ -37,10 +38,10 @@ export function RecordDeleteButton({ recordName, onDelete, onDeleted, onError, d
         <button type="button" className="record-delete-close" onClick={() => setOpen(false)} disabled={busy} aria-label="Close"><X size={16}/></button>
         <div className="record-delete-icon"><Trash2 size={19}/></div>
         <h2 id="record-delete-title">Delete {recordName}?</h2>
-        <p>This permanently deletes the programme and its linked research records and stored files. The NOVA-26 demonstration is protected.</p>
+        <p>{confirmMessage ?? "This permanently deletes this research record and its linked data. This action cannot be undone."}</p>
         <div className="record-delete-actions">
           <button type="button" className="record-delete-cancel" onClick={() => setOpen(false)} disabled={busy}>Cancel</button>
-          <button type="button" className="record-delete-confirm" onClick={() => void confirmDelete()} disabled={busy}>{busy ? "Deleting…" : "Delete record"}</button>
+          <button type="button" className="record-delete-confirm" onClick={() => void confirmDelete()} disabled={busy}>{busy ? "Deleting…" : "Delete permanently"}</button>
         </div>
       </section>
     </div>}
