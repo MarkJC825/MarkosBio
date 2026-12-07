@@ -49,24 +49,32 @@ export async function listScientificCandidates() {
   return {ok:true as const,candidates,targets:b.data??[],compounds:enrichedCompounds};
 }
 
-export async function createScientificCandidate(input:{compoundId:string;targetId:string;programmeId?:string;candidateType:"small_molecule"|"natural_product"|"peptide"|"vaccine"|"biologic";label?:string;status?:"identified"|"preliminary_hit"|"confirmed_hit"|"lead_candidate"|"under_optimisation"|"on_hold"|"rejected"|"advanced"}) {
+export async function createScientificCandidate(input:{compoundId?:string;targetId?:string;programmeId?:string;candidateType:"small_molecule"|"natural_product"|"peptide"|"vaccine"|"biologic";label?:string;status?:"identified"|"preliminary_hit"|"confirmed_hit"|"lead_candidate"|"under_optimisation"|"on_hold"|"rejected"|"advanced"}) {
  const c=await context(); if("error"in c)return {ok:false as const,message:c.error};
  if(!writable.includes(c.role))return {ok:false as const,message:"Your workspace role cannot create candidates."};
- if(!input.compoundId||!input.targetId)return {ok:false as const,message:"Select both a registered compound and target."};
+ const label=input.label?.trim()||"";
+ if(!input.compoundId&&!label)return {ok:false as const,message:"Provide a candidate name or select a registered compound. A biological target is optional."};
  const [compound,target]=await Promise.all([
- c.supabase.from("compounds").select("*").eq("id",input.compoundId).eq("organisation_id",c.organisationId).maybeSingle(),
- c.supabase.from("targets").select("id,programme_id,preferred_name").eq("id",input.targetId).eq("organisation_id",c.organisationId).maybeSingle()]);
- if(!compound.data||!target.data)return {ok:false as const,message:"Compound and target must belong to this workspace."};
- const programmeId=input.programmeId||compound.data.programme_id||target.data.programme_id||null;
- if(compound.data.programme_id&&target.data.programme_id&&compound.data.programme_id!==target.data.programme_id)return {ok:false as const,message:"Compound and target belong to different programmes."};
+  input.compoundId?c.supabase.from("compounds").select("*").eq("id",input.compoundId).eq("organisation_id",c.organisationId).maybeSingle():Promise.resolve({data:null,error:null}),
+  input.targetId?c.supabase.from("targets").select("id,programme_id,preferred_name").eq("id",input.targetId).eq("organisation_id",c.organisationId).maybeSingle():Promise.resolve({data:null,error:null})
+ ]);
+ if(input.compoundId&&(!compound.data||compound.error))return {ok:false as const,message:"The selected compound is unavailable in this workspace."};
+ if(input.targetId&&(!target.data||target.error))return {ok:false as const,message:"The selected target is unavailable in this workspace."};
+ const compoundProgramme=compound.data?.programme_id??null;
+ const targetProgramme=target.data?.programme_id??null;
+ if(compoundProgramme&&targetProgramme&&compoundProgramme!==targetProgramme)return {ok:false as const,message:"The selected compound and target belong to different programmes."};
+ const programmeId=input.programmeId||compoundProgramme||targetProgramme||null;
+ const candidateLabel=label||compound.data?.preferred_name||"Uncharacterised candidate";
+ const candidateKey=compound.data?.inchikey||compound.data?.id||("unresolved:"+globalThis.crypto.randomUUID());
+ const snapshot=compound.data?{compound_id:compound.data.id,preferred_name:compound.data.preferred_name,smiles:compound.data.canonical_smiles||compound.data.submitted_smiles,inchikey:compound.data.inchikey}:{compound_id:null,identity_status:"not_yet_assigned",researcher_supplied_label:candidateLabel};
  const {data,error}=await c.supabase.from("scientific_candidates").insert({
- organisation_id:c.organisationId,created_by:c.user.id,programme_id:programmeId,target_id:input.targetId,source_compound_id:input.compoundId,
- candidate_type:input.candidateType,candidate_key:compound.data.inchikey||compound.data.id,label:input.label||compound.data.preferred_name,
- prioritisation_method:"researcher_curated",prioritisation_explanation:"Promoted from the compound registry; evidence fields remain unassessed until supported by linked records.",
- evidence_class:"unassessed",review_status:"pending",status:input.status||"identified",
- source_snapshot:{compound_id:compound.data.id,preferred_name:compound.data.preferred_name,smiles:compound.data.canonical_smiles||compound.data.submitted_smiles,inchikey:compound.data.inchikey}
+  organisation_id:c.organisationId,created_by:c.user.id,programme_id:programmeId,target_id:input.targetId||null,source_compound_id:input.compoundId||null,
+  candidate_type:input.candidateType,candidate_key:candidateKey,label:candidateLabel,
+  prioritisation_method:"researcher_curated",
+  prioritisation_explanation:compound.data?"Promoted from the compound registry; biological target association may be assigned later. Evidence remains unassessed until supported by linked records.":"Registered as an unresolved candidate hypothesis. Compound identity and/or target association remain to be established; no identity or mechanism has been inferred.",
+  evidence_class:"unassessed",review_status:"pending",status:input.status||"identified",source_snapshot:snapshot
  }).select("*").single();
- if(error||!data)return {ok:false as const,message:"Candidate could not be created. Check that it has not already been registered."};
+ if(error||!data)return {ok:false as const,message:"Candidate could not be created. Check for a duplicate or conflicting candidate record."};
  revalidatePath("/scientific-candidates");return {ok:true as const,candidate:data};
 }
 
