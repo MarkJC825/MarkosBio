@@ -182,7 +182,16 @@ export async function POST(request: Request) {
       }, { status: 500 });
     }
     const indexedCount = Number(indexedRows) || 0;
-    return NextResponse.json({ ...payload, persistence: { screening_job_id: job.id, screening_results: indexedCount, execution_source: "executed_in_markos_bio", artifacts: artifactManifest, manifest_error: manifestError?.message ?? null } }, { status: 200 });
+    if (!artifactManifest.complete || manifestError) {
+      return NextResponse.json({
+        error: "Docking completed and ranked results were saved, but one or more reproducibility files could not be archived. The run remains in Docking History; retry artifact archiving before treating it as fully reproducible.",
+        job_id: job.id,
+        artifacts: artifactManifest,
+        manifest_error: manifestError?.message ?? null,
+        screening_results: indexedCount
+      }, { status: 500 });
+    }
+    return NextResponse.json({ ...payload, persistence: { screening_job_id: job.id, screening_results: indexedCount, execution_source: "executed_in_markos_bio", artifacts: artifactManifest } }, { status: 200 });
   } catch {
     return NextResponse.json({
       error: "Docking request timed out or the engine could not be reached. Check job status before retrying; do not blindly resubmit."
