@@ -38,9 +38,36 @@ export async function listScientificCandidates() {
       lipinski_status:lipinski.status??x.lipinski_rule_of_five??"not_assessed"};
   });
   const compoundById=new Map(enrichedCompounds.map(x=>[String(x.id),x]));
-  const candidates=(a.data??[]).map((candidate:Record<string,unknown>)=>{
+  // Docking runs are independent scientific records. Link them to candidates by the
+  // exact organisation + compound + target tuple; never infer a match by name alone.
+  const candidateRows=(a.data??[]) as Array<Record<string,unknown>>;
+  const compoundIds=[...new Set(candidateRows.map(x=>String(x.source_compound_id||"")).filter(Boolean))];
+  const targetIds=[...new Set(candidateRows.map(x=>String(x.target_id||"")).filter(Boolean))];
+  const {data:dockingRuns,error:dockingError}=compoundIds.length&&targetIds.length
+    ? await db.from("screening_jobs")
+        .select("id,organisation_id,programme_id,target_id,compound_id,name,status,method,engine_name,engine_version,top_affinity_kcal,ranked_modes,parameters,docking_configuration,structure_accession,receptor_chain,runtime_seconds,created_at,completed_at,archived_at")
+        .eq("organisation_id",c.organisationId)
+        .eq("method","molecular_docking")
+        .eq("status","completed")
+        .in("compound_id",compoundIds)
+        .in("target_id",targetIds)
+        .order("completed_at",{ascending:false,nullsFirst:false})
+        .order("created_at",{ascending:false})
+    : {data:[],error:null};
+  if(dockingError)return {ok:false as const,message:"Could not load linked docking evidence for candidates.",candidates:[],targets:[],compounds:[]};
+  const latestDockingByPair=new Map<string,Record<string,unknown>>();
+  for(const run of dockingRuns??[]){
+    const key=String(run.compound_id)+":"+String(run.target_id);
+    if(!latestDockingByPair.has(key))latestDockingByPair.set(key,run as Record<string,unknown>);
+  }
+  const candidates=candidateRows.map((candidate:Record<string,unknown>)=>{
     const compound=compoundById.get(String(candidate.source_compound_id));
+    const pairKey=String(candidate.source_compound_id||"")+":"+String(candidate.target_id||"");
+    const latestDocking= candidate.source_compound_id&&candidate.target_id ? latestDockingByPair.get(pairKey)??null : null;
     return {...candidate,
+      docking_affinity_kcal:candidate.docking_affinity_kcal??latestDocking?.top_affinity_kcal??null,
+      docking_evidence_source:candidate.docking_affinity_kcal!=null?"candidate_record":latestDocking?"linked_screening_job":null,
+      latest_docking_run:latestDocking,
       molecular_weight:candidate.molecular_weight??compound?.molecular_weight??null,
       clogp:candidate.clogp??compound?.clogp??null,
       tpsa:candidate.tpsa??compound?.tpsa??null,
