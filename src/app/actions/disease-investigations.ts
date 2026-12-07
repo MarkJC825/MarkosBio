@@ -141,6 +141,45 @@ export async function createDiseaseInvestigation(input: DiseaseInvestigationInpu
   return { ok: true as const, record: data };
 }
 
+export async function listDiseaseProgrammeOptions() {
+  const c = await context();
+  if ("error" in c) return { ok: false as const, message: c.error };
+  const { data, error } = await c.supabase.from("programmes").select("id,name")
+    .eq("organisation_id", c.organisationId).order("name", { ascending: true });
+  if (error) return { ok: false as const, message: "Could not load research programmes." };
+  return { ok: true as const, programmes: data ?? [] };
+}
+
+export async function updateDiseaseInvestigation(input: DiseaseInvestigationInput & { id: string }) {
+  if (!input.id || !input.name?.trim() || !input.disease?.trim()) return { ok: false as const, message: "Investigation ID, title and disease are required." };
+  const c = await context();
+  if ("error" in c) return { ok: false as const, message: c.error };
+  const requested = [...new Set((input.programmeIds ?? []).filter(Boolean))];
+  if (!requested.length || requested.length > 20) return { ok: false as const, message: "Select between 1 and 20 research programmes." };
+  const { data: programmes, error: programmeError } = await c.supabase.from("programmes").select("id")
+    .eq("organisation_id", c.organisationId).in("id", requested);
+  if (programmeError || !programmes || programmes.length !== requested.length) return { ok: false as const, message: "One or more selected programmes are not available in this workspace." };
+  const primaryProgrammeId = input.programmeId && requested.includes(input.programmeId) ? input.programmeId : requested[0];
+  const { data: existing, error: existingError } = await c.supabase.from("disease_investigations").select("id")
+    .eq("id", input.id).eq("organisation_id", c.organisationId).maybeSingle();
+  if (existingError || !existing) return { ok: false as const, message: "Investigation not found or access denied." };
+  const { data: updated, error: updateError } = await (c.supabase as any).from("disease_investigations")
+    .update({ ...mapInput({ ...input, programmeId: primaryProgrammeId }), updated_at: new Date().toISOString() })
+    .eq("id", input.id).eq("organisation_id", c.organisationId).select("*").maybeSingle();
+  if (updateError || !updated) return { ok: false as const, message: "Investigation details could not be updated." };
+  const { error: linkError } = await (c.supabase as any).from("disease_investigation_programmes")
+    .upsert(requested.map(programme_id => ({ organisation_id: c.organisationId, disease_investigation_id: input.id, programme_id, created_by: c.user.id })),
+      { onConflict: "disease_investigation_id,programme_id", ignoreDuplicates: true });
+  if (linkError) return { ok: false as const, message: "Investigation details were updated, but its programme links could not all be saved. An administrator should reconcile its links." };
+  const { error: removeError } = await (c.supabase as any).from("disease_investigation_programmes")
+    .delete().eq("organisation_id", c.organisationId).eq("disease_investigation_id", input.id).not("programme_id", "in", "(" + requested.join(",") + ")");
+  if (removeError) return { ok: false as const, message: "Investigation and added programme links were saved, but removed programme links could not be cleared. An administrator should reconcile its links." };
+  revalidatePath("/disease-intelligence");
+  revalidatePath("/targets");
+  revalidatePath("/biological-intelligence");
+  return { ok: true as const, record: updated };
+}
+
 export async function deleteDiseaseInvestigation(id: string) {
   const c = await context();
   if ("error" in c) return { ok: false as const, message: c.error };
