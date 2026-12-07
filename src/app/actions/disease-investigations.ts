@@ -71,22 +71,39 @@ export async function listDiseaseInvestigations(programmeId?: string) {
       .eq("id", selectedProgrammeId).eq("organisation_id", c.organisationId).maybeSingle();
     if (programmeError || !programme) return { ok: false as const, message: "The selected programme is not available in this workspace." };
   }
-  const associationTable = c.supabase.from("disease_investigation_programmes" as never) as unknown as {
-    select: (columns: string) => {
-      eq: (column: string, value: string) => { order: (column: string, options: { ascending: boolean }) => Promise<{ data: unknown[] | null; error: unknown }> };
-      order: (column: string, options: { ascending: boolean }) => Promise<{ data: unknown[] | null; error: unknown }>;
-    }
-  };
-  let query = associationTable.select("*, disease_investigations!inner(*)").eq("organisation_id", c.organisationId);
-  if (selectedProgrammeId && selectedProgrammeId !== "all") query = query.eq("programme_id", selectedProgrammeId);
-  const { data, error } = await query.order("created_at", { ascending: false });
-  if (error) return { ok: false as const, message: "Could not load disease investigations from Supabase." };
-  const unique = new Map<string, unknown>();
-  for (const row of (data ?? []) as Array<{ disease_investigations: { id: string } }>) {
-    if (row.disease_investigations?.id) unique.set(row.disease_investigations.id, row.disease_investigations);
+  const db = c.supabase as any;
+  let linkQuery = db.from("disease_investigation_programmes")
+    .select("disease_investigation_id,programme_id")
+    .eq("organisation_id", c.organisationId);
+  if (selectedProgrammeId && selectedProgrammeId !== "all") linkQuery = linkQuery.eq("programme_id", selectedProgrammeId);
+  const { data: links, error: linkError } = await linkQuery;
+  if (linkError) return { ok: false as const, message: "Could not load investigation programme links." };
+  const programmeIdsByInvestigation = new Map<string, string[]>();
+  for (const link of (links ?? []) as Array<{ disease_investigation_id: string; programme_id: string }>) {
+    const existing = programmeIdsByInvestigation.get(link.disease_investigation_id) ?? [];
+    existing.push(link.programme_id);
+    programmeIdsByInvestigation.set(link.disease_investigation_id, existing);
   }
-  return { ok: true as const, records: [...unique.values()] };
-  return { ok: true as const, records: data ?? [] };
+  const investigationIds = [...programmeIdsByInvestigation.keys()];
+  const { data: linkedRecords, error: recordsError } = investigationIds.length
+    ? await c.supabase.from("disease_investigations").select("*")
+        .eq("organisation_id", c.organisationId).in("id", investigationIds)
+    : { data: [], error: null };
+  if (recordsError) return { ok: false as const, message: "Could not load disease investigations from Supabase." };
+  const records = (linkedRecords ?? []).map(record => ({
+    ...record,
+    programme_ids: programmeIdsByInvestigation.get(record.id) ?? [],
+  }));
+  if (!selectedProgrammeId || selectedProgrammeId === "all") {
+    const { data: unlinked, error: unlinkedError } = await c.supabase.from("disease_investigations")
+      .select("*").eq("organisation_id", c.organisationId).is("programme_id", null);
+    if (unlinkedError) return { ok: false as const, message: "Could not load unassigned investigations." };
+    for (const record of unlinked ?? []) {
+      if (!records.some(existing => existing.id === record.id)) records.push({ ...record, programme_ids: [] });
+    }
+  }
+  records.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  return { ok: true as const, records };
 }
 
 export async function createDiseaseInvestigation(input: DiseaseInvestigationInput) {
