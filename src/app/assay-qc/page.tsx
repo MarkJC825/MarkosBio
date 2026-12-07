@@ -7,6 +7,7 @@ import type {AssayObservation} from "@/components/demo-provider";
 import {listAssayObservations} from "@/app/actions/assay-results";
 import {listResearchRecords} from "@/app/actions/research-records";
 import "./assay-qc.css";
+import {WorkspaceShell} from "@/components/workspace-modules";
 type Group={key:string;experimentId:string;readout:string;unit:string;conditions:string;positive:number[];negative:number[];vehicle:number[];blank:number[]};
 function sampleSd(v:number[]){if(v.length<2)return NaN;const m=v.reduce((a,b)=>a+b,0)/v.length;return Math.sqrt(v.reduce((s,x)=>s+(x-m)**2,0)/(v.length-1));}
 function mean(v:number[]){return v.length?v.reduce((a,b)=>a+b,0)/v.length:NaN;}
