@@ -11,6 +11,7 @@ import { listDiseaseInvestigations } from "@/app/actions/disease-investigations"
 import { getActiveProgrammePreference } from "@/app/actions/workspace-preferences";
 import { createBiologicalRecord, listBiologicalRecords, deleteBiologicalRecord } from "@/app/actions/biological-records";
 import { RecordDeleteButton } from "@/components/record-delete-button";
+import { useActiveWorkspace } from "@/components/active-workspace-context";
 const Molecule3DViewer = dynamic(() => import("@/components/visualizers/Molecule3DViewer"), { ssr: false, loading: () => <div className="molecule-viewer-loading">Loading 3D protein structure…</div> });
 
 type Investigation = { id:string; name:string; disease:string; pathogen:string|null; pathogen_type:string; };
@@ -24,6 +25,7 @@ const emptyForm:TargetForm={name:"",gene:"",organism:"",targetClass:"protein",ra
 export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigationId?:string}) {
   const [investigations,setInvestigations]=useState<Investigation[]>([]);
   const [investigationId,setInvestigationId]=useState(initialInvestigationId);
+  const { activeProgrammeId, activeInvestigationId, activeTargetId, hydrated: workspaceHydrated, setSelection, setWorkspaceContext } = useActiveWorkspace();
   const [targets,setTargets]=useState<TargetRow[]>([]);
   const [records,setRecords]=useState<BioRecord[]>([]);
   const [form,setForm]=useState<TargetForm>(emptyForm);
@@ -52,8 +54,10 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
       const nextInvestigations = d.records as Investigation[];
       setInvestigations(nextInvestigations);
       if (selectDefault) {
-        const requested = hasExplicitInvestigation.current ? initialInvestigationId : "";
-        setInvestigationId(requested && nextInvestigations.some(item => item.id === requested) ? requested : nextInvestigations[0]?.id ?? "");
+        const requested = hasExplicitInvestigation.current ? initialInvestigationId : activeInvestigationId;
+        const selected = requested && nextInvestigations.some(item => item.id === requested) ? requested : nextInvestigations[0]?.id ?? "";
+        setInvestigationId(selected);
+        setWorkspaceContext({ activeInvestigationId: selected, activeTargetId: "" });
         hasExplicitInvestigation.current = false;
       }
     } else {
@@ -72,20 +76,26 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
       const selected = (event as CustomEvent<string>).detail;
       const programmeId = typeof selected === "string" ? selected : "";
       setInvestigationId("");
+      setSelection("activeInvestigationId", "");
+      setSelection("activeTargetId", "");
       hasExplicitInvestigation.current = false;
       setLoading(true);
       void refresh(programmeId || "all", true);
     };
     window.addEventListener("markos-active-programme-change", onProgrammeChange);
-    void getActiveProgrammePreference().then(result => {
+    if (workspaceHydrated) {
+      void refresh(activeProgrammeId || "all", true);
+    } else void getActiveProgrammePreference().then(result => {
       if (!live) return;
       if (result.ok) void refresh(result.programmeId || "all", true);
       else { setNotice(result.message ?? "Could not resolve the active programme."); setLoading(false); }
     }).catch(() => { if (live) { setNotice("Could not resolve the active programme."); setLoading(false); } });
     return () => { live = false; refreshSequence.current += 1; window.removeEventListener("markos-active-programme-change", onProgrammeChange); };
-  }, [initialInvestigationId]);
+  }, [initialInvestigationId, workspaceHydrated, activeProgrammeId]);
 
   const selectedInvestigation=investigations.find(x=>x.id===investigationId);
+  useEffect(() => { if (investigationId !== activeInvestigationId) setSelection("activeInvestigationId", investigationId); }, [investigationId, activeInvestigationId, setSelection]);
+  useEffect(() => { if (activeTargetId && targets.some(target => target.id === activeTargetId && target.disease_investigation_id === investigationId)) { setTargetId(activeTargetId); setSavedTarget(targets.find(target => target.id === activeTargetId) ?? null); } else if (activeTargetId) { setSelection("activeTargetId", ""); } }, [activeTargetId, targets, investigationId, setSelection]);
   const linkedTargets=targets.filter(x=>x.disease_investigation_id===investigationId);
   const sequenceSummary=sequenceResult;
   const activeTarget=savedTarget??targets.find(x=>x.id===targetId)??null;
@@ -131,7 +141,7 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
     });
     if(!created.ok){setBusy(false);setNotice(created.message??"Could not save target.");return;}
     const target=created.record as TargetRow;
-    setTargetId(target.id);setSavedTarget(target);
+    setTargetId(target.id);setSavedTarget(target);setSelection("activeTargetId", target.id);
     const saved=await createBiologicalRecord({
       recordType:"protein_sequence",label:form.name,organism:form.organism,geneSymbol:form.gene,
       accession:form.uniprot,sourceName:form.uniprot?"UniProtKB":"Manual input",sourceVersion:"",
@@ -235,7 +245,7 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
     </section>
 
     <section className="target-panel target-record-list"><div className="target-panel-heading"><span>C</span><div><h2>Targets linked to this investigation</h2><p>Saved target records and their linked molecular evidence.</p></div></div>
-      {loading?<p>Loading target records…</p>:linkedTargets.length===0?<p>No targets linked to this investigation yet.</p>:linkedTargets.map(t=><article key={t.id}><div className="target-record-main"><b>{t.preferred_name}</b><small>{t.gene_symbol??"Gene not recorded"} · {t.organism}</small><span>{records.some(r=>r.target_id===t.id&&r.record_type==="protein_sequence")?"Sequence attached":"Sequence record missing"}</span><div className="target-linked-evidence">{records.filter(r=>r.target_id===t.id).map(r=><div className="target-evidence-row" key={r.id}><span><b>{r.label}</b><small>{r.record_type.replaceAll("_"," ")} · {r.accession??"No accession"} · SHA-256 {r.sha256.slice(0,12)}…</small></span><RecordDeleteButton recordName={r.label} disabled={busy} onDelete={()=>deleteBiologicalRecord(r.id)} onError={setNotice} onDeleted={()=>{setRecords(previous=>previous.filter(item=>item.id!==r.id));setNotice("Biological evidence record deleted.");}}/></div>)}</div></div><div className="target-record-actions"><button type="button" onClick={()=>{setTargetId(t.id);setSavedTarget(t);}}>Select for structure attachment</button><RecordDeleteButton recordName={t.preferred_name} disabled={busy} onDelete={()=>deleteResearchRecord("targets",t.id)} onError={setNotice} onDeleted={()=>{setTargets(previous=>previous.filter(item=>item.id!==t.id));setRecords(previous=>previous.filter(item=>item.target_id!==t.id));if(targetId===t.id){setTargetId("");setSavedTarget(null);}setNotice("Target deleted.");}}/></div></article>)}
+      {loading?<p>Loading target records…</p>:linkedTargets.length===0?<p>No targets linked to this investigation yet.</p>:linkedTargets.map(t=><article key={t.id}><div className="target-record-main"><b>{t.preferred_name}</b><small>{t.gene_symbol??"Gene not recorded"} · {t.organism}</small><span>{records.some(r=>r.target_id===t.id&&r.record_type==="protein_sequence")?"Sequence attached":"Sequence record missing"}</span><div className="target-linked-evidence">{records.filter(r=>r.target_id===t.id).map(r=><div className="target-evidence-row" key={r.id}><span><b>{r.label}</b><small>{r.record_type.replaceAll("_"," ")} · {r.accession??"No accession"} · SHA-256 {r.sha256.slice(0,12)}…</small></span><RecordDeleteButton recordName={r.label} disabled={busy} onDelete={()=>deleteBiologicalRecord(r.id)} onError={setNotice} onDeleted={()=>{setRecords(previous=>previous.filter(item=>item.id!==r.id));setNotice("Biological evidence record deleted.");}}/></div>)}</div></div><div className="target-record-actions"><button type="button" onClick={()=>{setTargetId(t.id);setSavedTarget(t);setSelection("activeTargetId", t.id);}}>Select for structure attachment</button><RecordDeleteButton recordName={t.preferred_name} disabled={busy} onDelete={()=>deleteResearchRecord("targets",t.id)} onError={setNotice} onDeleted={()=>{setTargets(previous=>previous.filter(item=>item.id!==t.id));setRecords(previous=>previous.filter(item=>item.target_id!==t.id));if(targetId===t.id){setTargetId("");setSavedTarget(null);}setNotice("Target deleted.");}}/></div></article>)}
     </section>
     <div className="target-utilities"><b>Utilities</b><Link href="/sequences">Standalone sequence validator</Link><Link href="/structures">Standalone structure inspector</Link><Link href="/biological-intelligence">Open target readiness hub</Link></div>
   </WorkspaceShell>;
