@@ -7,6 +7,7 @@ import {listAssayObservations,createAssayObservation,deleteAssayObservation} fro
 import {listResearchRecords,deleteResearchRecord} from "@/app/actions/research-records";
 import {RecordDeleteButton} from "@/components/record-delete-button";
 import "./assay-results.css";
+import {WorkspaceShell} from "@/components/workspace-modules";
 
 const units=["nM","µM","mM","M","% inhibition","% viability","RFU","RLU","OD450","mg/L","µg/mL","cells/mL","fold change","other"];
 const roles:[AssayObservation["controlRole"],string][]=[["test_sample","Test sample"],["positive_control","Positive control"],["negative_control","Negative control"],["vehicle_control","Vehicle control"],["blank","Blank"]];
