@@ -88,6 +88,24 @@ export function ActiveWorkspaceProvider({ children }: { children: ReactNode }) {
   }, [persist]);
 
   useEffect(() => {
+    const onSequentialNavigation = (event: MouseEvent) => {
+      const target = event.target as Element | null;
+      const anchor = target?.closest("a[href]") as HTMLAnchorElement | null;
+      if (!anchor) return;
+      const url = new URL(anchor.href, window.location.href);
+      const patch: Partial<ActiveWorkspaceState> = {};
+      let found = false;
+      for (const [param, key] of Object.entries(queryKeys)) {
+        const value = url.searchParams.get(param);
+        if (value) { patch[key] = value; found = true; }
+      }
+      if (found) setWorkspaceContext(patch);
+    };
+    document.addEventListener("click", onSequentialNavigation, true);
+    return () => document.removeEventListener("click", onSequentialNavigation, true);
+  }, [setWorkspaceContext]);
+
+  useEffect(() => {
     const applyUrlContext = () => {
       const params = new URLSearchParams(window.location.search);
       const patch: Partial<ActiveWorkspaceState> = {};
