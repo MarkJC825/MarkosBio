@@ -80,6 +80,28 @@ export async function createBiologicalRecord(input: BiologicalRecordInput) {
   return { ok: true as const, record: data };
 }
 
+export async function updateBiologicalRecord(id: string, input: BiologicalRecordInput) {
+  if (!id || !input.label?.trim() || !input.contentText || !/^[0-9a-f]{64}$/.test(input.sha256)) {
+    return { ok: false as const, message: "A record ID, label, validated content and SHA-256 fingerprint are required." };
+  }
+  const max = input.recordType === "nucleotide_sequence" ? 2000000 : input.recordType === "protein_sequence" ? 200000 : 8000000;
+  if (input.contentText.length > max) return { ok: false as const, message: "Record exceeds the supported content limit." };
+  const c = await getContext();
+  if ("error" in c) return { ok: false as const, message: c.error };
+  const { data, error } = await (c.supabase as any).from("biological_records").update({
+    record_type: input.recordType, label: input.label.trim(), organism: input.organism?.trim() || null,
+    gene_symbol: input.geneSymbol?.trim() || null, accession: input.accession?.trim() || null,
+    source_name: input.sourceName?.trim() || null, source_version: input.sourceVersion?.trim() || null,
+    source_url: input.sourceUrl?.trim() || null, disease_investigation_id: input.diseaseInvestigationId || null,
+    programme_id: input.programmeId || null, target_id: input.targetId || null, content_text: input.contentText,
+    sha256: input.sha256, validation_method: input.validationMethod, validation_summary: input.validationSummary,
+    updated_at: new Date().toISOString(),
+  }).eq("id", id).eq("organisation_id", c.organisationId).select("*").maybeSingle();
+  if (error || !data) return { ok: false as const, message: "Could not update this biological record. Check workspace permissions and linked records." };
+  revalidatePath("/biological-intelligence"); revalidatePath("/targets"); revalidatePath("/candidate-dossier");
+  return { ok: true as const, record: data };
+}
+
 export async function deleteBiologicalRecord(id: string) {
   const c = await getContext();
   if ("error" in c) return { ok: false as const, message: c.error };
