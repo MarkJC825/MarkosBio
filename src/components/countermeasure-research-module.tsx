@@ -104,7 +104,7 @@ async function saveIedb(){
   });
   const created=await createImmunoinformaticsCandidates({sourceAnalysisId:analysisId,candidates});
   setIedbBusy(false);
-  if(!created.ok){setNotice("The full IEDB analysis is saved. Candidate creation needs attention: "+(created.message??"Please retry."));return;}
+  if(!created.ok){setNotice("The full IEDB analysis is saved. Candidate creation needs attention: "+(created.message??"Please retry."));await refresh();return;}
   setNotice("IEDB analysis saved. "+created.created+" selected epitope candidate(s) linked to the scientific candidate review register.");
  }else{
   setIedbBusy(false);
