@@ -37,7 +37,7 @@ export function RecordDeleteButton({ recordName, onDelete, onDeleted, onError, d
         <button type="button" className="record-delete-close" onClick={() => setOpen(false)} disabled={busy} aria-label="Close"><X size={16}/></button>
         <div className="record-delete-icon"><Trash2 size={19}/></div>
         <h2 id="record-delete-title">Delete {recordName}?</h2>
-        <p>This action will be recorded in the audit log.</p>
+        <p>This permanently deletes the programme and its linked research records and stored files. The NOVA-26 demonstration is protected.</p>
         <div className="record-delete-actions">
           <button type="button" className="record-delete-cancel" onClick={() => setOpen(false)} disabled={busy}>Cancel</button>
           <button type="button" className="record-delete-confirm" onClick={() => void confirmDelete()} disabled={busy}>{busy ? "Deleting…" : "Delete record"}</button>
