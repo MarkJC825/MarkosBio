@@ -24,7 +24,7 @@ const emptyState: ActiveWorkspaceState = {
 };
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 const queryKeys: Record<string, keyof ActiveWorkspaceState> = {
-  programmeId: "activeProgrammeId", investigationId: "activeInvestigationId",
+  programmeId: "activeProgrammeId", activeProgrammeId: "activeProgrammeId", investigationId: "activeInvestigationId",
   targetId: "activeTargetId", candidateId: "activeCandidateId",
   experimentId: "activeExperimentId", projectId: "activeProjectId",
 };
@@ -39,27 +39,25 @@ export function ActiveWorkspaceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setWorkspaceContext = useCallback((patch: Partial<ActiveWorkspaceState>, options?: { broadcast?: boolean }) => {
-    setState(previous => {
-      const programmeChanged = patch.activeProgrammeId !== undefined && patch.activeProgrammeId !== previous.activeProgrammeId;
-      const next = {
-        ...previous,
-        ...patch,
-        ...(programmeChanged ? {
-          activeInvestigationId: patch.activeInvestigationId ?? "",
-          activeTargetId: patch.activeTargetId ?? "",
-          activeCandidateId: patch.activeCandidateId ?? "",
-          activeExperimentId: patch.activeExperimentId ?? "",
-          activeProjectId: patch.activeProjectId ?? "",
-        } : {}),
-      };
-      try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch {}
-      if (options?.broadcast !== false && typeof window !== "undefined") {
-        if (programmeChanged) window.dispatchEvent(new CustomEvent("markos-active-programme-change", { detail: next.activeProgrammeId }));
-        window.dispatchEvent(new CustomEvent("markos-workspace-context-change", { detail: next }));
-      }
-      return next;
-    });
-  }, []);
+    const programmeChanged = patch.activeProgrammeId !== undefined && patch.activeProgrammeId !== state.activeProgrammeId;
+    const next: ActiveWorkspaceState = {
+      ...state,
+      ...patch,
+      ...(programmeChanged ? {
+        activeInvestigationId: patch.activeInvestigationId ?? "",
+        activeTargetId: patch.activeTargetId ?? "",
+        activeCandidateId: patch.activeCandidateId ?? "",
+        activeExperimentId: patch.activeExperimentId ?? "",
+        activeProjectId: patch.activeProjectId ?? "",
+      } : {}),
+    };
+    setState(next);
+    try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch {}
+    if (options?.broadcast !== false && typeof window !== "undefined") {
+      if (programmeChanged) window.dispatchEvent(new CustomEvent("markos-active-programme-change", { detail: next.activeProgrammeId }));
+      window.dispatchEvent(new CustomEvent("markos-workspace-context-change", { detail: next }));
+    }
+  }, [state]);
 
   const setActiveProgrammeId = useCallback((id: string, options?: { broadcast?: boolean }) => {
     setWorkspaceContext({ activeProgrammeId: id === "all" ? "" : id }, options);
