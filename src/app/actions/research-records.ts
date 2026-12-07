@@ -240,7 +240,7 @@ export async function deleteResearchRecord(key: RegistryKey, id: string) {
   if ("error" in context) return { ok: false as const, message: context.error };
 
   if (key === "programmes") {
-    const { data, error } = await (context.supabase as any).rpc("delete_research_programme_cascade", {
+    const { data, error } = await (context.supabase as any).schema("private").rpc("delete_research_programme_cascade", {
       p_programme_id: id,
     });
     if (error) {
