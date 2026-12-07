@@ -144,16 +144,18 @@ export async function POST(request: Request) {
     if (persistError || !job) {
       return NextResponse.json({ error: "Vina completed, but the result could not be persisted. Do not treat this run as registered evidence; preserve the returned output and contact a workspace administrator.", persistence_error: persistError?.message ?? "No job row returned.", execution: payload }, { status: 500 });
     }
-    const resultRows = energies.map((entry: unknown, index: number) => {
-      const affinity = Array.isArray(entry) ? Number(entry[0]) : Number((entry as Record<string, unknown>)?.affinity ?? (entry as Record<string, unknown>)?.binding_energy);
-      const rmsd = Array.isArray(entry) ? Number(entry[1]) : Number((entry as Record<string, unknown>)?.rmsd_lb ?? (entry as Record<string, unknown>)?.rmsd);
-      return { organisation_id: organisationId, screening_job_id: job.id, compound_id: compoundId, score_name: "vina_affinity", score_value: Number.isFinite(affinity) ? affinity : null, score_unit: "kcal/mol", rank: index + 1, raw_output_reference: "screening_jobs:" + job.id, interpretation: "AutoDock Vina scoring output; not an experimentally measured binding free energy.", limitations: "Docking scores are approximate computational estimates and do not establish binding, efficacy or safety." };
-    }).filter((row: Record<string, unknown>) => row.score_value !== null);
-    if (resultRows.length) {
-      const { error: resultError } = await screeningResultTable(supabase).insert(resultRows);
-      if (resultError) return NextResponse.json({ error: "Docking run was persisted, but ranked screening result rows could not be saved.", job_id: job.id, result_error: resultError.message, execution: payload }, { status: 500 });
+    const { data: indexedRows, error: resultError } = await (supabase as any)
+      .rpc("rebuild_screening_result_rows", { p_screening_job_id: job.id });
+    if (resultError) {
+      return NextResponse.json({
+        error: "Docking run was persisted, but ranked screening result rows could not be indexed. The completed run is retained and can be recovered without rerunning Vina.",
+        job_id: job.id,
+        result_error: resultError.message,
+        execution: payload
+      }, { status: 500 });
     }
-    return NextResponse.json({ ...payload, persistence: { screening_job_id: job.id, screening_results: resultRows.length, execution_source: "executed_in_markos_bio" } }, { status: 200 });
+    const indexedCount = Number(indexedRows) || 0;
+    return NextResponse.json({ ...payload, persistence: { screening_job_id: job.id, screening_results: indexedCount, execution_source: "executed_in_markos_bio" } }, { status: 200 });
   } catch {
     return NextResponse.json({
       error: "Docking request timed out or the engine could not be reached. Check job status before retrying; do not blindly resubmit."
