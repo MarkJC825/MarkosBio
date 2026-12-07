@@ -60,7 +60,7 @@ export async function listDiseaseInvestigations(programmeId?: string) {
   if ("error" in c) return { ok: false as const, message: c.error };
   let selectedProgrammeId = programmeId;
   if (selectedProgrammeId === undefined) {
-    const { data: preference, error: preferenceError } = await c.supabase.from("user_workspace_preferences")
+    const { data: preference, error: preferenceError } = await (c.supabase as any).from("user_workspace_preferences")
       .select("active_programme_id").eq("user_id", c.user.id).eq("organisation_id", c.organisationId).maybeSingle();
     if (preferenceError) return { ok: false as const, message: "Could not resolve the active programme." };
     selectedProgrammeId = preference?.active_programme_id ?? undefined;
@@ -79,7 +79,7 @@ export async function createDiseaseInvestigation(input: DiseaseInvestigationInpu
   if (!input.name?.trim() || !input.disease?.trim()) return { ok: false as const, message: "Investigation title and disease are required." };
   const c = await context();
   if ("error" in c) return { ok: false as const, message: c.error };
-  const { data: preference, error: preferenceError } = await c.supabase.from("user_workspace_preferences")
+  const { data: preference, error: preferenceError } = await (c.supabase as any).from("user_workspace_preferences")
     .select("active_programme_id").eq("user_id", c.user.id).eq("organisation_id", c.organisationId).maybeSingle();
   if (preferenceError) return { ok: false as const, message: "Could not resolve the active programme. Nothing was saved." };
   const programmeId = input.programmeId || preference?.active_programme_id || null;
@@ -130,7 +130,7 @@ export async function importDiseaseInvestigations(inputs: DiseaseInvestigationIn
   }
   const c = await context();
   if ("error" in c) return { ok: false as const, message: c.error };
-  const { data: preference, error: preferenceError } = await c.supabase.from("user_workspace_preferences")
+  const { data: preference, error: preferenceError } = await (c.supabase as any).from("user_workspace_preferences")
     .select("active_programme_id").eq("user_id", c.user.id).eq("organisation_id", c.organisationId).maybeSingle();
   if (preferenceError) return { ok: false as const, message: "Could not resolve the active programme. Nothing was transferred." };
   const selectedProgrammeId = programmeId || preference?.active_programme_id || null;
