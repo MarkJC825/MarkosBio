@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { BookOpen, Plus, Search, ArrowUpRight, ShieldCheck, CloudUpload, RefreshCw } from "lucide-react";
 import { useDemo, type DiseaseInvestigation } from "@/components/demo-provider";
+import { useActiveWorkspace } from "@/components/active-workspace-context";
 import { WorkspaceShell } from "@/components/workspace-modules";
 import { RecordDeleteButton } from "@/components/record-delete-button";
 import { getActiveProgrammePreference } from "@/app/actions/workspace-preferences";
@@ -74,7 +75,7 @@ export function DiseaseIntelligenceModule() {
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [activeProgrammeId, setActiveProgrammeId] = useState("");
+  const { activeProgrammeId, setActiveProgrammeId } = useActiveWorkspace();
   const [activeProgrammeReady, setActiveProgrammeReady] = useState(false);
   const programmeChangeSeen = useRef(false);
 
@@ -98,7 +99,7 @@ export function DiseaseIntelligenceModule() {
       programmeChangeSeen.current = true;
       const nextId = (event as CustomEvent<string>).detail;
       const selected = typeof nextId === "string" ? nextId : "";
-      setActiveProgrammeId(selected);
+      setActiveProgrammeId(selected, { broadcast: false });
       setActiveProgrammeReady(true);
       setNotice("");
       void refreshRemote(selected);
@@ -107,7 +108,7 @@ export function DiseaseIntelligenceModule() {
     void getActiveProgrammePreference().then(result => {
       if (!live || programmeChangeSeen.current) return;
       if (result.ok) {
-        setActiveProgrammeId(result.programmeId);
+        setActiveProgrammeId(result.programmeId, { broadcast: false });
         setActiveProgrammeReady(true);
         void refreshRemote(result.programmeId);
       } else {
