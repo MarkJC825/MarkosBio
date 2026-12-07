@@ -181,12 +181,11 @@ def execute(job):
                     "preparation_warning": docking.get("preparation_warning")}}
 
     elif engine == "autodock_vina":
-        # AutoDock Vina is hosted by the existing molecular-informatics service.
-        # Reuse its established URL and bearer token; no separate docking service is required.
-        url = os.getenv("CHEMISTRY_SERVICE_URL", "").rstrip("/")
-        token = os.getenv("CHEMISTRY_SERVICE_TOKEN", "")
+        # AutoDock Vina runs on its dedicated service; RDKit is used for chemistry preparation.
+        url = os.getenv("VINA_DOCKING_SERVICE_URL", "").rstrip("/")
+        token = os.getenv("MARKOS_DOCKING_TOKEN", "")
         if not url or not token:
-            raise RuntimeError("CHEMISTRY_SERVICE_URL and CHEMISTRY_SERVICE_TOKEN are required.")
+            raise RuntimeError("VINA_DOCKING_SERVICE_URL and MARKOS_DOCKING_TOKEN are required.")
         payload = {"receptor_pdbqt": snap.get("receptor_pdbqt"), "ligand_pdbqt": snap.get("ligand_pdbqt"),
                    "center": params.get("center", snap.get("center")), "size": params.get("size", snap.get("size")),
                    "exhaustiveness": params.get("exhaustiveness", 8), "num_modes": params.get("num_modes", 9),
