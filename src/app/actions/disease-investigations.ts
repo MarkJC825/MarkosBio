@@ -66,7 +66,7 @@ export async function listDiseaseInvestigations(programmeId?: string) {
     selectedProgrammeId = preference?.active_programme_id ?? null;
   }
   const allProgrammes = !selectedProgrammeId || selectedProgrammeId === "all";
-  if (!allProgrammes) {
+  if (selectedProgrammeId && selectedProgrammeId !== "all") {
     const { data: programme, error: programmeError } = await c.supabase.from("programmes").select("id")
       .eq("id", selectedProgrammeId).eq("organisation_id", c.organisationId).maybeSingle();
     if (programmeError || !programme) return { ok: false as const, message: "The selected programme is not available in this workspace." };
