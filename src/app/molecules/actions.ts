@@ -215,3 +215,26 @@ export async function saveLigandAnalysis(result: LigandAnalysisResult, programme
     return {ok:false as const,error:error instanceof Error?error.message:"Molecular analysis could not be saved."};
   }
 }
+
+
+export async function listSavedLigandAnalyses(compoundId?: string) {
+  const supabase = await createClient();
+  const {data:{user},error:authError}=await supabase.auth.getUser();
+  if(authError||!user)return {ok:false as const,error:"Sign in to view saved molecular analyses.",records:[]};
+  let query=(supabase.from("molecular_analyses") as any)
+    .select("id,compound_id,programme_id,submitted_smiles,canonical_isomeric_smiles,inchikey,molecular_formula,descriptors,rdkit_version,service_version,input_sha256,fingerprint,depiction_storage_path,conformer_storage_path,ligand_pdbqt_storage_path,conformer_parameters,artifact_manifest,created_at")
+    .order("created_at",{ascending:false}).limit(100);
+  if(compoundId)query=query.eq("compound_id",compoundId);
+  const {data,error}=await query;
+  if(error)return {ok:false as const,error:"Could not retrieve saved molecular records: "+error.message,records:[]};
+  const records=await Promise.all((data??[]).map(async(row:any)=>{
+    const assets:Record<string,string|null>={};
+    for(const [key,storagePath] of Object.entries({structure_2d:row.depiction_storage_path,conformer_3d:row.conformer_storage_path,ligand_pdbqt:row.ligand_pdbqt_storage_path}) as [string,string|null][]){
+      if(!storagePath){assets[key]=null;continue;}
+      const {data:file,error:assetError}=await supabase.storage.from("scientific-artifacts").createSignedUrl(storagePath,300);
+      assets[key]=assetError?null:file?.signedUrl??null;
+    }
+    return {...row,assets};
+  }));
+  return {ok:true as const,records};
+}
