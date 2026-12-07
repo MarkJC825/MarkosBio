@@ -42,13 +42,38 @@ def validate_pdbqt(value: str, kind: str) -> None:
     encoded = value.encode("utf-8")
     if len(encoded) > MAX_FILE_BYTES:
         raise HTTPException(413, f"{kind} PDBQT exceeds 20 MB.")
-    if "\x00" in value:
+    if "\\x00" in value:
         raise HTTPException(422, f"{kind} contains a null byte.")
-    records = [line for line in value.splitlines() if line.startswith(("ATOM  ", "HETATM"))]
+    records = [
+        line.rstrip()
+        for line in value.splitlines()
+        if line.startswith(("ATOM  ", "HETATM"))
+    ]
     if not records:
         raise HTTPException(422, f"{kind} contains no ATOM/HETATM PDBQT records.")
-    if any(not re.search(r"\s[A-Z][A-Z0-9]?$", line) for line in records):
-        raise HTTPException(422, f"{kind} has records without a recognised PDBQT atom type.")
+
+    # PDBQT stores the AutoDock atom type in columns 77-79. Strip padding and
+    # accept case-sensitive AutoDock types, including mixed-case element types.
+    valid_atom_types = {
+        "C", "A", "N", "NA", "NS", "OA", "OS", "SA", "HD", "HS", "H",
+        "P", "S", "F", "Cl", "Br", "I", "Si", "B", "Mg", "Mn", "Zn",
+        "Ca", "Fe", "Cu", "Co", "Ni", "Na", "K", "Hg", "Cd", "Sn", "Pb",
+    }
+    invalid_types: list[str] = []
+    for line in records:
+        atom_type = line[76:79].strip() if len(line) >= 79 else ""
+        if not atom_type:
+            fields = line.split()
+            atom_type = fields[-1] if fields else ""
+        if atom_type not in valid_atom_types:
+            invalid_types.append(atom_type or "blank")
+    if invalid_types:
+        examples = ", ".join(sorted(set(invalid_types))[:8])
+        raise HTTPException(
+            422,
+            f"{kind} contains unsupported or missing AutoDock atom types: {examples}. "
+            "Re-prepare the receptor/ligand with a Vina-compatible PDBQT generator.",
+        )
 
 
 @app.get("/health")
