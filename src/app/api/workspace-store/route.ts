@@ -70,7 +70,7 @@ export async function POST(request: Request) {
   if (!rows.length) return NextResponse.json({ accepted: 0 });
   const db = c.supabase as any;
   const { error } = await db.from("workspace_store_records")
-    .upsert(rows, { onConflict: "organisation_id,entity_key,record_key" });
+    .upsert(rows, { onConflict: "organisation_id,programme_id,entity_key,record_key" });
   if (error) return NextResponse.json({ error: "Could not save the workspace update. Check your access and retry." }, { status: 500 });
   return NextResponse.json({ accepted: rows.length });
 }

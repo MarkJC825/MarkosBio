@@ -91,6 +91,29 @@ async function getWorkspaceContext() {
   return { supabase, user, organisationId: memberships[0].organisation_id };
 }
 
+
+async function getActiveProgrammeId(context: { supabase: Awaited<ReturnType<typeof createClient>>; user: { id: string }; organisationId: string }) {
+  const { data, error } = await (context.supabase as any).from("user_workspace_preferences")
+    .select("active_programme_id").eq("user_id", context.user.id)
+    .eq("organisation_id", context.organisationId).maybeSingle();
+  if (error) return { ok: false as const, message: "Could not resolve the active programme." };
+  return { ok: true as const, programmeId: (data?.active_programme_id as string | null) ?? null };
+}
+
+async function retryPendingProgrammeStorageCleanup(context: { supabase: Awaited<ReturnType<typeof createClient>>; organisationId: string }) {
+  const { data: pending, error: listError } = await (context.supabase as any).rpc("list_programme_storage_cleanup_queue", {
+    p_organisation_id: context.organisationId,
+  });
+  if (listError || !Array.isArray(pending) || !pending.length) return;
+  for (const item of pending as { id: string; bucket_id: string; object_path: string }[]) {
+    const { error } = await context.supabase.storage.from(item.bucket_id).remove([item.object_path]);
+    await (context.supabase as any).rpc("resolve_programme_storage_cleanup_item", {
+      p_id: item.id,
+      p_error: error?.message ?? null,
+    });
+  }
+}
+
 async function writeAudit(context: { supabase: Awaited<ReturnType<typeof createClient>>; user: { id: string }; organisationId: string }, action: string, entityType: string, entityId: string, summary: Record<string, unknown>) {
   const auditTable = context.supabase.from("audit_events") as unknown as { insert: (values: Record<string, unknown>) => Promise<{ error: unknown }> };
   const { error } = await auditTable.insert({
@@ -109,11 +132,12 @@ export async function listResearchRecords(key: RegistryKey) {
   if (!config) return { ok: false as const, message: "Unsupported registry." };
   const context = await getWorkspaceContext();
   if ("error" in context) return { ok: false as const, message: context.error };
-  const { data, error } = await context.supabase
-    .from(config.table as never)
-    .select("*")
-    .eq("organisation_id", context.organisationId)
-    .order("created_at", { ascending: false });
+  await retryPendingProgrammeStorageCleanup(context);
+  const active = await getActiveProgrammeId(context);
+  if (!active.ok) return { ok: false as const, message: active.message };
+  let query = context.supabase.from(config.table as never).select("*").eq("organisation_id", context.organisationId);
+  if (key !== "programmes" && active.programmeId) query = query.eq("programme_id", active.programmeId) as typeof query;
+  const { data, error } = await query.order("created_at", { ascending: false });
   if (error) return { ok: false as const, message: "Could not load records from the research database." };
   return { ok: true as const, records: data ?? [] };
 }
@@ -128,6 +152,16 @@ export async function createResearchRecord(key: RegistryKey, input: InputRecord)
   }
   const context = await getWorkspaceContext();
   if ("error" in context) return { ok: false as const, message: context.error };
+  const active = await getActiveProgrammeId(context);
+  if (!active.ok) return { ok: false as const, message: active.message };
+  let programmeId: string | null = null;
+  if (key !== "programmes") {
+    programmeId = typeof input.programmeId === "string" && input.programmeId ? input.programmeId : active.programmeId;
+    if (!programmeId) return { ok: false as const, message: "Select an active programme before saving this research record. This prevents unlinked records." };
+    const { data: programme, error: programmeError } = await context.supabase.from("programmes")
+      .select("id").eq("id", programmeId).eq("organisation_id", context.organisationId).maybeSingle();
+    if (programmeError || !programme) return { ok: false as const, message: "The selected programme does not belong to this workspace." };
+  }
   if (key === "compounds") {
     type CompoundIdentity = { id: string; preferred_name: string; inchikey: string | null; canonical_smiles: string | null };
     const inchikey = typeof input.inchiKey === "string" ? input.inchiKey.trim().toUpperCase() : "";
@@ -151,6 +185,7 @@ export async function createResearchRecord(key: RegistryKey, input: InputRecord)
     if (existing) return { ok: false as const, duplicate: true as const, existingRecord: existing, message: "This chemical structure is already registered in this workspace. Open the existing compound instead of creating a duplicate." };
   }
   const row: InputRecord = { ...toDatabase(key, input), organisation_id: context.organisationId };
+  if (key !== "programmes") row.programme_id = programmeId;
   if (key !== "candidateAssessments") row.created_by = context.user.id;
   const registryTable = context.supabase.from(config.table as never) as unknown as { insert: (values: InputRecord) => { select: (columns: string) => { single: () => Promise<{ data: unknown; error: { message: string } | null }> } } };
   const { data, error } = await registryTable.insert(row).select("*").single();
@@ -164,6 +199,18 @@ export async function updateResearchRecord(key: RegistryKey, id: string, input: 
   if (!config || !id) return { ok: false as const, message: "Unsupported registry or missing record ID." };
   const context = await getWorkspaceContext();
   if ("error" in context) return { ok: false as const, message: context.error };
+  const active = await getActiveProgrammeId(context);
+  if (!active.ok) return { ok: false as const, message: active.message };
+  if (key !== "programmes") {
+    const { data: current, error: currentError } = await context.supabase.from(config.table as never)
+      .select("id,programme_id").eq("id", id).eq("organisation_id", context.organisationId).maybeSingle();
+    if (currentError || !current) return { ok: false as const, message: "Record not found or access denied." };
+    const currentProgramme = (current as { programme_id?: string | null }).programme_id ?? null;
+    if (!active.programmeId || currentProgramme !== active.programmeId)
+      return { ok: false as const, message: "Switch to the programme that owns this record before editing it." };
+    if (typeof input.programmeId === "string" && input.programmeId !== currentProgramme)
+      return { ok: false as const, message: "Research records cannot be moved between programmes through this editor." };
+  }
   const patch = toDatabase(key, input);
   const { data, error } = await context.supabase.from(config.table as never)
     .update(patch as never).eq("id", id).eq("organisation_id", context.organisationId).select("*").maybeSingle();
@@ -262,20 +309,31 @@ export async function deleteResearchRecord(key: RegistryKey, id: string) {
       if (!grouped.has(object.bucket)) grouped.set(object.bucket, new Set());
       grouped.get(object.bucket)!.add(object.path);
     }
-    const storageErrors: string[] = [];
+    const failedObjects: { bucket: string; path: string; error: string }[] = [];
     for (const [bucket, paths] of grouped) {
       const items = [...paths];
       for (let offset = 0; offset < items.length; offset += 1000) {
-        const { error: storageError } = await context.supabase.storage.from(bucket).remove(items.slice(offset, offset + 1000));
-        if (storageError) storageErrors.push(bucket + ": " + storageError.message);
+        const chunk = items.slice(offset, offset + 1000);
+        const { error: storageError } = await context.supabase.storage.from(bucket).remove(chunk);
+        if (storageError) for (const path of chunk) failedObjects.push({ bucket, path, error: storageError.message });
       }
     }
+    let queued = 0;
+    if (failedObjects.length) {
+      const { data: queuedCount, error: queueError } = await (context.supabase as any).rpc("record_programme_storage_cleanup_failures", {
+        p_organisation_id: context.organisationId, p_programme_id: id, p_items: failedObjects,
+      });
+      if (!queueError) queued = Number(queuedCount ?? 0);
+    }
+    await retryPendingProgrammeStorageCleanup(context);
     for (const path of DELETE_REVALIDATION_PATHS) revalidatePath(path);
     revalidatePath("/programmes");
     return {
       ok: true as const,
-      message: storageErrors.length
-        ? "Programme and database records deleted. Some storage files could not be removed: " + storageErrors.join("; ")
+      message: failedObjects.length
+        ? queued === failedObjects.length
+          ? "Programme and database records deleted. Failed storage removals are tracked and will be retried when the research registry is next opened."
+          : "Programme and database records deleted, but storage cleanup could not be fully queued. Administrator review is required."
         : "Programme, linked research records, and their stored files were permanently deleted.",
     };
   }
