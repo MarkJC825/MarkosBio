@@ -239,39 +239,61 @@ export async function deleteResearchRecord(key: RegistryKey, id: string) {
   const context = await getWorkspaceContext();
   if ("error" in context) return { ok: false as const, message: context.error };
 
-  // Fail closed if downstream records cannot be checked. This avoids orphaning
-  // evidence when a table is hidden by RLS or temporarily unavailable.
+  if (key === "programmes") {
+    const { data, error } = await (context.supabase as any).rpc("delete_research_programme_cascade", {
+      p_programme_id: id,
+    });
+    if (error) {
+      const message = String(error.message ?? "");
+      return { ok: false as const, message: message.includes("protected NOVA-26")
+        ? "The NOVA-26 demonstration programme is protected and cannot be deleted."
+        : message.includes("Only a workspace owner")
+          ? "Only a workspace owner or administrator can delete a programme."
+          : message.includes("not found")
+            ? "Programme not found in this workspace."
+            : "The programme and its linked records could not be deleted. " + message };
+    }
+    const result = data as { ok?: boolean; storage_objects?: { bucket: string; path: string }[] } | null;
+    if (!result?.ok) return { ok: false as const, message: "The database did not confirm programme deletion." };
+
+    const grouped = new Map<string, Set<string>>();
+    for (const object of result.storage_objects ?? []) {
+      if (!object?.bucket || !object?.path) continue;
+      if (!grouped.has(object.bucket)) grouped.set(object.bucket, new Set());
+      grouped.get(object.bucket)!.add(object.path);
+    }
+    const storageErrors: string[] = [];
+    for (const [bucket, paths] of grouped) {
+      const items = [...paths];
+      for (let offset = 0; offset < items.length; offset += 1000) {
+        const { error: storageError } = await context.supabase.storage.from(bucket).remove(items.slice(offset, offset + 1000));
+        if (storageError) storageErrors.push(bucket + ": " + storageError.message);
+      }
+    }
+    for (const path of DELETE_REVALIDATION_PATHS) revalidatePath(path);
+    revalidatePath("/programmes");
+    return {
+      ok: true as const,
+      message: storageErrors.length
+        ? "Programme and database records deleted. Some storage files could not be removed: " + storageErrors.join("; ")
+        : "Programme, linked research records, and their stored files were permanently deleted.",
+    };
+  }
+
+  // Other record types retain their dependency checks until their own explicit
+  // cascade rules are defined. Programme deletion is handled transactionally above.
   for (const dependency of DELETE_DEPENDENCIES[key] ?? []) {
     const { count, error } = await context.supabase.from(dependency.table)
       .select("id", { count: "exact", head: true })
       .eq(dependency.column, id)
       .eq("organisation_id", context.organisationId);
-    if (error) return { ok: false as const, message: "Could not verify linked research evidence. No records were deleted; try again or ask a workspace administrator to review access." };
-    if ((count ?? 0) > 0) {
-      const detail = key === "programmes"
-        ? "This programme has linked records or stage-gate decisions. Reassign or resolve them before deleting the programme."
-        : key === "compounds"
-        ? "This compound is used by assay results, candidate assessments, screening results or a library. Resolve those dependencies first; frozen library evidence is preserved."
-        : key === "targets"
-        ? "This target has linked biological evidence, experiments, screening or diagnostic records. Resolve those dependencies before deleting it."
-        : key === "experiments"
-        ? "This experiment has assay observations or project links. Remove or reassign those records before deleting the experiment."
-        : "This record is referenced by downstream research evidence or a project link. Resolve those dependencies before deleting it.";
-      return { ok: false as const, message: detail };
-    }
+    if (error) return { ok: false as const, message: "Could not verify linked research evidence. No records were deleted." };
+    if ((count ?? 0) > 0) return { ok: false as const, message: "This record has linked research records. Delete the owning programme to remove its complete research dataset." };
   }
-
   const { data, error } = await context.supabase.from(config.table as never)
-    .delete().eq("id", id).eq("organisation_id", context.organisationId)
-    .select("id").maybeSingle();
-  if (error) {
-    const message = String((error as { message?: string }).message ?? "").toLowerCase();
-    if (message.includes("foreign key") || message.includes("violates") || message.includes("constraint")) {
-      return { ok: false as const, message: "This record is still referenced by downstream evidence or an approved stage-gate decision. Resolve those dependencies before deleting it." };
-    }
-    return { ok: false as const, message: "Deletion was blocked by workspace permissions or a linked research record. No changes were made." };
-  }
-  if (!data) return { ok: false as const, message: "Record not found or your workspace does not permit deleting it." };
+    .delete().eq("id", id).eq("organisation_id", context.organisationId).select("id").maybeSingle();
+  if (error) return { ok: false as const, message: "Deletion failed: " + String((error as {message?:string}).message ?? "database error") };
+  if (!data) return { ok: false as const, message: "Record not found or access denied." };
   for (const path of DELETE_REVALIDATION_PATHS) revalidatePath(path);
-  return { ok: true as const };
+  return { ok: true as const, message: "Record deleted." };
 }
