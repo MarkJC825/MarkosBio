@@ -9,7 +9,7 @@ import "./target-workspace.css";
 import { createResearchRecord, listResearchRecords, updateResearchRecord, deleteResearchRecord } from "@/app/actions/research-records";
 import { listDiseaseInvestigations } from "@/app/actions/disease-investigations";
 import { getActiveProgrammePreference } from "@/app/actions/workspace-preferences";
-import { createBiologicalRecord, listBiologicalRecords, deleteBiologicalRecord } from "@/app/actions/biological-records";
+import { createBiologicalRecord, updateBiologicalRecord, listBiologicalRecords, deleteBiologicalRecord } from "@/app/actions/biological-records";
 import { RecordDeleteButton } from "@/components/record-delete-button";
 import { useActiveWorkspace } from "@/components/active-workspace-context";
 const Molecule3DViewer = dynamic(() => import("@/components/visualizers/Molecule3DViewer"), { ssr: false, loading: () => <div className="molecule-viewer-loading">Loading 3D protein structure…</div> });
@@ -144,14 +144,18 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
     if(!created.ok){setBusy(false);setNotice(created.message??"Could not save target.");return;}
     const target=created.record as TargetRow;
     setTargetId(target.id);setSavedTarget(target);setSelection("activeTargetId", target.id);
-    const saved=await createBiologicalRecord({
-      recordType:"protein_sequence",label:form.name,organism:form.organism,geneSymbol:form.gene,
+    const sequenceRecord = records.find(record => record.target_id === target.id && record.record_type === "protein_sequence");
+    const sequenceInput = {
+      recordType:"protein_sequence" as const,label:form.name,organism:form.organism,geneSymbol:form.gene,
       accession:form.uniprot,sourceName:form.uniprot?"UniProtKB":"Manual input",sourceVersion:"",
       sourceUrl:form.uniprot?"https://www.uniprot.org/uniprotkb/"+encodeURIComponent(form.uniprot)+"/entry":"",
       diseaseInvestigationId:investigationId,targetId:target.id,contentText:sequenceResult.sequence,
       sha256:sequenceResult.sha256,validationMethod:sequenceResult.method,
       validationSummary:sequenceResult as unknown as Record<string,unknown>
-    });
+    };
+    const saved = sequenceRecord
+      ? await updateBiologicalRecord(sequenceRecord.id, sequenceInput)
+      : await createBiologicalRecord(sequenceInput);
     if(!saved.ok){setNotice("Target saved, but the sequence evidence record could not be attached: "+(saved.message??"retry from the record"));await refresh();setBusy(false);return;}
     setNotice(editingTargetId ? "Target metadata and sequence updated." : "Target and validated sequence saved and linked to the disease investigation.");
     setEditingTargetId(target.id);
