@@ -90,7 +90,7 @@ export async function listDiseaseInvestigations(programmeId?: string) {
         .eq("organisation_id", c.organisationId).in("id", investigationIds)
     : { data: [], error: null };
   if (recordsError) return { ok: false as const, message: "Could not load disease investigations from Supabase." };
-  const records = (linkedRecords ?? []).map(record => ({
+  const records: Array<Record<string, any>> = ((linkedRecords ?? []) as Array<Record<string, any>>).map(record => ({
     ...record,
     programme_ids: programmeIdsByInvestigation.get(record.id) ?? [],
   }));
@@ -98,7 +98,7 @@ export async function listDiseaseInvestigations(programmeId?: string) {
     const { data: unlinked, error: unlinkedError } = await c.supabase.from("disease_investigations")
       .select("*").eq("organisation_id", c.organisationId).is("programme_id", null);
     if (unlinkedError) return { ok: false as const, message: "Could not load unassigned investigations." };
-    for (const record of unlinked ?? []) {
+    for (const record of (unlinked ?? []) as Array<Record<string, any>>) {
       if (!records.some(existing => existing.id === record.id)) records.push({ ...record, programme_ids: [] });
     }
   }
