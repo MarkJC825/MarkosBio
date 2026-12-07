@@ -123,3 +123,95 @@ export async function saveMolecularAnalysis(submittedSmiles: string) {
   if (analysisError) return { ok: false as const, error: "The compound was registered, but its analysis record could not be saved." };
   return { ok: true as const, compoundId, reusedCompound };
 }
+
+
+type LigandAnalysisResult = {
+  status: string;
+  software: { name: string; version: string };
+  input: { submitted_smiles: string; sha256: string };
+  identifiers: { canonical_isomeric_smiles: string; canonical_smiles?: string; inchi: string | null; inchikey: string | null };
+  svg_2d: string;
+  descriptors: Record<string, string | number>;
+  fingerprint: { type: string; radius: number; bits: number; on_bits: number[]; on_bit_count: number };
+  three_dimensional_conformer: { generated: boolean; format: string | null; mol_block: string | null; random_seed: number | null; force_field: string | null; warning: string | null };
+  docking_preparation?: { pdbqt_generated: boolean; pdbqt: string | null; preparation_engine: string | null; preparation_warning: string | null };
+  limitations: string[];
+};
+
+export async function saveLigandAnalysis(result: LigandAnalysisResult, programmeId?: string) {
+  const supabase = await createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) return { ok: false as const, error: "Sign in before saving molecular analysis." };
+  if (!result || result.status !== "analysed" || !result.input?.submitted_smiles || !result.input.sha256 || !result.identifiers?.canonical_isomeric_smiles || !result.software?.version) {
+    return { ok: false as const, error: "The molecular service returned an incomplete analysis; nothing was saved." };
+  }
+  const { data: memberships, error: membershipError } = await supabase.from("organisation_memberships")
+    .select("organisation_id,role").eq("user_id", user.id).limit(2);
+  if (membershipError || !memberships?.length) return { ok: false as const, error: "Could not resolve your research workspace." };
+  if (memberships.length !== 1) return { ok: false as const, error: "Select one research workspace before saving." };
+  const membership = memberships[0] as unknown as { organisation_id: string; role: string };
+  if (!["owner","admin","principal_investigator","researcher"].includes(membership.role)) return { ok: false as const, error: "Your workspace role cannot save molecular analyses." };
+  const org = membership.organisation_id;
+  if (programmeId) {
+    const { data: programme, error } = await supabase.from("programmes").select("id").eq("id", programmeId).eq("organisation_id", org).maybeSingle();
+    if (error || !programme) return { ok: false as const, error: "The selected programme is not available in this workspace." };
+  }
+  const inchikey = result.identifiers.inchikey;
+  let compoundId: string | null = null;
+  if (inchikey) {
+    const { data, error } = await supabase.from("compounds").select("id").eq("organisation_id", org).eq("inchikey", inchikey).maybeSingle();
+    if (error) return { ok: false as const, error: "Could not check the compound registry." };
+    compoundId = (data as {id:string}|null)?.id ?? null;
+  }
+  let reusedCompound = Boolean(compoundId);
+  if (!compoundId) {
+    const d = result.descriptors;
+    const table = supabase.from("compounds") as any;
+    const { data, error } = await table.insert({
+      organisation_id: org, programme_id: programmeId || null,
+      preferred_name: String(d.molecular_formula || "Molecule") + " · " + (inchikey || result.input.sha256).slice(0,10),
+      submitted_smiles: result.input.submitted_smiles, canonical_smiles: result.identifiers.canonical_smiles || result.identifiers.canonical_isomeric_smiles,
+      isomeric_smiles: result.identifiers.canonical_isomeric_smiles, inchi: result.identifiers.inchi, inchikey,
+      molecular_formula: d.molecular_formula || null, molecular_weight: d.molecular_weight_g_mol ?? null,
+      formal_charge: d.formal_charge ?? null, source_type: "manual", evidence_class: "computational_hypothesis", created_by: user.id
+    }).select("id").single();
+    if (error || !data) return { ok:false as const, error:"The compound could not be registered: " + (error?.message || "no record returned") };
+    compoundId = data.id;
+  }
+  const base = org + "/" + compoundId + "/" + result.input.sha256;
+  const uploaded: string[] = [];
+  async function put(suffix: string, content: string, contentType: string) {
+    if (!content) return null;
+    const path = base + "/" + suffix;
+    const { error } = await supabase.storage.from("scientific-artifacts").upload(path, new Blob([content], {type:contentType}), {contentType,upsert:true});
+    if (error) throw new Error("Could not store " + suffix + ": " + error.message);
+    uploaded.push(path);
+    return path;
+  }
+  try {
+    const [svgPath, molPath, pdbqtPath] = await Promise.all([
+      put("structure-2d.svg", result.svg_2d || "", "image/svg+xml"),
+      put("conformer-3d.mol", result.three_dimensional_conformer?.mol_block || "", "chemical/x-mdl-molfile"),
+      put("ligand-prepared.pdbqt", result.docking_preparation?.pdbqt || "", "chemical/x-pdbqt")
+    ]);
+    const table = supabase.from("molecular_analyses") as any;
+    const { data: analysis, error } = await table.insert({
+      organisation_id:org, programme_id:programmeId || null, compound_id:compoundId,
+      submitted_smiles:result.input.submitted_smiles, canonical_smiles:result.identifiers.canonical_smiles || result.identifiers.canonical_isomeric_smiles,
+      canonical_isomeric_smiles:result.identifiers.canonical_isomeric_smiles, inchi:result.identifiers.inchi,
+      inchikey, molecular_formula:result.descriptors.molecular_formula || null, descriptors:result.descriptors,
+      standardisation_pipeline:"rdkit-ligand-analysis", rdkit_version:result.software.version,
+      input_sha256:result.input.sha256, service_version:result.software.version, analysis_status:"completed",
+      warnings:[...(result.three_dimensional_conformer?.warning?[result.three_dimensional_conformer.warning]:[]),...(result.docking_preparation?.preparation_warning?[result.docking_preparation.preparation_warning]:[])],
+      fingerprint:result.fingerprint, depiction_storage_path:svgPath, conformer_storage_path:molPath,
+      ligand_pdbqt_storage_path:pdbqtPath,
+      conformer_parameters:{generated:result.three_dimensional_conformer?.generated,format:result.three_dimensional_conformer?.format,random_seed:result.three_dimensional_conformer?.random_seed,force_field:result.three_dimensional_conformer?.force_field},
+      artifact_manifest:{svg_2d:svgPath,conformer_3d:molPath,ligand_pdbqt:pdbqtPath,limitations:result.limitations}, created_by:user.id
+    }).select("id").single();
+    if(error || !analysis) throw new Error("The analysis record could not be saved: " + (error?.message || "no record returned"));
+    return {ok:true as const, compoundId, analysisId:analysis.id, reusedCompound, storedArtifacts:uploaded.length};
+  } catch(error) {
+    if(uploaded.length) await supabase.storage.from("scientific-artifacts").remove(uploaded);
+    return {ok:false as const,error:error instanceof Error?error.message:"Molecular analysis could not be saved."};
+  }
+}
