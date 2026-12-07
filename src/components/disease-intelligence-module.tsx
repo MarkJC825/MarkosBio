@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { BookOpen, Plus, Search, ArrowUpRight, ShieldCheck, CloudUpload, RefreshCw } from "lucide-react";
 import { useDemo, type DiseaseInvestigation } from "@/components/demo-provider";
 import { WorkspaceShell } from "@/components/workspace-modules";
 import { RecordDeleteButton } from "@/components/record-delete-button";
+import { getActiveProgrammePreference } from "@/app/actions/workspace-preferences";
 import {
   createDiseaseInvestigation,
   deleteDiseaseInvestigation,
@@ -73,9 +74,12 @@ export function DiseaseIntelligenceModule() {
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [activeProgrammeId, setActiveProgrammeId] = useState("");
+  const [activeProgrammeReady, setActiveProgrammeReady] = useState(false);
+  const programmeChangeSeen = useRef(false);
 
-  async function refreshRemote() {
-    const result = await listDiseaseInvestigations();
+  async function refreshRemote(programmeId?: string) {
+    const result = await listDiseaseInvestigations(programmeId);
     if (!result.ok) {
       setRemoteRecords([]);
       setRemoteIds(new Set());
@@ -88,7 +92,36 @@ export function DiseaseIntelligenceModule() {
     return true;
   }
 
-  useEffect(() => { void refreshRemote(); }, []);
+  useEffect(() => {
+    let live = true;
+    const onProgrammeChange = (event: Event) => {
+      programmeChangeSeen.current = true;
+      const nextId = (event as CustomEvent<string>).detail;
+      const selected = typeof nextId === "string" ? nextId : "";
+      setActiveProgrammeId(selected);
+      setActiveProgrammeReady(true);
+      setNotice("");
+      void refreshRemote(selected);
+    };
+    window.addEventListener("markos-active-programme-change", onProgrammeChange);
+    void getActiveProgrammePreference().then(result => {
+      if (!live || programmeChangeSeen.current) return;
+      if (result.ok) {
+        setActiveProgrammeId(result.programmeId);
+        setActiveProgrammeReady(true);
+        void refreshRemote(result.programmeId);
+      } else {
+        setActiveProgrammeReady(true);
+        setNotice(result.message ?? "Could not resolve the active programme.");
+      }
+    }).catch(() => {
+      if (live) setActiveProgrammeReady(true);
+    });
+    return () => {
+      live = false;
+      window.removeEventListener("markos-active-programme-change", onProgrammeChange);
+    };
+  }, []);
 
   const allRecords = useMemo(() => {
     const local = data.diseaseInvestigations;
@@ -106,7 +139,12 @@ export function DiseaseIntelligenceModule() {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
-    const result = await createDiseaseInvestigation(form);
+    if (!activeProgrammeId) {
+      setBusy(false);
+      setNotice("Select an Active Programme in the top navigation before saving this investigation.");
+      return;
+    }
+    const result = await createDiseaseInvestigation({ ...form, programmeId: activeProgrammeId });
     setBusy(false);
     if (!result.ok) { setNotice(result.message ?? "The requested disease investigation action failed."); return; }
     setForm(initialForm);
@@ -119,7 +157,12 @@ export function DiseaseIntelligenceModule() {
     const legacy = data.diseaseInvestigations;
     if (busy || !legacy.length) return;
     setBusy(true);
-    const result = await importDiseaseInvestigations(legacy.map(toInput));
+    if (!activeProgrammeId) {
+      setBusy(false);
+      setNotice("Select an Active Programme in the top navigation before transferring these investigations.");
+      return;
+    }
+    const result = await importDiseaseInvestigations(legacy.map(toInput), activeProgrammeId);
     setBusy(false);
     if (!result.ok) { setNotice(result.message ?? "The requested disease investigation action failed."); return; }
     legacy.forEach(record => remove("diseaseInvestigations", record.id));
@@ -144,6 +187,10 @@ export function DiseaseIntelligenceModule() {
         <p>This workspace structures research questions and sourced evidence. It does not monitor live outbreaks, issue alerts or replace national public-health surveillance systems.</p>
       </div>
     </div>
+    {activeProgrammeReady && !activeProgrammeId && <div className="workspace-callout" role="status">
+      <ShieldCheck size={20}/>
+      <div><b>Select an Active Programme</b><p>Choose a programme in the top navigation before saving or transferring disease investigations. The selection will be synchronized automatically.</p></div>
+    </div>}
     {notice && <div className="workspace-transfer-notice" role="status">{notice}<button onClick={() => setNotice("")}>Dismiss</button></div>}
     {ready && data.diseaseInvestigations.length > 0 && remoteRecords !== null && <div className="workspace-callout">
       <CloudUpload size={20}/>
@@ -173,7 +220,7 @@ export function DiseaseIntelligenceModule() {
         <label className="workspace-field"><span>Investigation status</span><select value={form.status} onChange={e => setForm(p => ({...p,status:e.target.value as DiseaseInvestigation["status"]}))}>{["proposed","under_review","active","closed"].map(x=><option key={x} value={x}>{x.replaceAll("_"," ")}</option>)}</select></label>
       </div></details>
       </div>
-      <button className="workspace-primary" type="submit" disabled={busy}>{busy ? "Saving…" : "Save investigation to Supabase"}</button>
+      <button className="workspace-primary" type="submit" disabled={busy || !activeProgrammeReady || !activeProgrammeId}>{busy ? "Saving…" : "Save investigation to Supabase"}</button>
     </form>}
     <div className="workspace-records">
       {!ready || remoteRecords === null ? <div className="workspace-empty"><RefreshCw size={20}/><b>Loading research records…</b></div> : records.length === 0 ?

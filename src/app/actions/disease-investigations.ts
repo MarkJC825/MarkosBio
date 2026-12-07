@@ -58,18 +58,33 @@ function mapInput(input: DiseaseInvestigationInput) {
 export async function listDiseaseInvestigations(programmeId?: string) {
   const c = await context();
   if ("error" in c) return { ok: false as const, message: c.error };
+  let selectedProgrammeId = programmeId;
+  if (selectedProgrammeId === undefined) {
+    const { data: preference, error: preferenceError } = await c.supabase.from("user_workspace_preferences")
+      .select("active_programme_id").eq("user_id", c.user.id).eq("organisation_id", c.organisationId).maybeSingle();
+    if (preferenceError) return { ok: false as const, message: "Could not resolve the active programme." };
+    selectedProgrammeId = preference?.active_programme_id ?? undefined;
+  }
+  if (!selectedProgrammeId) return { ok: true as const, records: [] };
+  const { data: programme, error: programmeError } = await c.supabase.from("programmes").select("id")
+    .eq("id", selectedProgrammeId).eq("organisation_id", c.organisationId).maybeSingle();
+  if (programmeError || !programme) return { ok: false as const, message: "The selected programme is not available in this workspace." };
   const { data, error } = await c.supabase.from("disease_investigations").select("*")
-    .eq("organisation_id", c.organisationId).match(programmeId ? { programme_id: programmeId } : {}).order("created_at", { ascending: false });
+    .eq("organisation_id", c.organisationId).eq("programme_id", selectedProgrammeId).order("created_at", { ascending: false });
   if (error) return { ok: false as const, message: "Could not load disease investigations from Supabase." };
   return { ok: true as const, records: data ?? [] };
 }
 
 export async function createDiseaseInvestigation(input: DiseaseInvestigationInput) {
   if (!input.name?.trim() || !input.disease?.trim()) return { ok: false as const, message: "Investigation title and disease are required." };
-  if (!input.programmeId) return { ok: false as const, message: "Select an Active Programme before saving this investigation. This record must be linked to a programme." };
   const c = await context();
   if ("error" in c) return { ok: false as const, message: c.error };
-  const { data: programme, error: programmeError } = await c.supabase.from("programmes").select("id").eq("id", input.programmeId).eq("organisation_id", c.organisationId).maybeSingle();
+  const { data: preference, error: preferenceError } = await c.supabase.from("user_workspace_preferences")
+    .select("active_programme_id").eq("user_id", c.user.id).eq("organisation_id", c.organisationId).maybeSingle();
+  if (preferenceError) return { ok: false as const, message: "Could not resolve the active programme. Nothing was saved." };
+  const programmeId = input.programmeId || preference?.active_programme_id || null;
+  if (!programmeId) return { ok: false as const, message: "Select an Active Programme before saving this investigation. This record must be linked to a programme." };
+  const { data: programme, error: programmeError } = await c.supabase.from("programmes").select("id").eq("id", programmeId).eq("organisation_id", c.organisationId).maybeSingle();
   if (programmeError || !programme) return { ok: false as const, message: "The selected programme is not available in this workspace. Nothing was saved." };
   const table = c.supabase.from("disease_investigations" as never) as unknown as {
     insert: (row: Record<string, unknown>) => {
@@ -77,7 +92,7 @@ export async function createDiseaseInvestigation(input: DiseaseInvestigationInpu
     }
   };
   const { data, error } = await table.insert({
-    ...mapInput(input), organisation_id: c.organisationId, created_by: c.user.id,
+    ...mapInput({ ...input, programmeId }), organisation_id: c.organisationId, created_by: c.user.id,
   }).select("*").single();
   if (error) return { ok: false as const, message: "Could not save the investigation. Check your workspace permissions and field values." };
   revalidatePath("/disease-intelligence");
@@ -110,16 +125,20 @@ export async function importDiseaseInvestigations(inputs: DiseaseInvestigationIn
   if (!Array.isArray(inputs) || inputs.length === 0 || inputs.length > 500) {
     return { ok: false as const, message: "Select between 1 and 500 legacy investigations to transfer." };
   }
-  if (!programmeId) return { ok: false as const, message: "Select an Active Programme before transferring legacy investigations." };
   if (inputs.some(x => !x.id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(x.id) || !x.name?.trim() || !x.disease?.trim())) {
     return { ok: false as const, message: "A legacy record has an invalid UUID, title or disease. Nothing was transferred." };
   }
   const c = await context();
   if ("error" in c) return { ok: false as const, message: c.error };
-  const { data: programme, error: programmeError } = await c.supabase.from("programmes").select("id").eq("id", programmeId).eq("organisation_id", c.organisationId).maybeSingle();
+  const { data: preference, error: preferenceError } = await c.supabase.from("user_workspace_preferences")
+    .select("active_programme_id").eq("user_id", c.user.id).eq("organisation_id", c.organisationId).maybeSingle();
+  if (preferenceError) return { ok: false as const, message: "Could not resolve the active programme. Nothing was transferred." };
+  const selectedProgrammeId = programmeId || preference?.active_programme_id || null;
+  if (!selectedProgrammeId) return { ok: false as const, message: "Select an Active Programme before transferring legacy investigations." };
+  const { data: programme, error: programmeError } = await c.supabase.from("programmes").select("id").eq("id", selectedProgrammeId).eq("organisation_id", c.organisationId).maybeSingle();
   if (programmeError || !programme) return { ok: false as const, message: "The selected programme is not available in this workspace. No records were transferred." };
   const rows = inputs.map(input => ({
-    ...mapInput({ ...input, programmeId }), organisation_id: c.organisationId, created_by: c.user.id,
+    ...mapInput({ ...input, programmeId: selectedProgrammeId }), organisation_id: c.organisationId, created_by: c.user.id,
   }));
   const table = c.supabase.from("disease_investigations" as never) as unknown as {
     upsert: (values: Record<string, unknown>[], options: { onConflict: string; ignoreDuplicates: boolean }) => Promise<{ error: unknown }>
