@@ -21,6 +21,13 @@ const REPORT_TABLES=[
   ["programme milestones","programme_milestones"],
   ["programme reviews","programme_reviews"],
   ["stage-gate decisions","stage_gate_decisions"],
+  ["scientific candidates","scientific_candidates"],
+  ["scientific engine jobs","scientific_engine_jobs"],
+  ["research artefacts","research_artifacts"],
+  ["research artefact links","research_artifact_links"],
+  ["literature sources","literature_sources"],
+  ["literature source links","literature_source_links"],
+  ["biological target assessments","biological_targets"],
 ] as const;
 
 type DbClient=Awaited<ReturnType<typeof createClient>>;
@@ -61,7 +68,7 @@ export async function getResearchPortfolioReport(){
   const biologicalIds=new Set([...directBiologicalIds,...linkedBiologicalIds]);
   for(const b of rows("biological_records"))if(b.target_id&&targetIds.has(String(b.target_id)))biologicalIds.add(String(b.id));
   const count=(table:string)=>programmeRows(table).length;
-  return{id:p.id,name:p.name,diseaseArea:p.disease_area,stage:p.discovery_stage,status:p.status,records:{vaccineResearch:programmeRows("vaccine_research_records"),immunoinformatics:programmeRows("immunoinformatics_analyses"),diagnostics:programmeRows("diagnostic_research_records"),screeningJobs:programmeRows("screening_jobs"),experiments:programmeRows("experiments"),assayObservations:programmeRows("assay_results"),evidenceSources:programmeRows("evidence_sources"),candidateAssessments:programmeRows("candidate_assessments")},counts:{
+  return{id:p.id,name:p.name,diseaseArea:p.disease_area,stage:p.discovery_stage,status:p.status,records:{vaccineResearch:programmeRows("vaccine_research_records"),immunoinformatics:programmeRows("immunoinformatics_analyses"),diagnostics:programmeRows("diagnostic_research_records"),screeningJobs:programmeRows("screening_jobs"),experiments:programmeRows("experiments"),assayObservations:programmeRows("assay_results"),evidenceSources:programmeRows("evidence_sources"),candidateAssessments:programmeRows("candidate_assessments"),scientificCandidates:programmeRows("scientific_candidates"),scientificEngineJobs:programmeRows("scientific_engine_jobs"),researchArtifacts:programmeRows("research_artifacts"),researchArtifactLinks:programmeRows("research_artifact_links"),literatureSources:programmeRows("literature_sources"),literatureSourceLinks:programmeRows("literature_source_links"),biologicalTargets:programmeRows("biological_targets")},counts:{
    diseaseInvestigations:rows("disease_investigations").filter(r=>diseaseIds.has(String(r.id))).length,
    biologicalRecords:rows("biological_records").filter(r=>biologicalIds.has(String(r.id))).length,
    pathogenVariants:rows("pathogen_variants").filter(r=>diseaseIds.has(String(r.disease_investigation_id))).length,
