@@ -41,6 +41,7 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
   const [notice,setNotice]=useState("");
   const [targetId,setTargetId]=useState("");
   const [savedTarget,setSavedTarget]=useState<TargetRow|null>(null);
+  const [editingTargetId,setEditingTargetId]=useState<string|null>(null);
   const [loading,setLoading]=useState(true);
 
   const refreshSequence = useRef(0);
@@ -134,11 +135,12 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
     if(!selectedInvestigation){setNotice("Select a saved disease investigation before creating a target.");return;}
     if(!sequenceResult){setNotice("Validate the protein sequence before saving this target.");return;}
     setBusy(true);setNotice("");
-    const created=await createResearchRecord("targets",{
+    const targetPayload={
       name:form.name,gene:form.gene,organism:form.organism,targetClass:form.targetClass,
       rationale:form.rationale,uniprot:form.uniprot,taxonId:form.taxonId,
       diseaseInvestigationId:investigationId,proteinSequence:sequenceResult.sequence,sequenceChecksum:sequenceResult.sha256
-    });
+    };
+    const created=editingTargetId ? await updateResearchRecord("targets",editingTargetId,targetPayload) : await createResearchRecord("targets",targetPayload);
     if(!created.ok){setBusy(false);setNotice(created.message??"Could not save target.");return;}
     const target=created.record as TargetRow;
     setTargetId(target.id);setSavedTarget(target);setSelection("activeTargetId", target.id);
@@ -151,8 +153,18 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
       validationSummary:sequenceResult as unknown as Record<string,unknown>
     });
     if(!saved.ok){setNotice("Target saved, but the sequence evidence record could not be attached: "+(saved.message??"retry from the record"));await refresh();setBusy(false);return;}
-    setNotice("Target and validated sequence saved and linked to the disease investigation.");
+    setNotice(editingTargetId ? "Target metadata and sequence updated." : "Target and validated sequence saved and linked to the disease investigation.");
+    setEditingTargetId(target.id);
     await refresh();setBusy(false);
+  }
+
+  function openTargetForEditing(target:TargetRow) {
+    setTargetId(target.id); setSavedTarget(target); setEditingTargetId(target.id);
+    setSelection("activeTargetId",target.id);
+    setForm({name:target.preferred_name||"",gene:target.gene_symbol||"",organism:target.organism||"",targetClass:target.target_class||"protein",rationale:target.biological_rationale||"",uniprot:target.uniprot_accession||"",taxonId:target.taxon_id||""});
+    if(target.protein_sequence){setSequence(target.protein_sequence);setSequenceResult({valid:true,header:null,sequence:target.protein_sequence,length:target.protein_sequence.length,ambiguousResidues:0,composition:{},sha256:target.sequence_checksum||"",validation:"Previously validated sequence; review before updating.",method:"Existing stored sequence"});}
+    setNotice("Target opened. Review its saved metadata and sequence, then save changes.");
+    window.scrollTo({top:0,behavior:"smooth"});
   }
 
   async function retrievePdb() {
@@ -245,7 +257,7 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
     </section>
 
     <section className="target-panel target-record-list"><div className="target-panel-heading"><span>C</span><div><h2>Targets linked to this investigation</h2><p>Saved target records and their linked molecular evidence.</p></div></div>
-      {loading?<p>Loading target records…</p>:linkedTargets.length===0?<p>No targets linked to this investigation yet.</p>:linkedTargets.map(t=><article key={t.id}><div className="target-record-main"><b>{t.preferred_name}</b><small>{t.gene_symbol??"Gene not recorded"} · {t.organism}</small><span>{records.some(r=>r.target_id===t.id&&r.record_type==="protein_sequence")?"Sequence attached":"Sequence record missing"}</span><div className="target-linked-evidence">{records.filter(r=>r.target_id===t.id).map(r=><div className="target-evidence-row" key={r.id}><span><b>{r.label}</b><small>{r.record_type.replaceAll("_"," ")} · {r.accession??"No accession"} · SHA-256 {r.sha256.slice(0,12)}…</small></span><RecordDeleteButton recordName={r.label} disabled={busy} onDelete={()=>deleteBiologicalRecord(r.id)} onError={setNotice} onDeleted={()=>{setRecords(previous=>previous.filter(item=>item.id!==r.id));setNotice("Biological evidence record deleted.");}}/></div>)}</div></div><div className="target-record-actions"><button type="button" onClick={()=>{setTargetId(t.id);setSavedTarget(t);setSelection("activeTargetId", t.id);}}>Select for structure attachment</button><RecordDeleteButton recordName={t.preferred_name} disabled={busy} onDelete={()=>deleteResearchRecord("targets",t.id)} onError={setNotice} onDeleted={()=>{setTargets(previous=>previous.filter(item=>item.id!==t.id));setRecords(previous=>previous.filter(item=>item.target_id!==t.id));if(targetId===t.id){setTargetId("");setSavedTarget(null);}setNotice("Target deleted.");}}/></div></article>)}
+      {loading?<p>Loading target records…</p>:linkedTargets.length===0?<p>No targets linked to this investigation yet.</p>:linkedTargets.map(t=><article key={t.id}><div className="target-record-main"><b>{t.preferred_name}</b><small>{t.gene_symbol??"Gene not recorded"} · {t.organism}</small><span>{records.some(r=>r.target_id===t.id&&r.record_type==="protein_sequence")?"Sequence attached":"Sequence record missing"}</span><div className="target-linked-evidence">{records.filter(r=>r.target_id===t.id).map(r=><div className="target-evidence-row" key={r.id}><span><b>{r.label}</b><small>{r.record_type.replaceAll("_"," ")} · {r.accession??"No accession"} · SHA-256 {r.sha256.slice(0,12)}…</small></span><RecordDeleteButton recordName={r.label} disabled={busy} onDelete={()=>deleteBiologicalRecord(r.id)} onError={setNotice} onDeleted={()=>{setRecords(previous=>previous.filter(item=>item.id!==r.id));setNotice("Biological evidence record deleted.");}}/></div>)}</div></div><div className="target-record-actions"><button type="button" onClick={()=>openTargetForEditing(t)}>Open / edit target</button><button type="button" onClick={()=>{setTargetId(t.id);setSavedTarget(t);setSelection("activeTargetId", t.id);}}>Select for structure attachment</button><RecordDeleteButton recordName={t.preferred_name} disabled={busy} onDelete={()=>deleteResearchRecord("targets",t.id)} onError={setNotice} onDeleted={()=>{setTargets(previous=>previous.filter(item=>item.id!==t.id));setRecords(previous=>previous.filter(item=>item.target_id!==t.id));if(targetId===t.id){setTargetId("");setSavedTarget(null);}setNotice("Target deleted.");}}/></div></article>)}
     </section>
     <div className="target-utilities"><b>Utilities</b><Link href="/sequences">Standalone sequence validator</Link><Link href="/structures">Standalone structure inspector</Link><Link href="/biological-intelligence">Open target readiness hub</Link></div>
   </WorkspaceShell>;
