@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent, type ChangeEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Circle, Database, Dna, FileCheck2, FlaskConical, FolderOpen, LoaderCircle, Search, ShieldAlert, UploadCloud } from "lucide-react";
@@ -8,6 +8,7 @@ import { WorkspaceShell } from "@/components/workspace-modules";
 import "./target-workspace.css";
 import { createResearchRecord, listResearchRecords, updateResearchRecord, deleteResearchRecord } from "@/app/actions/research-records";
 import { listDiseaseInvestigations } from "@/app/actions/disease-investigations";
+import { getActiveProgrammePreference } from "@/app/actions/workspace-preferences";
 import { createBiologicalRecord, listBiologicalRecords, deleteBiologicalRecord } from "@/app/actions/biological-records";
 import { RecordDeleteButton } from "@/components/record-delete-button";
 const Molecule3DViewer = dynamic(() => import("@/components/visualizers/Molecule3DViewer"), { ssr: false, loading: () => <div className="molecule-viewer-loading">Loading 3D protein structure…</div> });
@@ -40,15 +41,49 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
   const [savedTarget,setSavedTarget]=useState<TargetRow|null>(null);
   const [loading,setLoading]=useState(true);
 
-  async function refresh() {
-    const [d,t,b]=await Promise.all([listDiseaseInvestigations(),listResearchRecords("targets"),listBiologicalRecords()]);
-    if(d.ok)setInvestigations(d.records as Investigation[]); else setNotice(d.message??"Could not load investigations.");
-    if(t.ok)setTargets(t.records as TargetRow[]); else setNotice(t.message??"Could not load targets.");
-    if(b.ok)setRecords(b.records as BioRecord[]); else setNotice(b.message??"Could not load biological records.");
+  const refreshSequence = useRef(0);
+  const hasExplicitInvestigation = useRef(Boolean(initialInvestigationId));
+
+  async function refresh(programmeId?: string, selectDefault = false) {
+    const sequence = ++refreshSequence.current;
+    const [d,t,b] = await Promise.all([listDiseaseInvestigations(programmeId),listResearchRecords("targets"),listBiologicalRecords()]);
+    if (sequence !== refreshSequence.current) return;
+    if (d.ok) {
+      const nextInvestigations = d.records as Investigation[];
+      setInvestigations(nextInvestigations);
+      if (selectDefault) {
+        const requested = hasExplicitInvestigation.current ? initialInvestigationId : "";
+        setInvestigationId(requested && nextInvestigations.some(item => item.id === requested) ? requested : nextInvestigations[0]?.id ?? "");
+        hasExplicitInvestigation.current = false;
+      }
+    } else {
+      setInvestigations([]);
+      setInvestigationId("");
+      setNotice(d.message ?? "Could not load investigations.");
+    }
+    if (t.ok) setTargets(t.records as TargetRow[]); else setNotice(t.message ?? "Could not load targets.");
+    if (b.ok) setRecords(b.records as BioRecord[]); else setNotice(b.message ?? "Could not load biological records.");
     setLoading(false);
   }
-  useEffect(()=>{void refresh();},[]);
-  useEffect(()=>{if(initialInvestigationId)setInvestigationId(initialInvestigationId);},[initialInvestigationId]);
+
+  useEffect(() => {
+    let live = true;
+    const onProgrammeChange = (event: Event) => {
+      const selected = (event as CustomEvent<string>).detail;
+      const programmeId = typeof selected === "string" ? selected : "";
+      setInvestigationId("");
+      hasExplicitInvestigation.current = false;
+      setLoading(true);
+      void refresh(programmeId || "all", true);
+    };
+    window.addEventListener("markos-active-programme-change", onProgrammeChange);
+    void getActiveProgrammePreference().then(result => {
+      if (!live) return;
+      if (result.ok) void refresh(result.programmeId || "all", true);
+      else { setNotice(result.message ?? "Could not resolve the active programme."); setLoading(false); }
+    }).catch(() => { if (live) { setNotice("Could not resolve the active programme."); setLoading(false); } });
+    return () => { live = false; refreshSequence.current += 1; window.removeEventListener("markos-active-programme-change", onProgrammeChange); };
+  }, [initialInvestigationId]);
 
   const selectedInvestigation=investigations.find(x=>x.id===investigationId);
   const linkedTargets=targets.filter(x=>x.disease_investigation_id===investigationId);

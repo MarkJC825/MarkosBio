@@ -63,14 +63,17 @@ export async function listDiseaseInvestigations(programmeId?: string) {
     const { data: preference, error: preferenceError } = await (c.supabase as any).from("user_workspace_preferences")
       .select("active_programme_id").eq("user_id", c.user.id).eq("organisation_id", c.organisationId).maybeSingle();
     if (preferenceError) return { ok: false as const, message: "Could not resolve the active programme." };
-    selectedProgrammeId = preference?.active_programme_id ?? undefined;
+    selectedProgrammeId = preference?.active_programme_id ?? null;
   }
-  if (!selectedProgrammeId) return { ok: true as const, records: [] };
-  const { data: programme, error: programmeError } = await c.supabase.from("programmes").select("id")
-    .eq("id", selectedProgrammeId).eq("organisation_id", c.organisationId).maybeSingle();
-  if (programmeError || !programme) return { ok: false as const, message: "The selected programme is not available in this workspace." };
-  const { data, error } = await c.supabase.from("disease_investigations").select("*")
-    .eq("organisation_id", c.organisationId).eq("programme_id", selectedProgrammeId).order("created_at", { ascending: false });
+  const allProgrammes = !selectedProgrammeId || selectedProgrammeId === "all";
+  if (!allProgrammes) {
+    const { data: programme, error: programmeError } = await c.supabase.from("programmes").select("id")
+      .eq("id", selectedProgrammeId).eq("organisation_id", c.organisationId).maybeSingle();
+    if (programmeError || !programme) return { ok: false as const, message: "The selected programme is not available in this workspace." };
+  }
+  let query = c.supabase.from("disease_investigations").select("*").eq("organisation_id", c.organisationId);
+  if (!allProgrammes) query = query.eq("programme_id", selectedProgrammeId);
+  const { data, error } = await query.order("created_at", { ascending: false });
   if (error) return { ok: false as const, message: "Could not load disease investigations from Supabase." };
   return { ok: true as const, records: data ?? [] };
 }
