@@ -144,6 +144,33 @@ export async function POST(request: Request) {
     if (persistError || !job) {
       return NextResponse.json({ error: "Vina completed, but the result could not be persisted. Do not treat this run as registered evidence; preserve the returned output and contact a workspace administrator.", persistence_error: persistError?.message ?? "No job row returned.", execution: payload }, { status: 500 });
     }
+    const artifactPrefix = `${organisationId}/docking/${job.id}`;
+    const artifactInputs = [
+      { key: "receptor_pdbqt", path: `${artifactPrefix}/receptor.pdbqt`, body: String(bodyRecord.receptor_pdbqt || ""), contentType: "chemical/x-pdbqt" },
+      { key: "ligand_pdbqt", path: `${artifactPrefix}/ligand.pdbqt`, body: String(bodyRecord.ligand_pdbqt || ""), contentType: "chemical/x-pdbqt" },
+      { key: "docked_poses_pdbqt", path: `${artifactPrefix}/docked-poses.pdbqt`, body: poses, contentType: "chemical/x-pdbqt" }
+    ];
+    const artifactUploads = await Promise.all(artifactInputs.map(async artifact => {
+      const { error } = await supabase.storage.from("scientific-artifacts").upload(
+        artifact.path, new Blob([artifact.body], { type: artifact.contentType }),
+        { contentType: artifact.contentType, upsert: true }
+      );
+      return {
+        key: artifact.key, path: artifact.path,
+        bytes: new TextEncoder().encode(artifact.body).byteLength,
+        sha256: createHash("sha256").update(artifact.body).digest("hex"),
+        content_type: artifact.contentType, saved: !error, error: error?.message ?? null
+      };
+    }));
+    const artifactManifest = {
+      schema_version: 1, storage_bucket: "scientific-artifacts",
+      saved_at: new Date().toISOString(),
+      artifacts: Object.fromEntries(artifactUploads.map(item => [item.key, item])),
+      complete: artifactUploads.every(item => item.saved)
+    };
+    const { error: manifestError } = await (supabase as any)
+      .from("screening_jobs").update({ artifact_manifest: artifactManifest })
+      .eq("id", job.id).eq("organisation_id", organisationId);
     const { data: indexedRows, error: resultError } = await (supabase as any)
       .rpc("rebuild_screening_result_rows", { p_screening_job_id: job.id });
     if (resultError) {
@@ -155,7 +182,7 @@ export async function POST(request: Request) {
       }, { status: 500 });
     }
     const indexedCount = Number(indexedRows) || 0;
-    return NextResponse.json({ ...payload, persistence: { screening_job_id: job.id, screening_results: indexedCount, execution_source: "executed_in_markos_bio" } }, { status: 200 });
+    return NextResponse.json({ ...payload, persistence: { screening_job_id: job.id, screening_results: indexedCount, execution_source: "executed_in_markos_bio", artifacts: artifactManifest, manifest_error: manifestError?.message ?? null } }, { status: 200 });
   } catch {
     return NextResponse.json({
       error: "Docking request timed out or the engine could not be reached. Check job status before retrying; do not blindly resubmit."
