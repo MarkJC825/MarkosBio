@@ -78,13 +78,19 @@ export async function listDiseaseInvestigations(programmeId?: string) {
   if (selectedProgrammeId && selectedProgrammeId !== "all") linkQuery = linkQuery.eq("programme_id", selectedProgrammeId);
   const { data: links, error: linkError } = await linkQuery;
   if (linkError) return { ok: false as const, message: "Could not load investigation programme links." };
+  const selectedLinks = (links ?? []) as Array<{ disease_investigation_id: string; programme_id: string }>;
+  const investigationIds = [...new Set(selectedLinks.map(link => link.disease_investigation_id))];
+  const allLinksResult = investigationIds.length
+    ? await db.from("disease_investigation_programmes").select("disease_investigation_id,programme_id")
+        .eq("organisation_id", c.organisationId).in("disease_investigation_id", investigationIds)
+    : { data: [], error: null };
+  if (allLinksResult.error) return { ok: false as const, message: "Could not load all programme links for the selected investigations." };
   const programmeIdsByInvestigation = new Map<string, string[]>();
-  for (const link of (links ?? []) as Array<{ disease_investigation_id: string; programme_id: string }>) {
+  for (const link of (allLinksResult.data ?? []) as Array<{ disease_investigation_id: string; programme_id: string }>) {
     const existing = programmeIdsByInvestigation.get(link.disease_investigation_id) ?? [];
     existing.push(link.programme_id);
     programmeIdsByInvestigation.set(link.disease_investigation_id, existing);
   }
-  const investigationIds = [...programmeIdsByInvestigation.keys()];
   const { data: linkedRecords, error: recordsError } = investigationIds.length
     ? await c.supabase.from("disease_investigations").select("*")
         .eq("organisation_id", c.organisationId).in("id", investigationIds)
@@ -229,6 +235,10 @@ export async function importDiseaseInvestigations(inputs: DiseaseInvestigationIn
   const { count, error: verifyError } = await c.supabase.from("disease_investigations").select("id", { count: "exact", head: true })
     .eq("organisation_id", c.organisationId).in("id", inputs.map(x => x.id!));
   if (verifyError || count !== inputs.length) return { ok: false as const, message: "Transfer submitted but verification did not confirm every record. Your browser copy has been retained; retry safely." };
+  const linkRows = inputs.map(input => ({ organisation_id: c.organisationId, disease_investigation_id: input.id!, programme_id: selectedProgrammeId, created_by: c.user.id }));
+  const { error: linkError } = await (c.supabase as any).from("disease_investigation_programmes")
+    .upsert(linkRows, { onConflict: "disease_investigation_id,programme_id", ignoreDuplicates: true });
+  if (linkError) return { ok: false as const, message: "Legacy records were transferred, but their programme links could not be confirmed. Your browser copies have been retained." };
   revalidatePath("/disease-intelligence");
   return { ok: true as const, count };
 }
