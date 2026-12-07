@@ -52,8 +52,9 @@ def validate_pdbqt(value: str, kind: str) -> None:
     if not records:
         raise HTTPException(422, f"{kind} contains no ATOM/HETATM PDBQT records.")
 
-    # PDBQT stores the AutoDock atom type in columns 77-79. Strip padding and
-    # accept case-sensitive AutoDock types, including mixed-case element types.
+    # PDBQT stores AutoDock atom types in columns 77-79. The former
+    # end-anchored uppercase regex rejected valid mixed-case types (Cl, Br,
+    # Mg, etc.) and records padded with trailing spaces.
     valid_atom_types = {
         "C", "A", "N", "NA", "NS", "OA", "OS", "SA", "HD", "HS", "H",
         "P", "S", "F", "Cl", "Br", "I", "Si", "B", "Mg", "Mn", "Zn",
