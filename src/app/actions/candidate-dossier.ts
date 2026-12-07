@@ -20,7 +20,7 @@ export async function getCandidateDossierData() {
     ["observations", "assay_results"], ["screening", "screening_jobs"],
     ["assessments", "candidate_assessments"], ["relationships", "evidence_relationships"],
     ["engineJobs", "scientific_engine_jobs"], ["scientificCandidates", "scientific_candidates"],
-    ["immunoinformaticsAnalyses", "immunoinformatics_analyses"],
+    ["immunoinformaticsAnalyses", "immunoinformatics_analyses"], ["vaccineResearchRecords", "vaccine_research_records"], ["diagnosticResearchRecords", "diagnostic_research_records"],
     ["artifacts", "research_artifacts"], ["artifactLinks", "research_artifact_links"],
     ["literatureSources", "literature_sources"], ["literatureSourceLinks", "literature_source_links"], ["biologicalTargets", "biological_targets"], ["scientificEvidenceLinks", "scientific_evidence_links"]
   ] as const;
