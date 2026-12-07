@@ -49,6 +49,7 @@ export async function listScientificCandidates() {
         .eq("organisation_id",c.organisationId)
         .eq("method","molecular_docking")
         .eq("status","completed")
+        .is("archived_at",null)
         .in("compound_id",compoundIds)
         .in("target_id",targetIds)
         .order("completed_at",{ascending:false,nullsFirst:false})
