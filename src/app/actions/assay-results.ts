@@ -44,10 +44,19 @@ export async function listAssayExperiments() {
 
 export async function listAssayObservations() {
   const ctx = await context();
-  if ("error" in ctx) return { ok: false as const, message: ctx.error };
-  const { data, error } = await ctx.supabase.from("assay_results").select("*").eq("organisation_id", ctx.organisationId).order("created_at", { ascending: false });
-  if (error) return { ok: false as const, message: "Could not load assay observations." };
-  return { ok: true as const, records: data ?? [] };
+  if ("error" in ctx) return { ok: false as const, message: ctx.error, records: [] };
+  const records: Record<string, unknown>[] = [];
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await ctx.supabase.from("assay_results").select("*")
+      .eq("organisation_id", ctx.organisationId).order("created_at", { ascending: false })
+      .range(offset, offset + pageSize - 1);
+    if (error) return { ok: false as const, message: "Could not load all assay observations. Retry or contact a workspace administrator.", records: [] };
+    const page = (data ?? []) as unknown as Record<string, unknown>[];
+    records.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return { ok: true as const, records };
 }
 
 export async function createAssayObservation(input: AssayObservationInput) {
