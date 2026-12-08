@@ -43,6 +43,7 @@ export default function LiteratureSourcesPage() {
       }
       if (!live) return;
       setActiveProgrammeId(selected || "");
+      setTargetId("");setCompoundId("");
       const result = await loadPhase2(selected || undefined);
       if (live && result.ok) setRegistry(result);
       else if (live) setMessage(result.message ?? "Could not load saved research records.");
@@ -83,7 +84,7 @@ export default function LiteratureSourcesPage() {
     const payload={gene:resolved.gene,protein:resolved.protein,classification,rationale,genetic,functional,pharmacological:pharm,limitations:limits,programmeId:activeProgrammeId};
     const result=editingTargetId?await updatePhase2Target({id:editingTargetId,...payload}):await savePhase2Target(payload);
     setMessage(result.ok?(editingTargetId?"Target hypothesis updated.":"Target hypothesis saved to the active programme."):(result.message??"Target could not be saved."));
-    if(result.ok){setEditingTargetId("");await refresh();}
+    if(result.ok){if("target" in result && result.target?.id)setTargetId(result.target.id);setEditingTargetId("");await refresh();}
     setBusy(false);
   }
   function editTarget(target:any) {
@@ -93,7 +94,7 @@ export default function LiteratureSourcesPage() {
     setResolved({gene:{symbol:gene.gene_symbol,name:gene.gene_name||"",ncbiGeneId:gene.ncbi_gene_id||"",ensemblId:gene.ensembl_id||"",organism:gene.organism,associatedDisease:gene.associated_disease||"",functionalAnnotation:gene.functional_annotation||"",sourceUrl:gene.source_url||""},protein:protein?{name:protein.protein_name,uniprotId:protein.uniprot_id||"",sequence:protein.amino_acid_sequence||"",organism:protein.organism,sourceUrl:protein.source_url||""}:null});
     setSymbol(gene.gene_symbol);setOrganism(gene.organism);setClassification(target.target_classification||"other");setRationale(target.therapeutic_rationale||"");
     setGenetic(target.genetic_evidence||"");setFunctional(target.functional_evidence||"");setPharm(target.pharmacological_evidence||"");setLimits(target.known_limitations||"");
-    setEditingTargetId(target.id);setMessage("Target loaded into the hypothesis form for editing.");window.scrollTo({top:0,behavior:"smooth"});
+    setEditingTargetId(target.id);setTargetId(target.id);setMessage("Target loaded into the hypothesis form and compound-link selector.");window.scrollTo({top:0,behavior:"smooth"});
   }
   async function lookupPaper() {
     setBusy(true);setMessage("");
@@ -146,11 +147,14 @@ export default function LiteratureSourcesPage() {
     const entity=allEntities.find(x=>x.type===type&&x.key.endsWith(":"+id));
     return entity?.label??id;
   };
-  const field=(label:string,value:string,onChange:(v:string)=>void,kind:"text"|"textarea"|"select"="textarea")=>
-    <label className={labelClass}><span>{label}</span>{kind==="select"?
-      <select className={control} value={value} onChange={e=>onChange(e.target.value)}><option value="">Choose classification</option>{["transcriptional regulator","enzyme","kinase","receptor","transporter","ion channel","structural protein","other"].map(v=><option key={v} value={v}>{v}</option>)}</select>:
-      kind==="text"?<input className={control} value={value} onChange={e=>onChange(e.target.value)}/>:
-      <textarea rows={4} className={control+" resize-y leading-6"} value={value} onChange={e=>onChange(e.target.value)}/>}</label>;
+  const field=(label:string,value:string,onChange:(v:string)=>void,kind:"text"|"textarea"|"select"="textarea",placeholder="",rows=4)=>
+    <div className="flex w-full min-w-0 flex-col gap-1.5">
+      <label className="block w-full text-sm font-medium text-slate-300">{label}</label>
+      {kind==="select"?
+        <select aria-label={label} className={control+" mt-0 w-full"} value={value} onChange={e=>onChange(e.target.value)}><option value="">Choose classification</option>{["transcriptional regulator","enzyme","kinase","receptor","transporter","ion channel","structural protein","other"].map(v=><option key={v} value={v}>{v}</option>)}</select>:
+        kind==="text"?<input aria-label={label} className={control+" mt-0 w-full"} value={value} placeholder={placeholder} onChange={e=>onChange(e.target.value)}/>:
+        <textarea aria-label={label} rows={rows} placeholder={placeholder} className={control+" mt-0 block w-full resize-y leading-6"} style={{minHeight:label==="Therapeutic Rationale"?90:80}} value={value} onChange={e=>onChange(e.target.value)}/>}
+    </div>;
 
   return <WorkspaceShell active="Genes, proteins & literature" dataMode="supabase">
     <main className="mx-auto max-w-7xl space-y-6 p-4 text-slate-100 md:p-7">
@@ -182,15 +186,18 @@ export default function LiteratureSourcesPage() {
           <div className="mt-2 flex flex-wrap gap-3 text-xs text-emerald-300"><a href={resolved.gene.sourceUrl} target="_blank" rel="noreferrer" className="underline">NCBI record</a>{resolved.protein?.sourceUrl&&<a href={resolved.protein.sourceUrl} target="_blank" rel="noreferrer" className="underline">UniProt record</a>}</div>
         </div>}
 
-        <div className="grid gap-4 md:grid-cols-2">
-          {field("Target classification",classification,setClassification,"select")}
-          {field("Therapeutic rationale",rationale,setRationale,"textarea")}
+        <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2">
+          {field("Target Classification",classification,setClassification,"select")}
+          {field("Therapeutic Rationale",rationale,setRationale,"textarea","Explain the biological rationale for targeting this gene/protein...",4)}
+          {field("Genetic Evidence",genetic,setGenetic,"textarea","e.g., GWAS associations, knockout phenotypes, human mutations...",4)}
+          {field("Functional Evidence",functional,setFunctional,"textarea","e.g., RNAi/CRISPR screen results, pathway validation...",4)}
+          {field("Pharmacological Evidence",pharm,setPharm,"textarea","e.g., Tool compounds, IC50 data, animal model efficacy...",4)}
+          {field("Known Limitations & Risks",limits,setLimits,"textarea","e.g., Toxicity concerns, off-target effects, resistance mechanisms...",4)}
         </div>
-        <div><h3 className="mb-3 text-sm font-semibold text-slate-200">Supporting evidence</h3><div className="grid gap-4 sm:grid-cols-2">
-          {field("Genetic evidence",genetic,setGenetic,"textarea")}{field("Functional evidence",functional,setFunctional,"textarea")}
-          {field("Pharmacological evidence",pharm,setPharm,"textarea")}{field("Known limitations",limits,setLimits,"textarea")}
-        </div></div>
-        <div className="flex flex-wrap items-center gap-3 border-t border-slate-800 pt-4"><button type="button" disabled={busy||!resolved||!activeProgrammeId} onClick={saveTarget} className={primary}>{busy?"Saving…":"Save Target Hypothesis"}</button>{editingTargetId&&<button type="button" className={secondary} onClick={()=>{setEditingTargetId("");setResolved(null);setMessage("Editing cancelled.");}}>Cancel edit</button>}<span className="text-xs text-slate-500">Hypotheses are saved to the active programme as unassessed until separately validated.</span></div>
+        <div className="mt-3 flex w-full flex-col items-start gap-2 border-t border-slate-800 pt-4">
+          <div className="flex flex-wrap items-center gap-2"><button type="button" disabled={busy||!resolved||!activeProgrammeId} onClick={saveTarget} className={primary}>{busy?"Saving…":"Save Target Hypothesis"}</button>{editingTargetId&&<button type="button" className={secondary} onClick={()=>{setEditingTargetId("");setResolved(null);setMessage("Editing cancelled.");}}>Cancel edit</button>}</div>
+          <p className="text-xs text-slate-500">Hypotheses are saved to the active programme as unassessed until separately validated.</p>
+        </div>
       </section>
 
       <section className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 md:p-6">
@@ -205,16 +212,16 @@ export default function LiteratureSourcesPage() {
           <label className={labelClass+" md:col-span-2"}>Abstract<textarea rows={3} className={control} value={paper.abstract} onChange={e=>setPaper({...paper,abstract:e.target.value})}/></label>
         </div><div className="mt-3 flex gap-2"><button type="button" className={primary} disabled={busy} onClick={savePaper}>Add to literature registry</button><button type="button" className={secondary} onClick={()=>setPaper(null)}>Cancel</button></div></div>}
         {sources.length===0?<p className="rounded-lg border border-dashed border-slate-700 p-5 text-center text-sm text-slate-500">No literature sources saved yet.</p>:
-          <div className="overflow-x-auto rounded-xl border border-slate-800"><table className="w-full min-w-[820px] text-left text-sm"><thead className="bg-slate-950 text-xs uppercase tracking-wide text-slate-400"><tr><th className="p-3">Paper</th><th className="p-3">Link to target / record</th><th className="p-3">Supporting note</th><th className="p-3">Action</th></tr></thead><tbody>{sources.map((s:any)=><tr key={s.id} className="border-t border-slate-800 align-top"><td className="max-w-sm p-3"><p className="font-medium text-slate-100">{s.title}</p><p className="mt-1 text-xs text-slate-400">{s.authors||"Authors unavailable"} · {s.publication_year||"Year n/a"}{s.doi?" · DOI "+s.doi:s.pmid?" · PMID "+s.pmid:""}</p></td><td className="min-w-64 p-3"><select className={control+" mt-0"} value={linkSelections[s.id]??""} onChange={e=>setLinkSelections(old=>({...old,[s.id]:e.target.value}))}><option value="">Choose target / record</option>{allEntities.map(x=><option key={x.key} value={x.key}>{labelEntity(x.type)} · {x.label}</option>)}</select><div className="mt-2 flex flex-wrap gap-1">{(registry?.sourceLinks??[]).filter((l:any)=>l.literature_source_id===s.id).map((l:any)=><div key={l.id} className="mt-2 rounded-lg border border-slate-800 bg-slate-950/60 p-2"><div className="flex items-center justify-between gap-2 text-xs text-emerald-200"><span>{labelEntity(l.entity_type)} · {roleRecordName(l.entity_type,l.entity_id)}</span><button type="button" onClick={()=>removeLink(l.id)} className="text-rose-300 hover:text-rose-200" aria-label="Remove literature link">Remove</button></div><input className={control+" mt-2"} value={linkNotes[l.id]??l.note??""} onChange={e=>setLinkNotes(old=>({...old,[l.id]:e.target.value}))} placeholder="Supporting note"/><button type="button" className={secondary+" mt-2"} disabled={busy} onClick={()=>updateLiteratureLink(l)}>Save note</button></div>)}</div></td><td className="min-w-52 p-3"><input className={control+" mt-0"} value={linkNotes[s.id]??""} onChange={e=>setLinkNotes(old=>({...old,[s.id]:e.target.value}))} placeholder="What does this paper support?"/></td><td className="p-3"><button type="button" className={secondary} disabled={busy||!linkSelections[s.id]} onClick={()=>linkSource(s.id)}>Link</button></td></tr>)}</tbody></table></div>}
+          <div className="w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain rounded-xl border border-slate-800"><table className="w-full min-w-[900px] text-left text-sm"><thead className="bg-slate-950 text-xs uppercase tracking-wide text-slate-400"><tr><th className="p-3">Paper</th><th className="p-3">Link to target / record</th><th className="p-3">Supporting note</th><th className="p-3">Action</th></tr></thead><tbody>{sources.map((s:any)=><tr key={s.id} className="border-t border-slate-800 align-top"><td className="max-w-sm p-3"><p className="font-medium text-slate-100">{s.title}</p><p className="mt-1 text-xs text-slate-400">{s.authors||"Authors unavailable"} · {s.publication_year||"Year n/a"}{s.doi?" · DOI "+s.doi:s.pmid?" · PMID "+s.pmid:""}</p></td><td className="min-w-64 p-3"><select className={control+" mt-0"} value={linkSelections[s.id]??""} onChange={e=>setLinkSelections(old=>({...old,[s.id]:e.target.value}))}><option value="">Choose target / record</option>{allEntities.map(x=><option key={x.key} value={x.key}>{labelEntity(x.type)} · {x.label}</option>)}</select><div className="mt-2 flex flex-wrap gap-1">{(registry?.sourceLinks??[]).filter((l:any)=>l.literature_source_id===s.id).map((l:any)=><div key={l.id} className="mt-2 rounded-lg border border-slate-800 bg-slate-950/60 p-2"><div className="flex items-center justify-between gap-2 text-xs text-emerald-200"><span>{labelEntity(l.entity_type)} · {roleRecordName(l.entity_type,l.entity_id)}</span><button type="button" onClick={()=>removeLink(l.id)} className="text-rose-300 hover:text-rose-200" aria-label="Remove literature link">Remove</button></div><input className={control+" mt-2"} value={linkNotes[l.id]??l.note??""} onChange={e=>setLinkNotes(old=>({...old,[l.id]:e.target.value}))} placeholder="Supporting note"/><button type="button" className={secondary+" mt-2"} disabled={busy} onClick={()=>updateLiteratureLink(l)}>Save note</button></div>)}</div></td><td className="min-w-52 p-3"><input className={control+" mt-0"} value={linkNotes[s.id]??""} onChange={e=>setLinkNotes(old=>({...old,[s.id]:e.target.value}))} placeholder="What does this paper support?"/></td><td className="p-3"><button type="button" className={secondary} disabled={busy||!linkSelections[s.id]} onClick={()=>linkSource(s.id)}>Link</button></td></tr>)}</tbody></table></div>}
       </section>
 
       <section className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 md:p-6">
         <div><p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">Step 3</p><h2 className="mt-1 text-xl font-semibold">Connect compounds to target</h2><p className="mt-1 text-sm text-slate-400">Record an explicit investigated-against relationship. This does not itself validate the target or prove binding.</p></div>
-        <div className="grid items-end gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto]">
-          <label className={labelClass}>Select compound<select className={control} value={compoundId} onChange={e=>setCompoundId(e.target.value)}><option value="">Choose compound</option>{compounds.map((x:any)=><option key={x.id} value={x.id}>{x.preferred_name}</option>)}</select></label>
-          <label className={labelClass}>Select target hypothesis<select className={control} value={targetId} onChange={e=>setTargetId(e.target.value)}><option value="">Choose target</option>{targets.map((x:any)=><option key={x.id} value={x.id}>{x.target_classification} · {x.id.slice(0,8)}</option>)}</select></label>
+        <div className="grid min-w-0 grid-cols-1 items-end gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto]">
+          <label className={labelClass}>Select compound<select aria-label="Select compound" disabled={!activeProgrammeId||compounds.length===0} className={control+" w-full disabled:cursor-not-allowed disabled:opacity-60"} value={compoundId} onChange={e=>setCompoundId(e.target.value)}><option value="">{compounds.length?"Choose compound":"No compounds available in this programme"}</option>{compounds.map((x:any)=><option key={x.id} value={x.id}>{x.preferred_name||x.name||x.canonical_smiles||("Compound "+String(x.id).slice(0,8))}</option>)}</select>{compounds.length===0&&<span className="mt-1 block text-xs text-amber-300">Add or import a compound in the active programme before linking it.</span>}</label>
+          <label className={labelClass}>Select target hypothesis<select aria-label="Select target hypothesis" disabled={!activeProgrammeId||targets.length===0} className={control+" w-full disabled:cursor-not-allowed disabled:opacity-60"} value={targetId} onChange={e=>setTargetId(e.target.value)}><option value="">{targets.length?"Choose target hypothesis":"No saved target hypotheses in this programme"}</option>{targets.map((x:any)=>{const gene=(registry?.genes??[]).find((g:any)=>g.id===x.gene_id);const protein=(registry?.proteins??[]).find((p:any)=>p.id===x.protein_id);return <option key={x.id} value={x.id}>{[gene?.gene_symbol||protein?.protein_name||"Biological target",x.target_classification].filter(Boolean).join(" · ")}</option>;})}</select>{targets.length===0&&<span className="mt-1 block text-xs text-amber-300">Resolve and save a target hypothesis in Step 1. It will appear here automatically.</span>}</label>
           <label className={labelClass}>Relationship rationale<input className={control} value={relationshipNote} onChange={e=>setRelationshipNote(e.target.value)} placeholder="Why investigate this compound against this target?"/></label>
-          <button type="button" className={primary} disabled={busy||!compoundId||!targetId||!relationshipNote.trim()} onClick={saveCompoundLink}>Link Compound</button>
+          <button type="button" className={primary} disabled={busy||!compounds.some((x:any)=>x.id===compoundId)||!targets.some((x:any)=>x.id===targetId)||!relationshipNote.trim()} onClick={saveCompoundLink}>Link Compound</button>
         </div>
         {compoundLinks.length===0?<p className="rounded-lg border border-dashed border-slate-700 p-5 text-center text-sm text-slate-500">No compound-to-target relationships have been recorded yet.</p>:
           <div className="overflow-x-auto rounded-xl border border-slate-800"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-slate-950 text-xs uppercase tracking-wide text-slate-400"><tr><th className="p-3">Compound</th><th className="p-3">Target hypothesis</th><th className="p-3">Relationship rationale</th><th className="p-3">Actions</th></tr></thead><tbody>{compoundLinks.map((link:any)=><tr key={link.id} className="border-t border-slate-800"><td className="p-3">{roleRecordName("compound",link.source_id)}</td><td className="p-3">{roleRecordName("biological_target",link.target_id)}</td><td className="min-w-64 p-3"><input className={control+" mt-0"} value={relationshipEdits[link.id]??link.rationale??""} onChange={e=>setRelationshipEdits(old=>({...old,[link.id]:e.target.value}))}/></td><td className="whitespace-nowrap p-3"><button type="button" className={secondary} disabled={busy||!(relationshipEdits[link.id]??link.rationale??"").trim()} onClick={()=>updateCompoundLink(link)}>Save edit</button><button type="button" className="ml-2 rounded-lg border border-rose-900 px-3 py-2 text-sm text-rose-300 hover:bg-rose-950/40" disabled={busy} onClick={()=>removeCompoundLink(link.id)}>Delete</button></td></tr>)}</tbody></table></div>}
