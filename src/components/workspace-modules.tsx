@@ -156,36 +156,43 @@ export function OverviewModule() {
 
       <section className="overview-section">
         <div className="overview-section-heading">
-          <div><div className="workspace-eyebrow">YOUR RESEARCH JOURNEY</div><h2>What would you like to work on?</h2><p>Start with a research area. Each workspace brings together the relevant records, methods and tools.</p></div>
+          <div><div className="workspace-eyebrow">SEQUENTIAL DISCOVERY WORKSPACE</div><h2>Follow the research workflow</h2><p>Move from the biological question to reproducible experiments, measured evidence and documented decisions. Each stage carries its records forward.</p></div>
         </div>
         <div className="overview-workstreams">
           <article className="overview-workstream">
             <div className="overview-workstream-icon"><BookOpen size={20}/></div>
-            <div className="overview-workstream-kicker">01 · DISEASE &amp; BIOLOGY</div>
-            <h3>Disease &amp; Biology</h3>
-            <p>Define the disease question, register its biological target, and confirm target readiness before discovery begins.</p>
-            <div className="overview-card-links"><Link href="/disease-intelligence">Disease Intelligence <ArrowUpRight size={13}/></Link><Link href="/targets">Biological Targets <ArrowUpRight size={13}/></Link><Link href="/literature-sources">Genes, Proteins &amp; Literature <ArrowUpRight size={13}/></Link><Link href="/biological-intelligence">Target Readiness Hub <ArrowUpRight size={13}/></Link></div>
+            <div className="overview-workstream-kicker">01 · RESEARCH QUESTION &amp; ENTITIES</div>
+            <h3>Define the biology</h3>
+            <p>Establish the programme, disease question, biological targets and supporting literature before selecting a discovery route.</p>
+            <div className="overview-card-links"><Link href="/programmes">Programmes &amp; Projects <ArrowUpRight size={13}/></Link><Link href="/disease-intelligence">Disease Intelligence <ArrowUpRight size={13}/></Link><Link href="/targets">Biological Targets <ArrowUpRight size={13}/></Link><Link href="/literature-sources">Genes, Proteins &amp; Literature <ArrowUpRight size={13}/></Link><Link href="/biological-intelligence">Target Readiness <ArrowUpRight size={13}/></Link></div>
           </article>
           <article className="overview-workstream">
             <div className="overview-workstream-icon"><Atom size={20}/></div>
             <div className="overview-workstream-kicker">02 · COUNTERMEASURE DISCOVERY</div>
-            <h3>Countermeasure Discovery</h3>
-            <p>Develop and compare compound, molecular, vaccine, and diagnostic approaches from verified biological targets.</p>
-            <div className="overview-card-links"><Link href="/compounds">Compound Registry &amp; Libraries <ArrowUpRight size={13}/></Link><Link href="/ligands">Ligand &amp; Similarity Workbench <ArrowUpRight size={13}/></Link><Link href="/docking">Molecular Docking &amp; Screening <ArrowUpRight size={13}/></Link><Link href="/scientific-candidates">Scientific Candidate Registry <ArrowUpRight size={13}/></Link><Link href="/vaccine-research">Vaccine &amp; Immunoinformatics Studio <ArrowUpRight size={13}/></Link><Link href="/diagnostic-research">Diagnostic Research <ArrowUpRight size={13}/></Link><Link href="/similarity">Similarity Screening <ArrowUpRight size={13}/></Link></div>
+            <h3>Develop and assess candidates</h3>
+            <p>Connect compounds, ligands, docking, vaccine and diagnostic approaches to the biological question and target evidence.</p>
+            <div className="overview-card-links"><Link href="/compounds">Compound Registry &amp; Libraries <ArrowUpRight size={13}/></Link><Link href="/ligands">Ligand &amp; Similarity Workbench <ArrowUpRight size={13}/></Link><Link href="/docking">Molecular Docking &amp; Screening <ArrowUpRight size={13}/></Link><Link href="/scientific-candidates">Scientific Candidate Registry <ArrowUpRight size={13}/></Link><Link href="/vaccine-research">Vaccine &amp; Immunoinformatics <ArrowUpRight size={13}/></Link><Link href="/diagnostic-research">Diagnostic Research <ArrowUpRight size={13}/></Link></div>
           </article>
           <article className="overview-workstream">
             <div className="overview-workstream-icon"><FlaskConical size={20}/></div>
-            <div className="overview-workstream-kicker">03 · EXPERIMENTS &amp; EVIDENCE</div>
-            <h3>Experiments &amp; Evidence</h3>
-            <p>Track scientific jobs, define reproducible protocols, qualify assay data, and connect experimental findings to their evidence lineage.</p>
-            <div className="overview-card-links"><Link href="/experiments">Experiments &amp; Protocols <ArrowUpRight size={13}/></Link><Link href="/plate-layout">96-Well Plate Layout <ArrowUpRight size={13}/></Link><Link href="/assay-results">Assay Results Register <ArrowUpRight size={13}/></Link><Link href="/assay-qc">Assay Quality Control <ArrowUpRight size={13}/></Link><Link href="/dose-response">Dose-Response Analysis <ArrowUpRight size={13}/></Link><Link href="/scientific-jobs">Scientific Job Ledger <ArrowUpRight size={13}/></Link><Link href="/evidence-relationships">Evidence Relationships <ArrowUpRight size={13}/></Link></div>
+            <div className="overview-workstream-kicker">03 · EXPERIMENT DESIGN &amp; METHODS</div>
+            <h3>Prepare reproducible experiments</h3>
+            <p>Define experiment conditions, select controlled or exploratory methods, plan plate layouts and establish replicate and control structures.</p>
+            <div className="overview-card-links"><Link href="/experiments">Experiments &amp; Assays <ArrowUpRight size={13}/></Link><Link href="/protocols">Protocols &amp; SOPs <ArrowUpRight size={13}/></Link><Link href="/plate-layout">Plate Layout Designer <ArrowUpRight size={13}/></Link></div>
           </article>
           <article className="overview-workstream">
-            <div className="overview-workstream-icon"><Workflow size={20}/></div>
-            <div className="overview-workstream-kicker">04 · GOVERNANCE &amp; REPORTING</div>
-            <h3>Governance &amp; Reporting</h3>
-            <p>Review candidate progression, compile evidence dossiers, preserve an auditable history, and manage workspace access.</p>
-            <div className="overview-card-links"><Link href="/research-governance">Stage-Gate Review &amp; Decisions <ArrowUpRight size={13}/></Link><Link href="/candidate-dossier">Candidate Evidence Dossier <ArrowUpRight size={13}/></Link><Link href="/research-artefacts">Research Artefacts <ArrowUpRight size={13}/></Link><Link href="/audit-trail">Audit Trail &amp; Version History <ArrowUpRight size={13}/></Link><Link href="/research-reporting">Research Portfolio Reporting <ArrowUpRight size={13}/></Link><Link href="/research-activity">Research Activity &amp; Notifications <ArrowUpRight size={13}/></Link><Link href="/memberships">Team &amp; Access Controls <ArrowUpRight size={13}/></Link></div>
+            <div className="overview-workstream-icon"><ChartNoAxesCombined size={20}/></div>
+            <div className="overview-workstream-kicker">04 · DATA CAPTURE, QC &amp; ANALYSIS</div>
+            <h3>Evaluate measured observations</h3>
+            <p>Import actual measurements, preserve raw values, review exclusions, assess assay quality and analyse replicates or dose-response data.</p>
+            <div className="overview-card-links"><Link href="/assay-results">Execution &amp; Observations <ArrowUpRight size={13}/></Link><Link href="/assay-qc">Assay Quality Control <ArrowUpRight size={13}/></Link><Link href="/assay-analysis">Assay Data Analysis <ArrowUpRight size={13}/></Link><Link href="/dose-response">Dose-Response Modelling <ArrowUpRight size={13}/></Link></div>
+          </article>
+          <article className="overview-workstream">
+            <div className="overview-workstream-icon"><ShieldCheck size={20}/></div>
+            <div className="overview-workstream-kicker">05 · EVIDENCE, DECISIONS &amp; REPORTING</div>
+            <h3>Preserve and communicate evidence</h3>
+            <p>Link source records, version analyses, document decisions, assemble candidate dossiers and maintain an auditable research history.</p>
+            <div className="overview-card-links"><Link href="/evidence-relationships">Evidence Relationships <ArrowUpRight size={13}/></Link><Link href="/research-governance">Stage-Gate Decisions <ArrowUpRight size={13}/></Link><Link href="/candidate-dossier">Candidate Evidence Dossier <ArrowUpRight size={13}/></Link><Link href="/research-artefacts">Research Artefacts <ArrowUpRight size={13}/></Link><Link href="/audit-trail">Audit Trail &amp; Version History <ArrowUpRight size={13}/></Link></div>
           </article>
         </div>
       </section>
