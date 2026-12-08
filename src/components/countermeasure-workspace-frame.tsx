@@ -43,6 +43,6 @@ export function TargetContextBar({ targetContext, track="small_molecule_discover
   );
 }
 
-export function CountermeasureWorkspaceFrame({ children, active, targetContext }: { children: ReactNode; active: string; targetContext?: { targetId: string; targetName?: string; structureAccession?: string } }) {
-  return <WorkspaceShell active={active} dataMode="supabase"><TargetContextBar targetContext={targetContext} active={active==="Ligand & Similarity Workbench"?"/ligands":active==="Molecular Docking & Screening"?"/docking":active}/>{children}</WorkspaceShell>;
+export function CountermeasureWorkspaceFrame({ children, active, targetContext, activePath, track="small_molecule_discovery" }: { children: ReactNode; active: string; targetContext?: { targetId: string; targetName?: string; structureAccession?: string }; activePath?:string; track?:ResearchTrackInput }) {
+  return <WorkspaceShell active={active} dataMode="supabase"><TargetContextBar targetContext={targetContext} track={track} active={activePath??(active==="Ligand & Similarity Workbench"?"/ligands":active==="Molecular Docking & Screening"?"/docking":active)}/>{children}</WorkspaceShell>;
 }
