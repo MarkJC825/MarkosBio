@@ -9,6 +9,19 @@ async function context(){
  if(memberships.length!==1)return {error:"This account belongs to multiple workspaces; active workspace selection is required." as const};
  return {supabase,user,org:(memberships[0] as {organisation_id:string}).organisation_id};
 }
+export async function getWorkspaceEnvironment(){
+ const c=await context();if("error" in c)return {ok:false as const,message:c.error};
+ const {data,error}=await (c.supabase as any).from("user_workspace_preferences").select("active_environment").eq("user_id",c.user.id).eq("organisation_id",c.org).maybeSingle();
+ if(error)return {ok:false as const,message:"Could not load research environment."};
+ return {ok:true as const,environment:(data?.active_environment==="sandbox"?"sandbox":"live") as "live"|"sandbox"};
+}
+export async function setWorkspaceEnvironment(environment:"live"|"sandbox"){
+ const c=await context();if("error" in c)return {ok:false as const,message:c.error};
+ if(environment!=="live"&&environment!=="sandbox")return {ok:false as const,message:"Invalid research environment."};
+ const {error}=await (c.supabase as any).from("user_workspace_preferences").upsert({user_id:c.user.id,organisation_id:c.org,active_environment:environment,updated_at:new Date().toISOString()},{onConflict:"user_id,organisation_id"});
+ if(error)return {ok:false as const,message:"Could not change research environment."};
+ return {ok:true as const};
+}
 export async function getActiveProgrammePreference(){
  const c=await context();if("error" in c)return {ok:false as const,message:c.error};
  const {data,error}=await c.supabase.from("user_workspace_preferences").select("active_programme_id").eq("user_id",c.user.id).eq("organisation_id",c.org).maybeSingle();
