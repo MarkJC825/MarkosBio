@@ -42,7 +42,7 @@ export default function AssayResults(){
     if(!roles.some(([key])=>key===record.control_role))throw new Error("Unsupported control_role on CSV row "+(index+2)+".");if(record.concentration&&(!Number.isFinite(Number(record.concentration))||Number(record.concentration)<0))throw new Error("Concentration must be a non-negative number on CSV row "+(index+2)+".");
     if(!experiments.some(item=>normaliseRecordName(item.name)===normaliseRecordName(record.experiment)))throw new Error("Experiment not found (case-insensitive name match) on CSV row "+(index+2)+": "+record.experiment);
     if(record.compound&&!compounds.some(item=>normaliseRecordName(item.name)===normaliseRecordName(record.compound)))throw new Error("Compound not found (case-insensitive name match) on CSV row "+(index+2)+": "+record.compound);
-    if(record.target&&!targets.some(item=>normaliseRecordName(item.name)===normaliseRecordName(record.target)))throw new Error("Target not found (case-insensitive name match) on CSV row "+(index+2)+": "+record.target);return record;});setCsvPreview(validated);
+    if(record.target&&!targets.some(item=>normaliseRecordName(item.name)===normaliseRecordName(record.target)))throw new Error("Target not found (case-insensitive name match) on CSV row "+(index+2)+": "+record.target);if((record.sample_id||"").toUpperCase().startsWith("DEMO-")||(record.raw_data_reference||"").toUpperCase().startsWith("DEMO-"))throw new Error("Reserved illustrative DEMO records cannot be imported as experimental evidence (CSV row "+(index+2)+").");return record;});setCsvPreview(validated);
   }catch(problem){setCsvPreview([]);setError(problem instanceof Error?problem.message:"Could not validate CSV.");}
  }
  function loadSamplePlateDataset(){
