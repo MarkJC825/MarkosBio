@@ -34,7 +34,7 @@ const TABLES: Record<RegistryKey, { table: string; fields: Record<string, string
   },
   experiments: {
     table: "experiments",
-    fields: { programmeId: "programme_id", name: "name", type: "experiment_type", protocolId: "protocol_record_id", protocol: "protocol_name", protocolName: "protocol_name", protocolVersion: "protocol_version", system: "biological_system", controls: "controls", conditions: "conditions", replicates: "replicate_design", status: "status", result: "result_summary", limitations: "limitations", deviations: "deviations", date: "performed_on", sampleManifest: "sample_manifest" },
+    fields: { programmeId: "programme_id", name: "name", type: "experiment_type", protocolId: "protocol_record_id", protocol: "protocol_name", protocolName: "protocol_name", protocolVersion: "protocol_version", system: "biological_system", controls: "controls", conditions: "conditions", replicates: "replicate_design", status: "status", result: "result_summary", limitations: "limitations", deviations: "deviations", date: "performed_on", sampleManifest: "sample_manifest", assayMethodVersionId: "assay_method_version_id" },
     required: ["name", "type"],
     path: "/experiments",
   },

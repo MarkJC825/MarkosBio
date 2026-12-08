@@ -20,6 +20,9 @@ export type AssayObservationInput = {
   conditions?: string;
   rawDataReference?: string;
   interpretation?: string;
+  wellId?: string;
+  importBatchId?: string;
+  isSynthetic?: boolean;
 };
 
 async function context() {
@@ -142,11 +145,14 @@ export async function createAssayObservationsBatch(inputs: AssayObservationInput
 
   const experimentIds = [...new Set(inputs.map(x => x.experimentId))];
   const { data: experiments, error: experimentError } = await ctx.supabase.from("experiments")
-    .select("id,programme_id").eq("organisation_id", ctx.organisationId).in("id", experimentIds);
+    .select("id,programme_id,workspace_mode,assay_method_version_id").eq("organisation_id", ctx.organisationId).in("id", experimentIds);
   if (experimentError || (experiments ?? []).length !== experimentIds.length) {
     return { ok: false as const, message: "One or more experiments are unavailable in this organisation. No observations were saved." };
   }
-  const experimentMap = new Map((experiments ?? []).map((x: {id:string;programme_id:string|null}) => [x.id, x]));
+  const experimentMap = new Map((experiments ?? []).map((x: {id:string;programme_id:string|null;workspace_mode?:string;assay_method_version_id?:string|null}) => [x.id, x]));
+  const methodIds=[...new Set((experiments??[]).map((x:any)=>x.assay_method_version_id).filter(Boolean))] as string[];
+  const methodMap=new Map<string,any>();
+  if(methodIds.length){const {data,error}=await (ctx.supabase as any).from("assay_method_versions").select("id,endpoint_definitions").eq("organisation_id",ctx.organisationId).in("id",methodIds);if(error||(data??[]).length!==methodIds.length)return {ok:false as const,message:"An experiment assay method version is unavailable. No observations were saved."};for(const m of data??[])methodMap.set(m.id,m);}
   const compoundIds = [...new Set(inputs.map(x => x.compoundId).filter((x): x is string => Boolean(x)))];
   const targetIds = [...new Set(inputs.map(x => x.targetId).filter((x): x is string => Boolean(x)))];
   const compoundMap = new Map<string, {programme_id:string|null}>();
@@ -166,6 +172,8 @@ export async function createAssayObservationsBatch(inputs: AssayObservationInput
 
   for (const input of inputs) {
     const experiment = experimentMap.get(input.experimentId)!;
+    if(input.isSynthetic && experiment.workspace_mode!=="sandbox") return {ok:false as const,message:"Synthetic/demo observations can only be saved in the sandbox. No observations were saved."};
+    if(experiment.assay_method_version_id){const method=methodMap.get(experiment.assay_method_version_id);const endpoints=Array.isArray(method?.endpoint_definitions)?method.endpoint_definitions:[];const match=endpoints.find((item:any)=>String(item.key??"").toLowerCase()===input.readout.trim().toLowerCase()||String(item.label??"").toLowerCase()===input.readout.trim().toLowerCase());if(!match)return {ok:false as const,message:"Endpoint is not defined by the assay method linked to this experiment. No observations were saved."};}
     const compound = input.compoundId ? compoundMap.get(input.compoundId) : null;
     const target = input.targetId ? targetMap.get(input.targetId) : null;
     if (experiment.programme_id && compound?.programme_id && experiment.programme_id !== compound.programme_id) return { ok: false as const, message: "A compound belongs to a different programme. No observations were saved." };
@@ -181,7 +189,10 @@ export async function createAssayObservationsBatch(inputs: AssayObservationInput
       concentration_unit: input.concentrationUnit?.trim() || null, replicate_label: String(input.replicate),
       replicate_number: input.replicate, replicate_type: input.replicateType, control_role: input.controlRole,
       assay_conditions: input.conditions?.trim() ? { text: input.conditions.trim() } : {},
-      raw_data_reference: input.rawDataReference?.trim() || null, interpretation: input.interpretation?.trim() || null,
+      raw_data_reference: input.rawDataReference?.trim() || null,
+      well_id: input.wellId?.trim() || null,
+      import_batch_id: input.importBatchId || null,
+      is_synthetic: !!input.isSynthetic, interpretation: input.interpretation?.trim() || null,
       quality_flag: "unreviewed", evidence_class: "observed"
     };
   });
