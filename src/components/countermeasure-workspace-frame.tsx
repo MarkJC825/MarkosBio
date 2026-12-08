@@ -19,7 +19,8 @@ export function TargetContextBar({ targetContext, track="small_molecule_discover
   const targetId = targetContext?.targetId;
   const targetName = targetContext?.targetName;
   if (!targetId) return null;
-  const resolvedTrack=resolveTrack(track);\n  const steps = trackSteps[resolvedTrack];
+  const resolvedTrack=resolveTrack(track);
+  const steps = trackSteps[resolvedTrack];
   const current = steps.findIndex(step => step.href === active || step.label === active);
   const index = current < 0 ? 0 : current;
   const query = new URLSearchParams({ targetId });
