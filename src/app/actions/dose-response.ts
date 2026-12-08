@@ -36,9 +36,9 @@ export async function saveDoseResponseCurve(input: {
   const ctx = await context();
   if ("error" in ctx) return { ok: false as const, message: ctx.error };
   if (!input.experimentId || !input.concentrationUnit.trim() || !input.responseDefinition.trim()
-      || input.observations.length < 6 || input.observations.some(p => !Number.isFinite(p.concentration) || p.concentration <= 0 || !Number.isFinite(p.response))
+      || input.observations.length < 4 || new Set(input.observations.map(p => p.concentration)).size < 4 || input.observations.some(p => !Number.isFinite(p.concentration) || p.concentration <= 0 || !Number.isFinite(p.response))
       || !input.fitParameters || typeof input.fitParameters !== "object") {
-    return { ok: false as const, message: "A valid experiment, unit, response definition, six or more observations and fitted parameters are required." };
+    return { ok: false as const, message: "A 4PL curve requires a valid experiment, unit, response definition, at least four observations across four distinct positive concentrations, and fitted parameters. Keep smaller datasets in the assay register; they cannot identify a four-parameter curve." };
   }
   const { data: experiment, error: experimentError } = await ctx.supabase.from("experiments")
     .select("id,programme_id").eq("id", input.experimentId).eq("organisation_id", ctx.organisationId).maybeSingle();

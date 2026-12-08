@@ -3,9 +3,8 @@ export type FourPLResult={bottom:number;top:number;log10EC50:number;ec50:number;
 const sigmoid=(x:number,p:number[])=>p[0]+(p[1]-p[0])/(1+Math.pow(10,(p[2]-Math.log10(x))*p[3]));
 function solve(a:number[][],b:number[]){const n=b.length;const m=a.map((r,i)=>[...r,b[i]]);for(let c=0;c<n;c++){let pivot=c;for(let r=c+1;r<n;r++)if(Math.abs(m[r][c])>Math.abs(m[pivot][c]))pivot=r;if(Math.abs(m[pivot][c])<1e-12)throw new Error("Singular fit matrix");[m[c],m[pivot]]=[m[pivot],m[c]];const d=m[c][c];for(let j=c;j<=n;j++)m[c][j]/=d;for(let r=0;r<n;r++){if(r===c)continue;const f=m[r][c];for(let j=c;j<=n;j++)m[r][j]-=f*m[c][j];}}return m.map(r=>r[n]);}
 export function fitFourPL(points:DosePoint[]):FourPLResult{
- if(points.length<6)throw new Error("At least six concentration-response observations are required for this exploratory fit.");
  if(points.some(p=>!Number.isFinite(p.concentration)||p.concentration<=0||!Number.isFinite(p.response)))throw new Error("Concentrations must be positive finite numbers and responses must be finite.");
- const xs=points.map(p=>Math.log10(p.concentration)),ys=points.map(p=>p.response);if(new Set(xs).size<4)throw new Error("Use at least four distinct positive concentrations.");
+ const xs=points.map(p=>Math.log10(p.concentration)),ys=points.map(p=>p.response);if(new Set(xs).size<4)throw new Error("A four-parameter logistic curve cannot be identified from fewer than four distinct positive concentrations. Your observations remain available in the assay register; add measurements at additional concentrations or use a descriptive analysis.");
  const min=Math.min(...ys),max=Math.max(...ys);if(max-min<1e-9)throw new Error("Responses are effectively constant; a dose-response curve cannot be estimated.");
  const median=(a:number[])=>[...a].sort((x,y)=>x-y)[Math.floor(a.length/2)];
  let p=[min,max,median(xs),1],lambda=.01,converged=false,iterations=0;
