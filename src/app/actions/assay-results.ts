@@ -164,12 +164,15 @@ export async function createAssayObservationsBatch(inputs: AssayObservationInput
     for (const row of data ?? []) targetMap.set(row.id, row);
   }
 
-  const rows = inputs.map(input => {
+  for (const input of inputs) {
     const experiment = experimentMap.get(input.experimentId)!;
     const compound = input.compoundId ? compoundMap.get(input.compoundId) : null;
     const target = input.targetId ? targetMap.get(input.targetId) : null;
-    if (experiment.programme_id && compound?.programme_id && experiment.programme_id !== compound.programme_id) throw new Error("A compound belongs to a different programme.");
-    if (experiment.programme_id && target?.programme_id && experiment.programme_id !== target.programme_id) throw new Error("A target belongs to a different programme.");
+    if (experiment.programme_id && compound?.programme_id && experiment.programme_id !== compound.programme_id) return { ok: false as const, message: "A compound belongs to a different programme. No observations were saved." };
+    if (experiment.programme_id && target?.programme_id && experiment.programme_id !== target.programme_id) return { ok: false as const, message: "A target belongs to a different programme. No observations were saved." };
+  }
+  const rows = inputs.map(input => {
+    const experiment = experimentMap.get(input.experimentId)!;
     return {
       organisation_id: ctx.organisationId, experiment_id: input.experimentId, programme_id: experiment.programme_id,
       compound_id: input.compoundId || null, target_id: input.targetId || null, sample_id: input.sampleId?.trim() || null,
