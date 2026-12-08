@@ -29,6 +29,7 @@ const BUILT_INS: PlateTemplate[] = [
     ...[["B1", "positive_control"], ["B2", "positive_control"], ["B3", "negative_control"], ["B4", "negative_control"], ["B5", "vehicle_control"], ["B6", "vehicle_control"], ["B7", "blank"], ["B8", "blank"]].map(([well, role]) => ({ ...emptyWell(well), role: role as Role, sampleId: role.toUpperCase() + "-" + well, replicate: 1 })),
   ] },
 ];
+function normalizeWells(list: Well[] = []) { return list.map(w => ({ ...emptyWell(w.well), ...w, label: w.label ?? "", sampleId: w.sampleId ?? "", compoundId: w.compoundId ?? "", concentration: w.concentration ?? "", unit: w.unit || "µM", replicate: Number.isInteger(w.replicate) && w.replicate > 0 ? w.replicate : 1 })); }
 function plateIndex(id: string) { const m = /^([A-H])(1[0-2]|[1-9])$/i.exec(id.trim()); return m ? (m[1].toUpperCase().charCodeAt(0) - 65) * 12 + Number(m[2]) - 1 : -1; }
 function parseWellRange(value: string) {
   const ids: string[] = [];
@@ -88,7 +89,7 @@ export default function PlateLayoutPage() {
         const list = e.records.map((r: Record<string, unknown>) => ({ id: String(r.id), name: String(r.name), programmeId: String(r.programme_id ?? ""), manifest: r.sample_manifest }));
         setExperiments(list); const params = new URLSearchParams(window.location.search); const id = params.get("experimentId") || list[0]?.id || ""; setSelected(id);
         const manifest = list.find(x => x.id === id)?.manifest as { wells?: Well[]; defaults?: Defaults } | null;
-        if (manifest?.wells) setWells(Object.fromEntries(manifest.wells.map(w => [w.well, w])));
+        if (manifest?.wells) setWells(Object.fromEntries(normalizeWells(manifest.wells).map(w => [w.well, w])));
         if (manifest?.defaults) setDefaults({ ...EMPTY_DEFAULTS, ...manifest.defaults });
         setHasSaved(Boolean(manifest?.wells?.length));
       } else setError(e.message ?? "Could not load experiments.");
@@ -105,7 +106,7 @@ export default function PlateLayoutPage() {
   function loadExperiment(id: string) {
     setSelected(id); setPreview([]); setPreviewWarnings([]); setResultCsv("well,value\nA1,92"); setError(""); setNotice("");
     const manifest = experiments.find(x => x.id === id)?.manifest as { wells?: Well[]; defaults?: Defaults } | null;
-    setWells(Object.fromEntries((manifest?.wells ?? []).map(w => [w.well, w])));
+    setWells(Object.fromEntries(normalizeWells(manifest?.wells ?? []).map(w => [w.well, w])));
     setDefaults({ ...EMPTY_DEFAULTS, ...(manifest?.defaults ?? {}) }); setHasSaved(Boolean(manifest?.wells?.length)); setActive("A1");
   }
   function patchWell(id: string, patch: Partial<Well>) { setWells(old => ({ ...old, [id]: { ...(old[id] ?? emptyWell(id, defaults.concentrationUnit)), ...patch } })); setHasSaved(false); }
