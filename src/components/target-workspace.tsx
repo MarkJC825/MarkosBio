@@ -144,7 +144,7 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
     const created=editingTargetId ? await updateResearchRecord("targets",editingTargetId,targetPayload) : await createResearchRecord("targets",targetPayload);
     if(!created.ok){setBusy(false);setNotice(created.message??"Could not save target.");return;}
     const target=created.record as TargetRow;
-    setTargetId(target.id);setSavedTarget(target);setSelection("activeTargetId", target.id);
+    setTargetId(target.id);setSavedTarget(target);
     const sequenceRecord = records.find(record => record.target_id === target.id && record.record_type === "protein_sequence");
     const sequenceInput = {
       recordType:"protein_sequence" as const,label:form.name,organism:form.organism,geneSymbol:form.gene,
@@ -158,8 +158,10 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
       ? await updateBiologicalRecord(sequenceRecord.id, sequenceInput)
       : await createBiologicalRecord(sequenceInput);
     if(!saved.ok){setNotice("Target saved, but the sequence evidence record could not be attached: "+(saved.message??"retry from the record"));await refresh();setBusy(false);return;}
-    setNotice(editingTargetId ? "Target metadata and sequence updated." : "Target and validated sequence saved and linked to the disease investigation.");
-    setEditingTargetId(target.id);
+    const wasEditing = Boolean(editingTargetId);
+    setNotice(wasEditing ? "Target metadata and sequence updated." : "New target saved separately and linked to the disease investigation. You can now add another target.");
+    setEditingTargetId(null);
+    setForm(emptyForm);setSequence("");setSequenceResult(null);
     await refresh();setBusy(false);
   }
 
@@ -259,7 +261,7 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
         <div className="target-actions"><button type="button" className="target-secondary" disabled={busy||!sequence.trim()} onClick={validateSequence}><FileCheck2 size={14}/> {busy?"Validating…":"Validate sequence"}</button><button className="workspace-primary" type="submit" disabled={busy||!sequenceResult||!form.name.trim()||!form.organism.trim()||!investigationId}>Save target & attach sequence <ArrowRight size={14}/></button></div>
       </form>
       {sequenceSummary&&<div className="target-result-card"><div className="target-result-heading"><CheckCircle2 size={17}/><b>Sequence checks passed</b><span>{sequenceSummary.length.toLocaleString()} residues</span></div><div className="target-metrics"><div><small>Residues</small><b>{sequenceSummary.length.toLocaleString()}</b></div><div><small>Ambiguous X</small><b>{sequenceSummary.ambiguousResidues}</b></div><div><small>Unique residues</small><b>{Object.values(sequenceSummary.composition).filter(n=>n>0).length}</b></div></div><div className="target-composition">{Object.entries(sequenceSummary.composition).filter(([,n])=>n>0).map(([aa,n])=><span key={aa} title={aa+": "+n}>{aa}<i style={{width:Math.max(3,n/sequenceSummary.length*100)+"%"}}/></span>)}</div><small className="target-hash">SHA-256 · {sequenceSummary.sha256}</small><p>{sequenceSummary.validation}</p></div>}
-      {activeTarget&&<div className="target-panel-subheading"><CheckCircle2 size={16}/><div><b>Target saved: {activeTarget.preferred_name}</b><small>Target ID {activeTarget.id} · disease investigation linked</small></div></div>}
+      {activeTarget&&<div className="target-panel-subheading"><CheckCircle2 size={16}/><div><b>Target saved: {activeTarget.preferred_name}</b><small>Target ID {activeTarget.id} · disease investigation linked. This target remains saved independently.</small></div><button type="button" className="target-secondary" disabled={busy} onClick={()=>{setTargetId("");setSavedTarget(null);setEditingTargetId(null);setForm(emptyForm);setSequence("");setSequenceResult(null);setStructureText("");setStructureId("");setStructureResult(null);setFileName("");setSelection("activeTargetId","");setNotice("New target form ready. The previous target remains saved.");}}>+ Add another target</button></div>}
     </section>
 
     <section className="target-panel">
