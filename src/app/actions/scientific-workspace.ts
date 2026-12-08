@@ -5,9 +5,10 @@ async function context(){
  const supabase=await createClient();const {data:{user}}=await supabase.auth.getUser();
  if(!user)return {error:"Authentication required." as const};
  const {data:members,error}=await supabase.from("organisation_memberships").select("organisation_id,role").eq("user_id",user.id);
- if(error||!members?.length)return {error:"No accessible research workspace." as const};
- if(members.length!==1)return {error:"Select an active organisation before managing assay methods." as const};
- return {supabase,user,org:members[0].organisation_id,role:members[0].role};
+ const memberRows=(members??[]) as {organisation_id:string;role:string}[];
+ if(error||!memberRows.length)return {error:"No accessible research workspace." as const};
+ if(memberRows.length!==1)return {error:"Select an active organisation before managing assay methods." as const};
+ return {supabase,user,org:memberRows[0].organisation_id,role:memberRows[0].role};
 }
 export async function listAssayMethodVersions(programmeId?:string){
  const c=await context();if("error" in c)return {ok:false as const,message:c.error,records:[]};
