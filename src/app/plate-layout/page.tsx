@@ -47,7 +47,17 @@ function expandRangeRows(rows: RangeRow[], defaults: Defaults): Well[] {
  const out: Well[]=[]; rows.forEach((r,ri)=>parseWellRange(r.wells).forEach((well,i)=>out.push({well,sampleId:r.role==="test_sample"?(r.label.trim()||"Sample")+"-"+String(ri+1).padStart(2,"0")+"-R"+(i+1):r.role.toUpperCase()+"-"+well,label:r.label,role:r.role,compoundId:r.compoundId,concentration:r.concentration,unit:defaults.concentrationUnit,replicate:i+1}))); return out;
 }
 function compressWells(list: Well[]): RangeRow[] {
- const out:RangeRow[]=[]; for(const w of normalizeWells(list).sort((a,b)=>plateIndex(a.well)-plateIndex(b.well))){const p=out[out.length-1];let ids:string[]=[];try{ids=p?parseWellRange(p.wells):[]}catch{};const last=ids[ids.length-1];if(p&&p.role===w.role&&p.compoundId===w.compoundId&&p.label===w.label&&p.concentration===w.concentration&&last&&plateIndex(w.well)===plateIndex(last)+1){p.wells+="-"+w.well;}else out.push({id:"range-"+w.well,wells:w.well,role:w.role,compoundId:w.compoundId,label:w.label||w.sampleId.replace(/-R\\d+$/,""),concentration:w.concentration,replicates:1});}return out;
+ const out:RangeRow[]=[];
+ for(const w of normalizeWells(list).sort((a,b)=>plateIndex(a.well)-plateIndex(b.well))){
+  const p=out[out.length-1];
+  const pWells=p?(()=>{try{return parseWellRange(p.wells)}catch{return []}})():[];
+  const last=pWells[pWells.length-1];
+  const consecutive=!!p&&!!last&&Math.floor(plateIndex(last)/12)===Math.floor(plateIndex(w.well)/12)&&plateIndex(w.well)===plateIndex(last)+1;
+  if(p&&p.role===w.role&&p.compoundId===w.compoundId&&p.label===(w.label||w.sampleId.replace(/-R\\d+$/,""))&&p.concentration===w.concentration&&consecutive){
+   const first=pWells[0];p.wells=first===w.well?first:first+"-"+w.well;p.replicates=pWells.length+1;
+  }else out.push({id:"range-"+w.well,wells:w.well,role:w.role,compoundId:w.compoundId,label:w.label||w.sampleId.replace(/-R\\d+$/,""),concentration:w.concentration,replicates:1});
+ }
+ return out;
 }
 function parseCsvLine(line: string) {
   const cells: string[] = []; let value = ""; let quoted = false;
