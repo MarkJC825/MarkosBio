@@ -8,7 +8,7 @@ import {listAssayObservations,listAssayExperiments} from "@/app/actions/assay-re
 import {listResearchRecords} from "@/app/actions/research-records";
 import "./assay-qc.css";
 import {WorkspaceShell} from "@/components/workspace-modules";
-type Group={key:string;experimentId:string;compoundId:string;targetId:string;readout:string;unit:string;conditions:string;positive:number[];negative:number[];vehicle:number[];blank:number[]};
+type Group={key:string;experimentId:string;targetId:string;readout:string;unit:string;conditions:string;positive:number[];negative:number[];vehicle:number[];blank:number[]};
 function sampleSd(v:number[]){if(v.length<2)return NaN;const m=v.reduce((a,b)=>a+b,0)/v.length;return Math.sqrt(v.reduce((s,x)=>s+(x-m)**2,0)/(v.length-1));}
 function mean(v:number[]){return v.length?v.reduce((a,b)=>a+b,0)/v.length:NaN;}
 function cv(v:number[]){const m=mean(v),s=sampleSd(v);return Number.isFinite(s)&&m!==0?Math.abs(s/m)*100:NaN;}
