@@ -153,13 +153,13 @@ export async function createAssayObservationsBatch(inputs: AssayObservationInput
   const targetMap = new Map<string, {programme_id:string|null}>();
   if (compoundIds.length) {
     const { data, error } = await ctx.supabase.from("compounds").select("id,programme_id")
-      .eq("organisation_id", ctx.organisationId).in("id", compoundIds);
+      .eq("organisation_id", ctx.organisationId).in("id", compoundIds) as unknown as { data: { id: string; programme_id: string | null }[] | null; error: unknown };
     if (error || (data ?? []).length !== compoundIds.length) return { ok: false as const, message: "A compound is unavailable in this organisation. No observations were saved." };
     for (const row of data ?? []) compoundMap.set(row.id, row);
   }
   if (targetIds.length) {
     const { data, error } = await ctx.supabase.from("targets").select("id,programme_id")
-      .eq("organisation_id", ctx.organisationId).in("id", targetIds);
+      .eq("organisation_id", ctx.organisationId).in("id", targetIds) as unknown as { data: { id: string; programme_id: string | null }[] | null; error: unknown };
     if (error || (data ?? []).length !== targetIds.length) return { ok: false as const, message: "A target is unavailable in this organisation. No observations were saved." };
     for (const row of data ?? []) targetMap.set(row.id, row);
   }
