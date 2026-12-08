@@ -82,7 +82,6 @@ export default function PlateLayoutPage() {
   const [preview, setPreview] = useState<Observation[]>([]);
   const [previewWarnings, setPreviewWarnings] = useState<string[]>([]);
   const [hasSaved, setHasSaved] = useState(false);
-  const [scrollToActive, setScrollToActive] = useState(false);
 
   useEffect(() => {
     try { const saved = JSON.parse(window.localStorage.getItem(TEMPLATE_KEY) || "[]") as PlateTemplate[]; setTemplates(Array.isArray(saved) ? saved : []); } catch { setTemplates([]); }
@@ -105,8 +104,6 @@ export default function PlateLayoutPage() {
   const experiment = experiments.find(x => x.id === selected);
   const assignedRows = useMemo(() => Object.values(wells).filter(w => w.sampleId || w.label || w.role !== "test_sample" || w.compoundId || w.concentration).sort((a, b) => plateIndex(a.well) - plateIndex(b.well)), [wells]);
   const assigned = assignedRows.length;
-  useEffect(() => { if (!scrollToActive) return; document.getElementById("plate-row-" + active)?.scrollIntoView({behavior:"smooth",block:"center"}); setScrollToActive(false); }, [active, scrollToActive]);
-  const tableRows = useMemo(() => { const rows = [...assignedRows]; if (!rows.some(w => w.well === active)) rows.push(wells[active] ?? emptyWell(active, defaults.concentrationUnit)); return rows.sort((a,b) => plateIndex(a.well)-plateIndex(b.well)); }, [assignedRows, active, wells, defaults.concentrationUnit]);
 
   function loadExperiment(id: string) {
     setSelected(id); setPreview([]); setPreviewWarnings([]); setResultCsv("well,value\nA1,92"); setError(""); setNotice("");
@@ -130,7 +127,7 @@ export default function PlateLayoutPage() {
     const invalid = assignedRows.find(w => !Number.isInteger(w.replicate) || w.replicate < 1);
     if (invalid) { setError("Replicate number must be a positive whole number for " + invalid.well + "."); return; }
     setBusy(true); setError(""); setNotice("");
-    const manifest = { plateFormat: 96, layoutVersion: 2, defaults, wells: assignedRows, updatedAt: new Date().toISOString() };
+    const manifest = { plateFormat: 96, layoutVersion: 3, defaults, wells: assignedRows.map(w=>({...w,unit:defaults.concentrationUnit})), updatedAt: new Date().toISOString() };
     try {
       const result = await updateResearchRecord("experiments", experiment.id, { sampleManifest: manifest });
       if (!result.ok) setError(result.message ?? "Plate layout could not be saved.");
@@ -138,7 +135,6 @@ export default function PlateLayoutPage() {
     } catch { setError("The layout could not be saved. Check your connection and try again."); }
     finally { setBusy(false); }
   }
-  function applyRange(){try{const ex=expandRangeRows(rangeRows,defaults);const seen=new Set<string>();for(const w of ex){if(seen.has(w.well))throw new Error("Overlapping ranges include "+w.well+".");seen.add(w.well);}setWells(Object.fromEntries(ex.map(w=>[w.well,w])));setHasSaved(false);setError("");}catch(e){setError(e instanceof Error?e.message:"Invalid ranges.");}}
   function importLayoutFile(file?: File) {
     if (!file) return;
     void file.text().then(text => {
@@ -205,7 +201,7 @@ export default function PlateLayoutPage() {
     </section>
     {notice && <p role="status" className="rounded-lg border border-emerald-900 bg-emerald-950/30 p-3 text-sm text-emerald-200">{notice}</p>}{error && <p role="alert" className="rounded-lg border border-rose-900 bg-rose-950/20 p-3 text-sm text-rose-200">{error}</p>}{loading && <p className="text-sm text-slate-400">Loading experiments and compounds…</p>}
     <section className="rounded-xl border border-slate-800 bg-slate-950/50 p-4"><h2 className="mb-3 text-sm font-semibold">Step 1 · Experiment defaults</h2><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      <label className="flex min-w-0 flex-col gap-1.5 text-xs text-slate-400">Concentration unit<select value={defaults.concentrationUnit} onChange={e => setDefaults(d => ({ ...d, concentrationUnit: e.target.value }))} className="rounded border border-slate-700 bg-slate-900 p-2 text-sm text-white">{UNITS.map(u => <option key={u}>{u}</option>)}</select></label>
+      <label className="flex min-w-0 flex-col gap-1.5 text-xs text-slate-400">Concentration unit<select value={defaults.concentrationUnit} onChange={e => { const concentrationUnit=e.target.value; setDefaults(d => ({ ...d, concentrationUnit })); setWells(old=>Object.fromEntries(Object.values(old).map(w=>[w.well,{...w,unit:concentrationUnit}]))); setHasSaved(false); }} className="rounded border border-slate-700 bg-slate-900 p-2 text-sm text-white">{UNITS.map(u => <option key={u}>{u}</option>)}</select></label>
       <label className="flex min-w-0 flex-col gap-1.5 text-xs text-slate-400">Replicate type<select value={defaults.replicateType} onChange={e => setDefaults(d => ({ ...d, replicateType: e.target.value as ReplicateType }))} className="rounded border border-slate-700 bg-slate-900 p-2 text-sm text-white"><option value="technical">Technical</option><option value="biological">Biological</option></select></label>
       <label className="flex min-w-0 flex-col gap-1.5 text-xs text-slate-400">Default readout<input value={defaults.readout} onChange={e => setDefaults(d => ({ ...d, readout: e.target.value }))} className="rounded border border-slate-700 bg-slate-900 p-2 text-sm text-white"/></label>
       <label className="flex min-w-0 flex-col gap-1.5 text-xs text-slate-400">Readout unit<input value={defaults.readoutUnit} onChange={e => setDefaults(d => ({ ...d, readoutUnit: e.target.value }))} className="rounded border border-slate-700 bg-slate-900 p-2 text-sm text-white"/></label>
@@ -215,7 +211,7 @@ export default function PlateLayoutPage() {
       <div className="mb-4"><p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">Step 2 · Review plate & save layout</p><h2 className="mt-1 text-lg font-semibold">Review your 96-well plate</h2><p className="mt-1 text-xs text-slate-400">Select any well on the map to jump to its editable row below.</p></div>
       <aside className="mb-5 min-w-0 rounded-xl border border-slate-800 bg-slate-900/50 p-3">
         <div className="mb-3 flex items-center justify-between gap-2"><div><h3 className="text-sm font-semibold">96-well map</h3><p className="text-[11px] text-slate-500">A–H rows · 1–12 columns</p></div><span className="text-xs text-slate-400">{assigned}/96</span></div>
-        <div className="max-w-full overflow-x-auto pb-2"><div className="grid min-w-[570px]" style={{display:"grid",gridTemplateColumns:"30px repeat(12, minmax(40px, 1fr))",gap:"4px"}}><span/>{COLS.map(c=><span key={"col"+c} className="text-center text-[10px] text-slate-500">{c}</span>)}{ROWS.map(row=><React.Fragment key={row}><span className="flex items-center text-[10px] text-slate-400">{row}</span>{COLS.map(col=>{const id=row+col,w=wells[id];return <button key={id} type="button" title={w?.sampleId||id} onClick={()=>{setActive(id);setScrollToActive(true);}} className={"aspect-square min-w-0 rounded border text-[9px] "+(w?roleColors[w.role]:"border-slate-800 bg-slate-950 text-slate-500")+(active===id?" ring-2 ring-white ring-offset-1 ring-offset-slate-950":"")}>{w?.sampleId?w.sampleId.slice(0,3):id}</button>;})}</React.Fragment>)}</div></div>
+        <div className="max-w-full overflow-x-auto pb-2"><div className="grid min-w-[570px]" style={{display:"grid",gridTemplateColumns:"30px repeat(12, minmax(40px, 1fr))",gap:"4px"}}><span/>{COLS.map(c=><span key={"col"+c} className="text-center text-[10px] text-slate-500">{c}</span>)}{ROWS.map(row=><React.Fragment key={row}><span className="flex items-center text-[10px] text-slate-400">{row}</span>{COLS.map(col=>{const id=row+col,w=wells[id];return <button key={id} type="button" title={w?.sampleId||id} onClick={()=>setActive(id)} className={"aspect-square min-w-0 rounded border text-[9px] "+(w?roleColors[w.role]:"border-slate-800 bg-slate-950 text-slate-500")+(active===id?" ring-2 ring-white ring-offset-1 ring-offset-slate-950":"")}>{w?.sampleId?w.sampleId.slice(0,3):id}</button>;})}</React.Fragment>)}</div></div>
         <div className="mt-3 flex flex-wrap gap-3 text-[10px] text-slate-400">{ROLES.map(role=><span key={role} className="inline-flex items-center gap-1.5 whitespace-nowrap"><i className={"inline-block h-2 w-2 rounded-sm border "+roleColors[role]}/>{roleLabel(role)}</span>)}</div>
       </aside>
       <div className="mb-3"><h3 className="text-sm font-semibold">Plate assignments</h3><p className="mt-1 text-xs text-slate-400">One row per well range. Single wells such as A1 are supported.</p></div>
