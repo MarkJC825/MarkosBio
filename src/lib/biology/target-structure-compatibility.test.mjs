@@ -18,7 +18,7 @@ function pdbSeqres(sequence, chain = "A") {
   const codes = [...sequence].map((residue) => threeToOne[residue]);
   return Array.from({ length: Math.ceil(codes.length / 13) }, (_, index) => {
     const chunk = codes.slice(index * 13, (index + 1) * 13);
-    return "SEQRES" + String(index + 1).padStart(4, " ") + " " + chain + String(codes.length).padStart(4, " ") + "  " + chunk.join(" ");
+    return "SEQRES " + String(index + 1).padStart(3, " ") + " " + chain + " " + String(codes.length).padStart(4, " ") + "  " + chunk.join(" ");
   }).join("\n");
 }
 
