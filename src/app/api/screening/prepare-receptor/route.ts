@@ -68,6 +68,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: `RCSB could not retrieve PDB ${pdbId} (HTTP ${pdbResponse.status}).` }, { status: 422 });
     }
     const pdbText = await pdbResponse.text();
+    const structureSequence = extractPdbSeqres(pdbText, chain);
+    const compatibility = assessTargetStructureCompatibility(String(target.protein_sequence), structureSequence);
+    if (!compatibility.compatible) {
+      return NextResponse.json({ error: compatibility.message, target_structure_compatibility: compatibility, docking_submitted: false }, { status: 409 });
+    }
     if (new TextEncoder().encode(pdbText).byteLength > MAX_PDB_BYTES) {
       return NextResponse.json({ error: "The PDB structure exceeds the 15 MB preparation limit." }, { status: 413 });
     }
