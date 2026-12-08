@@ -9,6 +9,7 @@ import { WorkspaceShell } from "@/components/workspace-modules";
 type Role = "test_sample" | "positive_control" | "negative_control" | "vehicle_control" | "blank";
 type ReplicateType = "technical" | "biological";
 type Well = { well: string; sampleId: string; label: string; role: Role; compoundId: string; concentration: string; unit: string; replicate: number };
+type RangeRow = { id: string; wells: string; role: Role; compoundId: string; label: string; concentration: string };
 type Defaults = { concentrationUnit: string; replicateType: ReplicateType; readout: string; readoutUnit: string; replicateCount: number };
 type Experiment = { id: string; name: string; programmeId: string; manifest: unknown };
 type Observation = { well: string; readout: string; value: number; unit: string; concentration?: number; concentrationUnit: string; replicate: number; replicateType: ReplicateType; sampleId: string; compoundId: string; role: Role };
@@ -40,6 +41,12 @@ function parseWellRange(value: string) {
   }
   return [...new Set(ids)];
 }
+function expandRangeRows(rows: RangeRow[], defaults: Defaults): Well[] {
+ const out: Well[]=[]; rows.forEach((r,ri)=>parseWellRange(r.wells).forEach((well,i)=>out.push({well,sampleId:r.role==="test_sample"?(r.label.trim()||"Sample")+"-"+String(ri+1).padStart(2,"0")+"-R"+(i+1):r.role.toUpperCase()+"-"+well,label:r.label,role:r.role,compoundId:r.compoundId,concentration:r.concentration,unit:defaults.concentrationUnit,replicate:i+1}))); return out;
+}
+function compressWells(list: Well[]): RangeRow[] {
+ const out:RangeRow[]=[]; for(const w of normalizeWells(list).sort((a,b)=>plateIndex(a.well)-plateIndex(b.well))){const p=out[out.length-1];let ids:string[]=[];try{ids=p?parseWellRange(p.wells):[]}catch{};const last=ids[ids.length-1];if(p&&p.role===w.role&&p.compoundId===w.compoundId&&p.label===w.label&&p.concentration===w.concentration&&last&&plateIndex(w.well)===plateIndex(last)+1){p.wells+="-"+w.well;}else out.push({id:"range-"+w.well,wells:w.well,role:w.role,compoundId:w.compoundId,label:w.label||w.sampleId.replace(/-R\\d+$/,""),concentration:w.concentration});}return out;
+}
 function parseCsvLine(line: string) {
   const cells: string[] = []; let value = ""; let quoted = false;
   for (let i = 0; i < line.length; i++) { const ch = line[i]; if (ch === '"' && quoted && line[i + 1] === '"') { value += '"'; i++; } else if (ch === '"') quoted = !quoted; else if (ch === "," && !quoted) { cells.push(value.trim()); value = ""; } else value += ch; }
@@ -61,16 +68,11 @@ export default function PlateLayoutPage() {
   const [compounds, setCompounds] = useState<{ id: string; name: string }[]>([]);
   const [selected, setSelected] = useState("");
   const [wells, setWells] = useState<Record<string, Well>>({});
+  const [rangeRows,setRangeRows]=useState<RangeRow[]>([]);
   const [defaults, setDefaults] = useState<Defaults>(EMPTY_DEFAULTS);
   const [templates, setTemplates] = useState<PlateTemplate[]>([]);
   const [templateId, setTemplateId] = useState("blank-96");
   const [templateName, setTemplateName] = useState("");
-  const [rangeText, setRangeText] = useState("A1:A3");
-  const [rangeRole, setRangeRole] = useState<Role>("test_sample");
-  const [rangeLabel, setRangeLabel] = useState("Sample");
-  const [rangeConcentration, setRangeConcentration] = useState("");
-  const [rangeCompound, setRangeCompound] = useState("");
-  const [rangePrefix, setRangePrefix] = useState("Sample");
   const [active, setActive] = useState("A1");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -91,7 +93,7 @@ export default function PlateLayoutPage() {
         const list = e.records.map((r: Record<string, unknown>) => ({ id: String(r.id), name: String(r.name), programmeId: String(r.programme_id ?? ""), manifest: r.sample_manifest }));
         setExperiments(list); const params = new URLSearchParams(window.location.search); const id = params.get("experimentId") || list[0]?.id || ""; setSelected(id);
         const manifest = list.find(x => x.id === id)?.manifest as { wells?: Well[]; defaults?: Defaults } | null;
-        if (manifest?.wells) setWells(Object.fromEntries(normalizeWells(manifest.wells).map(w => [w.well, w])));
+        if (manifest?.wells) { const nw=normalizeWells(manifest.wells); setWells(Object.fromEntries(nw.map(w=>[w.well,w]))); setRangeRows(compressWells(nw)); }
         if (manifest?.defaults) setDefaults({ ...EMPTY_DEFAULTS, ...manifest.defaults });
         setHasSaved(Boolean(manifest?.wells?.length));
       } else setError(e.message ?? "Could not load experiments.");
@@ -109,10 +111,10 @@ export default function PlateLayoutPage() {
   function loadExperiment(id: string) {
     setSelected(id); setPreview([]); setPreviewWarnings([]); setResultCsv("well,value\nA1,92"); setError(""); setNotice("");
     const manifest = experiments.find(x => x.id === id)?.manifest as { wells?: Well[]; defaults?: Defaults } | null;
-    setWells(Object.fromEntries(normalizeWells(manifest?.wells ?? []).map(w => [w.well, w])));
+    const nw=normalizeWells(manifest?.wells ?? []); setWells(Object.fromEntries(nw.map(w=>[w.well,w]))); setRangeRows(compressWells(nw));
     setDefaults({ ...EMPTY_DEFAULTS, ...(manifest?.defaults ?? {}) }); setHasSaved(Boolean(manifest?.wells?.length)); setActive("A1");
   }
-  function patchWell(id: string, patch: Partial<Well>) { setWells(old => ({ ...old, [id]: { ...(old[id] ?? emptyWell(id, defaults.concentrationUnit)), ...patch } })); setHasSaved(false); }
+  function updateRangeRow(id:string,patch:Partial<RangeRow>){setRangeRows(old=>{const next=old.map(r=>r.id===id?{...r,...patch}:r);try{const ex=expandRangeRows(next,defaults);setWells(Object.fromEntries(ex.map(w=>[w.well,w])));setError("");}catch(e){setError(e instanceof Error?e.message:"Invalid well range.");}return next;});setHasSaved(false);}
   function saveTemplate() {
     if (!templateName.trim()) { setError("Enter a name for this template."); return; }
     const next = [...templates, { id: "custom-" + Date.now(), name: templateName.trim(), defaults, wells: assignedRows }];
@@ -120,7 +122,7 @@ export default function PlateLayoutPage() {
   }
   function loadTemplate() {
     const item = [...BUILT_INS, ...templates].find(t => t.id === templateId); if (!item) return;
-    setWells(Object.fromEntries(item.wells.map(w => [w.well, { ...w }]))); setDefaults({ ...EMPTY_DEFAULTS, ...item.defaults });
+    const nw=normalizeWells(item.wells); setWells(Object.fromEntries(nw.map(w=>[w.well,{...w}]))); setRangeRows(compressWells(nw)); setDefaults({ ...EMPTY_DEFAULTS, ...item.defaults });
     setPreview([]); setPreviewWarnings([]); setHasSaved(false); setNotice("Loaded " + item.name + ". Confirm and save to attach it to the selected experiment."); setError("");
   }
   async function saveLayout() {
@@ -136,16 +138,7 @@ export default function PlateLayoutPage() {
     } catch { setError("The layout could not be saved. Check your connection and try again."); }
     finally { setBusy(false); }
   }
-  function applyRange() {
-    try {
-      const ids = parseWellRange(rangeText); if (!ids.length) throw new Error("Enter at least one well or range.");
-      const next = { ...wells };
-      ids.forEach((id, i) => { next[id] = { ...(next[id] ?? emptyWell(id, defaults.concentrationUnit)), well: id,
-        sampleId: rangeRole === "test_sample" ? rangePrefix.trim() + "-" + String(Math.floor(i / Math.max(1, defaults.replicateCount)) + 1).padStart(2, "0") + "-R" + String((i % Math.max(1, defaults.replicateCount)) + 1) : rangeRole.toUpperCase() + "-" + id,
-        label: rangeLabel, role: rangeRole, concentration: rangeConcentration, unit: defaults.concentrationUnit, compoundId: rangeCompound, replicate: rangeRole === "test_sample" ? (i % Math.max(1, defaults.replicateCount)) + 1 : 1 }; });
-      setWells(next); setHasSaved(false); setNotice("Assigned " + ids.length + " wells. Existing assignments at those positions were replaced."); setError("");
-    } catch (e) { setError(e instanceof Error ? e.message : "Could not apply range."); }
-  }
+  function applyRange(){try{const ex=expandRangeRows(rangeRows,defaults);const seen=new Set<string>();for(const w of ex){if(seen.has(w.well))throw new Error("Overlapping ranges include "+w.well+".");seen.add(w.well);}setWells(Object.fromEntries(ex.map(w=>[w.well,w])));setHasSaved(false);setError("");}catch(e){setError(e instanceof Error?e.message:"Invalid ranges.");}}
   function importLayoutFile(file?: File) {
     if (!file) return;
     void file.text().then(text => {
@@ -157,7 +150,7 @@ export default function PlateLayoutPage() {
         const replicate = Number(line.get("replicate") || 1); if (!Number.isInteger(replicate) || replicate < 1) throw new Error("Invalid replicate on CSV row " + line.row);
         next[id] = { well: id, sampleId: line.get("sample_id"), label: line.get("label"), role, compoundId: line.get("compound_id"), concentration: line.get("concentration"), unit: line.get("concentration_unit") || line.get("unit") || defaults.concentrationUnit, replicate };
       }
-      setWells(next); setHasSaved(false); setNotice("Imported " + lines.length + " assignments. Review the map, then confirm and save."); setError("");
+      setWells(next); setRangeRows(compressWells(Object.values(next))); setHasSaved(false); setNotice("Imported assignments grouped into editable ranges."); setError("");
     }).catch(e => setError(e instanceof Error ? e.message : "Could not import layout CSV."));
   }
   function downloadLayout() { downloadCsv("markos-bio-plate-layout.csv", [["well", "sample_id", "role", "label", "compound_id", "concentration", "concentration_unit", "replicate"], ...assignedRows.map(w => [w.well, w.sampleId, w.role, w.label, w.compoundId, w.concentration, w.unit, w.replicate])]); }
@@ -219,32 +212,15 @@ export default function PlateLayoutPage() {
       
     </div></section>
     <section className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4 md:p-5">
-      <div className="mb-4"><p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">Step 2 · Assign wells & ranges</p><h2 className="mt-1 text-lg font-semibold">Assign a range of wells</h2><p className="mt-1 text-xs text-slate-400">Use this when several wells share the same role, compound, label and concentration. Example: A1:A3 or A1:A3, B1:B3.</p></div>
-      <div className="grid min-w-0 grid-cols-1 items-end gap-4 sm:grid-cols-2">
-        <label className="flex min-w-0 flex-col gap-1.5 text-xs text-slate-400">Wells / ranges<input value={rangeText} onChange={e=>setRangeText(e.target.value.toUpperCase())} placeholder="A1:A3, B1, C2:C4" className="min-w-0 rounded-lg border border-slate-700 bg-slate-900 p-2.5 text-sm text-white"/></label>
-        <label className="flex min-w-0 flex-col gap-1.5 text-xs text-slate-400">Role<select value={rangeRole} onChange={e=>setRangeRole(e.target.value as Role)} className="rounded-lg border border-slate-700 bg-slate-900 p-2.5 text-sm text-white">{ROLES.map(role=><option key={role} value={role}>{roleLabel(role)}</option>)}</select></label>
-        <label className="flex min-w-0 flex-col gap-1.5 text-xs text-slate-400">Compound<select value={rangeCompound} onChange={e=>setRangeCompound(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-900 p-2.5 text-sm text-white"><option value="">Not assigned</option>{compounds.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-        <label className="flex min-w-0 flex-col gap-1.5 text-xs text-slate-400">Label / description<input value={rangeLabel} onChange={e=>setRangeLabel(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-900 p-2.5 text-sm text-white"/></label>
-        <label className="flex min-w-0 flex-col gap-1.5 text-xs text-slate-400">Sample ID prefix<input value={rangePrefix} onChange={e=>setRangePrefix(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-900 p-2.5 text-sm text-white"/></label>
-        <label className="flex min-w-0 flex-col gap-1.5 text-xs text-slate-400">Concentration<div className="flex items-center gap-2"><input type="number" min="0" step="any" value={rangeConcentration} onChange={e=>setRangeConcentration(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 p-2.5 text-sm text-white"/><span className="rounded-md border border-slate-800 bg-slate-900/70 px-2.5 py-2 text-xs text-slate-400">{defaults.concentrationUnit}</span></div></label>
-      </div>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-3"><p className="text-xs text-slate-500">Only the wells in the range are changed. Existing assignments in those positions are replaced.</p><button type="button" onClick={applyRange} className="inline-flex min-h-10 items-center justify-center rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600">Add to Plate</button></div>
-    </section>
-
-    <section className="rounded-2xl border border-slate-800 bg-slate-950/60 p-4 md:p-5">
-      <div className="mb-4"><p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">Step 3 · Review plate & save layout</p><h2 className="mt-1 text-lg font-semibold">Review your 96-well plate</h2><p className="mt-1 text-xs text-slate-400">Select any well on the map to jump to its editable row below.</p></div>
+      <div className="mb-4"><p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">Step 2 · Review plate & save layout</p><h2 className="mt-1 text-lg font-semibold">Review your 96-well plate</h2><p className="mt-1 text-xs text-slate-400">Select any well on the map to jump to its editable row below.</p></div>
       <aside className="mb-5 min-w-0 rounded-xl border border-slate-800 bg-slate-900/50 p-3">
         <div className="mb-3 flex items-center justify-between gap-2"><div><h3 className="text-sm font-semibold">96-well map</h3><p className="text-[11px] text-slate-500">A–H rows · 1–12 columns</p></div><span className="text-xs text-slate-400">{assigned}/96</span></div>
         <div className="max-w-full overflow-x-auto pb-2"><div className="grid min-w-[570px]" style={{display:"grid",gridTemplateColumns:"30px repeat(12, minmax(40px, 1fr))",gap:"4px"}}><span/>{COLS.map(c=><span key={"col"+c} className="text-center text-[10px] text-slate-500">{c}</span>)}{ROWS.map(row=><React.Fragment key={row}><span className="flex items-center text-[10px] text-slate-400">{row}</span>{COLS.map(col=>{const id=row+col,w=wells[id];return <button key={id} type="button" title={w?.sampleId||id} onClick={()=>{setActive(id);setScrollToActive(true);}} className={"aspect-square min-w-0 rounded border text-[9px] "+(w?roleColors[w.role]:"border-slate-800 bg-slate-950 text-slate-500")+(active===id?" ring-2 ring-white ring-offset-1 ring-offset-slate-950":"")}>{w?.sampleId?w.sampleId.slice(0,3):id}</button>;})}</React.Fragment>)}</div></div>
-        <div className="mt-3 flex flex-wrap gap-2 text-[10px] text-slate-400">{ROLES.map(role=><span key={role} className="inline-flex items-center gap-1.5 whitespace-nowrap"><i className={"inline-block h-2 w-2 rounded-sm border "+roleColors[role]}/>{roleLabel(role)}</span>)}</div>
+        <div className="mt-3 flex flex-wrap gap-3 text-[10px] text-slate-400">{ROLES.map(role=><span key={role} className="inline-flex items-center gap-1.5 whitespace-nowrap"><i className={"inline-block h-2 w-2 rounded-sm border "+roleColors[role]}/>{roleLabel(role)}</span>)}</div>
       </aside>
-      <div className="mb-3"><h3 className="text-sm font-semibold">Assigned wells</h3><p className="mt-1 text-xs text-slate-400">Edit any assignment directly. The concentration unit can be changed per well.</p></div>
-      <div className="min-w-0 overflow-hidden rounded-xl border border-slate-800"><div className="overflow-x-auto"><table className="w-full min-w-[940px] border-collapse text-left text-xs"><thead className="bg-slate-900/80"><tr className="border-b border-slate-800 text-slate-400">{["Well","Role","Compound","Label","Concentration","Sample ID","Rep."].map(x=><th key={x} className="p-2.5">{x}</th>)}</tr></thead><tbody>{tableRows.map(w=><tr id={"plate-row-"+w.well} key={w.well} onClick={()=>setActive(w.well)} className={"cursor-pointer border-b border-slate-900 transition hover:bg-slate-900 "+(active===w.well?"bg-slate-900/90":"")}>
-        <td className="p-2.5 font-semibold text-emerald-200">{w.well}</td><td className="p-2"><select aria-label={"Role for "+w.well} value={w.role} onChange={e=>patchWell(w.well,{role:e.target.value as Role})} onClick={e=>e.stopPropagation()} className="max-w-36 rounded-md border border-slate-700 bg-slate-900 p-2 text-white">{ROLES.map(role=><option key={role} value={role}>{roleLabel(role)}</option>)}</select></td>
-        <td className="p-2"><select aria-label={"Compound for "+w.well} value={w.compoundId} onChange={e=>patchWell(w.well,{compoundId:e.target.value})} onClick={e=>e.stopPropagation()} className="max-w-40 rounded-md border border-slate-700 bg-slate-900 p-2 text-white"><option value="">Not assigned</option>{compounds.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></td><td className="p-2"><input aria-label={"Label for "+w.well} value={w.label} onChange={e=>patchWell(w.well,{label:e.target.value})} onClick={e=>e.stopPropagation()} className="w-32 rounded-md border border-slate-700 bg-slate-900 p-2 text-white"/></td>
-        <td className="p-2"><div className="flex items-center gap-1.5 whitespace-nowrap"><input aria-label={"Concentration for "+w.well} type="number" min="0" step="any" value={w.concentration} onChange={e=>patchWell(w.well,{concentration:e.target.value})} onClick={e=>e.stopPropagation()} className="w-20 shrink-0 rounded-md border border-slate-700 bg-slate-900 p-2 text-white"/><select aria-label={"Concentration unit for "+w.well} value={w.unit} onChange={e=>patchWell(w.well,{unit:e.target.value})} onClick={e=>e.stopPropagation()} className="w-[76px] shrink-0 rounded-md border border-slate-700 bg-slate-900 p-2 text-white">{UNITS.map(unit=><option key={unit}>{unit}</option>)}</select></div></td>
-        <td className="p-2"><input aria-label={"Sample ID for "+w.well} value={w.sampleId} onChange={e=>patchWell(w.well,{sampleId:e.target.value})} onClick={e=>e.stopPropagation()} className="w-36 rounded-md border border-slate-700 bg-slate-900 p-2 text-white"/></td><td className="p-2"><input aria-label={"Replicate for "+w.well} type="number" min="1" value={w.replicate} onChange={e=>patchWell(w.well,{replicate:Number(e.target.value)})} onClick={e=>e.stopPropagation()} className="w-14 rounded-md border border-slate-700 bg-slate-900 p-2 text-white"/></td>
-        </tr>)}</tbody></table></div></div>
+      <div className="mb-3"><h3 className="text-sm font-semibold">Plate assignments</h3><p className="mt-1 text-xs text-slate-400">One row per well range. Single wells such as A1 are supported.</p></div>
+      <div className="overflow-x-auto rounded-xl border border-slate-800"><table className="w-full min-w-[700px] border-collapse text-left text-xs"><thead className="bg-slate-900/80"><tr className="border-b border-slate-800 text-slate-400"><th className="p-3">Wells</th><th className="p-3">Role &amp; Compound</th><th className="p-3">Concentration ({defaults.concentrationUnit})</th><th className="p-3">Replicates</th><th className="p-3"></th></tr></thead><tbody>{rangeRows.map(r=>{let count=0,invalid=false;try{count=parseWellRange(r.wells).length}catch{invalid=true}return <tr key={r.id} className="border-b border-slate-900"><td className="p-2"><input aria-label="Wells range" value={r.wells} onChange={e=>updateRangeRow(r.id,{wells:e.target.value.toUpperCase()})} placeholder="A1-A3" className={"w-28 rounded border bg-slate-900 p-2 text-white "+(invalid?"border-rose-600":"border-slate-700")}/></td><td className="p-2"><div className="flex min-w-[310px] items-center gap-2"><select value={r.role} aria-label="Role" onChange={e=>updateRangeRow(r.id,{role:e.target.value as Role})} className="w-36 rounded border border-slate-700 bg-slate-900 p-2 text-white">{ROLES.map(x=><option key={x} value={x}>{roleLabel(x)}</option>)}</select><select value={r.compoundId} aria-label="Compound" onChange={e=>updateRangeRow(r.id,{compoundId:e.target.value})} className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-900 p-2 text-white"><option value="">No compound</option>{compounds.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><input aria-label="Label" value={r.label} onChange={e=>updateRangeRow(r.id,{label:e.target.value})} placeholder="Label" className="w-28 rounded border border-slate-700 bg-slate-900 p-2 text-white"/></div></td><td className="p-2"><input type="number" min="0" step="any" aria-label="Concentration" value={r.concentration} onChange={e=>updateRangeRow(r.id,{concentration:e.target.value})} className="w-[90px] rounded border border-slate-700 bg-slate-900 p-2 text-white"/></td><td className="p-3 tabular-nums">{invalid?"—":count}</td><td className="p-2"><button type="button" aria-label="Delete range" onClick={()=>{const next=rangeRows.filter(x=>x.id!==r.id);setRangeRows(next);try{const ex=expandRangeRows(next,defaults);setWells(Object.fromEntries(ex.map(w=>[w.well,w])));setHasSaved(false);setError("");}catch(e){setError(e instanceof Error?e.message:"Invalid ranges.");}}} className="rounded border border-slate-700 px-2 py-1 text-slate-300 hover:text-rose-300">×</button></td></tr>})}</tbody></table></div>
+      <button type="button" onClick={()=>{setRangeRows(old=>[...old,{id:"range-"+Date.now(),wells:"",role:"test_sample",compoundId:"",label:"Sample",concentration:""}]);setHasSaved(false);}} className="mt-3 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200 hover:bg-slate-800">+ Add Row</button>
       <div className="mt-4 flex flex-col gap-3 border-t border-slate-800 pt-4"><div className="flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap items-center gap-3 text-xs">{hasSaved?<span className="text-emerald-300">● Saved & persisted</span>:<span className="text-amber-300">● Unsaved layout changes</span>}<span className="text-slate-500">{assigned}/96 wells assigned</span></div><div className="flex flex-wrap items-center gap-2"><button onClick={()=>void saveLayout()} disabled={!experiment||busy||loading} className="rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-40"><Save className="mr-1 inline" size={14}/>{busy?"Saving…":"Confirm & Save Layout"}</button><button onClick={downloadLayout} disabled={!assigned} className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-xs text-slate-200 hover:bg-slate-800 disabled:opacity-40"><Download className="mr-1 inline" size={13}/>Export CSV</button></div></div>
       <div className="flex flex-wrap items-center gap-2"><label className="cursor-pointer rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-xs text-slate-200 hover:bg-slate-800">Import layout CSV<input type="file" accept=".csv,text/csv" className="hidden" onChange={e=>{importLayoutFile(e.target.files?.[0]);e.currentTarget.value="";}}/></label><input aria-label="Template name" value={templateName} onChange={e=>setTemplateName(e.target.value)} placeholder="Name this template" className="w-full max-w-xs rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white"/><button onClick={saveTemplate} className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-xs text-slate-200 hover:bg-slate-800">Save as Template</button></div></div>
     </section>
