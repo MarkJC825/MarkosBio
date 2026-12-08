@@ -40,12 +40,14 @@ export async function saveAssayAnalysisRun(input:{experimentId:string;assayMetho
  if(!input.experimentId||!input.endpointLabel.trim()||!input.inputObservationIds.length)return {ok:false as const,message:"Select an experiment, endpoint and source observations."};
  const {data:experiment,error:expError}=await (c.supabase as any).from("experiments").select("id,programme_id,assay_method_version_id").eq("id",input.experimentId).eq("organisation_id",c.org).maybeSingle();
  if(expError||!experiment)return {ok:false as const,message:"Experiment not found in this organisation."};
+ const methodId=input.assayMethodVersionId||experiment.assay_method_version_id||null;
+ if(methodId){const {data:method,error:methodError}=await (c.supabase as any).from("assay_method_versions").select("id,programme_id").eq("id",methodId).eq("organisation_id",c.org).maybeSingle();if(methodError||!method)return {ok:false as const,message:"Selected assay method is not accessible in this organisation."};if(method.programme_id&&method.programme_id!==experiment.programme_id)return {ok:false as const,message:"Selected assay method belongs to a different programme."};}
  const ids=[...new Set(input.inputObservationIds)];
  const {data:observations,error:obsError}=await (c.supabase as any).from("assay_results").select("id,experiment_id").eq("organisation_id",c.org).eq("experiment_id",input.experimentId).in("id",ids);
  if(obsError||(observations??[]).length!==ids.length)return {ok:false as const,message:"Every analysis input must be a saved observation from this experiment."};
  const included=[...new Set(input.includedObservationIds)],excluded=[...new Set(input.excludedObservationIds??[])];
  if([...included,...excluded].some(id=>!ids.includes(id))||included.some(id=>excluded.includes(id)))return {ok:false as const,message:"Included and excluded observation IDs must be disjoint subsets of the analysis inputs."};
- const {data,error}=await (c.supabase as any).from("assay_analysis_runs").insert({organisation_id:c.org,programme_id:experiment.programme_id,experiment_id:input.experimentId,assay_method_version_id:input.assayMethodVersionId||experiment.assay_method_version_id||null,analysis_kind:input.analysisKind,endpoint_key:input.endpointKey||null,endpoint_label:input.endpointLabel,model_key:input.modelKey||null,normalization_config:input.normalizationConfig??{},control_config:input.controlConfig??{},input_observation_ids:ids,included_observation_ids:included,excluded_observation_ids:excluded,parameters:input.parameters??{},diagnostics:input.diagnostics??{},results:input.results??{},status:input.status??"completed",created_by:c.user.id}).select("*").single();
+ const {data,error}=await (c.supabase as any).from("assay_analysis_runs").insert({organisation_id:c.org,programme_id:experiment.programme_id,experiment_id:input.experimentId,assay_method_version_id:methodId,analysis_kind:input.analysisKind,endpoint_key:input.endpointKey||null,endpoint_label:input.endpointLabel,model_key:input.modelKey||null,normalization_config:input.normalizationConfig??{},control_config:input.controlConfig??{},input_observation_ids:ids,included_observation_ids:included,excluded_observation_ids:excluded,parameters:input.parameters??{},diagnostics:input.diagnostics??{},results:input.results??{},status:input.status??"completed",created_by:c.user.id}).select("*").single();
  if(error)return {ok:false as const,message:"Could not persist the reproducible analysis run."};
  return {ok:true as const,record:data};
 }
@@ -54,6 +56,7 @@ export async function createAssayPublicationManifest(input:{experimentId:string;
  if(!input.title.trim()||!input.sourceObservationIds.length)return {ok:false as const,message:"An export title and source observation IDs are required."};
  const {data:experiment,error:expError}=await (c.supabase as any).from("experiments").select("id,programme_id").eq("id",input.experimentId).eq("organisation_id",c.org).maybeSingle();
  if(expError||!experiment)return {ok:false as const,message:"Experiment not found."};
+ if(input.analysisRunId){const {data:run,error:runError}=await (c.supabase as any).from("assay_analysis_runs").select("id").eq("id",input.analysisRunId).eq("organisation_id",c.org).eq("experiment_id",input.experimentId).maybeSingle();if(runError||!run)return {ok:false as const,message:"Linked analysis run must belong to this experiment and organisation."};}
  const ids=[...new Set(input.sourceObservationIds)];
  const {data:obs,error:obsError}=await (c.supabase as any).from("assay_results").select("id").eq("organisation_id",c.org).eq("experiment_id",input.experimentId).in("id",ids);
  if(obsError||(obs??[]).length!==ids.length)return {ok:false as const,message:"Export sources must all belong to the selected experiment."};
