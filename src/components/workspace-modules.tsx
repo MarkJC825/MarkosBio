@@ -202,10 +202,11 @@ export function OverviewModule() {
           <div className="workspace-eyebrow">A CONNECTED RESEARCH PROCESS</div>
           <h2>Keep the evidence connected at every step.</h2>
           <div className="overview-steps">
-            <div><span>1</span><b>Investigate</b><small>Frame the question and context.</small></div>
-            <div><span>2</span><b>Characterise</b><small>Build biological and molecular understanding.</small></div>
-            <div><span>3</span><b>Evaluate</b><small>Compare hypotheses using appropriate methods.</small></div>
-            <div><span>4</span><b>Document</b><small>Preserve results, provenance and decisions.</small></div>
+            <div><span>1</span><b>Define</b><small>Set the programme, disease question and research targets.</small></div>
+            <div><span>2</span><b>Discover</b><small>Assess compounds, candidates and countermeasure options.</small></div>
+            <div><span>3</span><b>Design</b><small>Establish methods, protocols, controls and plate layouts.</small></div>
+            <div><span>4</span><b>Measure &amp; analyse</b><small>Capture observations, review QC and analyse the data.</small></div>
+            <div><span>5</span><b>Decide &amp; report</b><small>Preserve provenance, evidence and research decisions.</small></div>
           </div>
         </div>
         <aside className="overview-integrity">
