@@ -1,7 +1,218 @@
 "use client";
-import {useEffect,useState} from "react";
-import {WorkspaceShell} from "@/components/workspace-modules";
-import {savePhase2Target,updatePhase2Target,savePhase2Source,loadPhase2,linkPhase2Source,linkPhase2TargetToCompound} from "@/app/actions/phase2-registry";
-import {getActiveProgrammePreference} from "@/app/actions/workspace-preferences";
-type Paper={title:string;authors:string;journal:string;year:number|null;abstract:string;doi:string;pmid:string;url:string;classification:"published_literature"|"external_database"|"imported_dataset"|"demonstration_data"};
-export default function LiteratureSourcesPage(){const [symbol,S]=useState("BCL11A"),[organism,O]=useState("Homo sapiens"),[resolved,R]=useState<any>(null),[classification,C]=useState("transcriptional regulator"),[rationale,T]=useState(""),[genetic,G]=useState(""),[functional,F]=useState(""),[pharm,P]=useState(""),[limits,L]=useState(""),[identifier,I]=useState(""),[paper,Q]=useState<Paper|null>(null),[sources,U]=useState<any[]>([]),[registry,SetRegistry]=useState<any>(null),[sourceId,SetSourceId]=useState(""),[entityType,SetEntityType]=useState<"gene"|"protein"|"biological_target"|"target"|"compound"|"experiment"|"candidate">("target"),[entityId,SetEntityId]=useState(""),[linkNote,SetLinkNote]=useState(""),[compoundId,SetCompoundId]=useState(""),[targetId,SetTargetId]=useState(""),[editingTargetId,SetEditingTargetId]=useState(""),[relationshipNote,SetRelationshipNote]=useState(""),[busy,B]=useState(false),[message,M]=useState(""),[activeProgrammeId,SetActiveProgrammeId]=useState("");const field=(label:string,value:string,set:(v:string)=>void,kind:"text"|"textarea"|"select"="textarea")=><label className="flex min-w-0 flex-col gap-2 text-sm font-medium text-slate-200"><span>{label}</span>{kind==="select"?<select className="h-11 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-slate-100" value={value} onChange={e=>set(e.target.value)}><option value="">Choose classification</option>{["transcriptional regulator","enzyme","kinase","receptor","transporter","ion channel","structural protein","other"].map(x=><option key={x} value={x}>{x.replaceAll("_"," ")}</option>)}</select>:kind==="text"?<input className="h-11 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-slate-100" value={value} onChange={e=>set(e.target.value)}/>:<textarea rows={4} className="w-full resize-y rounded-lg border border-slate-700 bg-slate-950 p-3 leading-6 text-slate-100 placeholder:text-slate-500" value={value} onChange={e=>set(e.target.value)}/>}</label>;async function resolve(){B(true);try{const r=await fetch("/api/biology/gene/resolve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbol,organism})}),j=await r.json();if(!r.ok)throw Error(j.error);R(j);M("Resolver results retrieved; review identifiers.");}catch(e){M(e instanceof Error?e.message:"Resolver failed");}finally{B(false);}}async function saveTarget(){if(!resolved)return;B(true);const payload={gene:resolved.gene,protein:resolved.protein,classification,rationale,genetic,functional,pharmacological:pharm,limitations:limits,programmeId:activeProgrammeId};const r=editingTargetId?await updatePhase2Target({id:editingTargetId,...payload}):await savePhase2Target(payload);M(r.ok?(editingTargetId?"Biological target changes saved.":"Target hypothesis saved to the active programme as unassessed."):(r.message??"Target save failed."));if(r.ok){SetEditingTargetId("");await refresh();}B(false);}async function lookup(){B(true);try{const r=await fetch("/api/literature/lookup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({identifier})}),j=await r.json();if(!r.ok)throw Error(j.error);Q(j);M("Metadata retrieved. Review before saving.");}catch(e){M(e instanceof Error?e.message:"Lookup failed");}finally{B(false);}}async function savePaper(){if(!paper)return;B(true);const r=await savePhase2Source(paper);M(r.ok?"Literature source saved.":(r.message??"Literature source save failed."));if(r.ok){Q(null);I("");await refresh();}B(false);}async function refresh(programmeId=activeProgrammeId){const r=await loadPhase2(programmeId||undefined);if(r.ok){SetRegistry(r);U(r.sources as any[]);if(!sourceId&&r.sources[0])SetSourceId(r.sources[0].id);}else M(r.message??"Registry load failed.");}async function saveLink(){B(true);const r=await linkPhase2Source({sourceId,entityType,entityId,note:linkNote});M(r.ok?"Literature source linked to the selected record.":(r.message??"Operation failed."));if(r.ok){SetLinkNote("");await refresh();}B(false);}async function saveTargetLink(){B(true);const r=await linkPhase2TargetToCompound({compoundId,targetId,rationale:relationshipNote});M(r.ok?"Explicit compound-to-target relationship saved.":(r.message??"Operation failed."));if(r.ok){SetRelationshipNote("");await refresh();}B(false);}useEffect(()=>{let live=true;const sync=async(id?:string)=>{let selected=id;if(selected===undefined){const pref=await getActiveProgrammePreference();if(!pref.ok){if(live)M(pref.message??"Could not load active programme.");return;}selected=pref.programmeId;}if(!live)return;SetActiveProgrammeId(selected);const r=await loadPhase2(selected||undefined);if(!live)return;if(r.ok){SetRegistry(r);U(r.sources as any[]);if(!sourceId&&r.sources[0])SetSourceId(r.sources[0].id);}else M(r.message??"Could not load saved research records.");};void sync();const handler=(event:Event)=>void sync((event as CustomEvent<string>).detail??"");window.addEventListener("markos-active-programme-change",handler);return()=>{live=false;window.removeEventListener("markos-active-programme-change",handler);};},[]);const entityRows=(registry?({gene:registry.genes,protein:registry.proteins,biological_target:registry.targets,target:registry.legacyTargets,compound:registry.compounds,experiment:registry.experiments,candidate:registry.candidates}[entityType]??[]):[]) as any[];const selectedEntity=entityRows.find((x:any)=>x.id===entityId)??null;const selectedEntityLabel=selectedEntity?(selectedEntity.gene_symbol||selectedEntity.protein_name||selectedEntity.target_classification||selectedEntity.preferred_name||selectedEntity.name||selectedEntity.label||selectedEntity.candidate_key||selectedEntity.id):"";return <WorkspaceShell active="Genes, proteins & literature" dataMode="supabase"><main className="mx-auto max-w-6xl space-y-6 p-5 md:p-8"><header><p className="text-xs tracking-widest text-emerald-400">PHASE 2 · SCIENTIFIC IDENTITY & PROVENANCE</p><h1 className="mt-2 text-3xl font-semibold">Genes, proteins & literature</h1><p className="mt-2 text-sm text-slate-400">Gene, encoded protein and therapeutic target hypothesis are distinct entities. Database matches are not target validation.</p></header><section className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/80 p-6"><h2 className="text-xl font-semibold">Gene / protein resolver</h2><p className="text-sm text-slate-400">Active programme: {activeProgrammeId||"All programmes"}. Gene and protein identities are shared across the workspace; target hypotheses are saved to the selected programme.</p><div className="grid grid-cols-1 items-end gap-4 md:grid-cols-[1fr_1fr_auto]"><label className="flex min-w-0 flex-col gap-2 text-sm font-medium text-slate-200"><span>Gene symbol</span><input className="h-11 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-slate-100" value={symbol} onChange={e=>S(e.target.value)} placeholder="e.g. BCL11A"/></label><label className="flex min-w-0 flex-col gap-2 text-sm font-medium text-slate-200"><span>Organism</span><input className="h-11 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-slate-100" value={organism} onChange={e=>O(e.target.value)} placeholder="e.g. Homo sapiens"/></label><button disabled={busy||!symbol.trim()||!organism.trim()} onClick={resolve} className="h-11 rounded-lg bg-emerald-700 px-5 font-semibold text-white disabled:opacity-50">Resolve gene & protein</button></div>{resolved&&<div className="rounded bg-slate-900 p-4 text-sm"><b>{resolved.gene.symbol} · {resolved.gene.name}</b><p>NCBI {resolved.gene.ncbiGeneId} · Ensembl {resolved.gene.ensemblId||"Not found"} · {resolved.gene.organism}</p><p>{resolved.protein?.name??"Protein unresolved"} · UniProt {resolved.protein?.uniprotId??"Not found"}</p><a className="underline" href={resolved.gene.sourceUrl} target="_blank" rel="noreferrer">NCBI record</a>{resolved.protein?.sourceUrl&&<> · <a className="underline" href={resolved.protein.sourceUrl} target="_blank" rel="noreferrer">UniProt record</a></>}</div>}<div className="space-y-5"><div className="rounded-lg border border-slate-800 bg-slate-950/60 p-4"><h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-emerald-300">1. Target hypothesis</h3><div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">{field("Target classification",classification,C,"select")}{field("Therapeutic rationale",rationale,T)}</div></div><div className="rounded-lg border border-slate-800 bg-slate-950/60 p-4"><h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-emerald-300">2. Supporting evidence</h3><div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">{field("Genetic evidence",genetic,G)}{field("Functional evidence",functional,F)}{field("Pharmacological evidence",pharm,P)}{field("Known limitations",limits,L)}</div></div></div><div className="flex flex-wrap items-center gap-3"><button disabled={busy||!resolved||!activeProgrammeId} onClick={saveTarget} className="rounded-lg bg-emerald-700 px-5 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Save target hypothesis to active programme</button><span className="text-xs text-slate-400">Gene and protein identifiers are shared within this workspace. The hypothesis and its evidence are saved against the active programme.</span></div><div className="rounded-lg border border-slate-800 p-4"><h3 className="font-semibold">Saved target hypotheses for this programme</h3>{(registry?.targets??[]).length===0?<p className="mt-2 text-sm text-slate-400">No target hypotheses are currently saved under this programme.</p>:<div className="mt-3 space-y-2">{(registry.targets as any[]).map((t:any)=><article key={t.id} className="rounded-lg bg-slate-950 p-3 text-sm"><p className="font-medium text-slate-100">{t.target_classification}</p><p className="mt-1 text-slate-400">{t.therapeutic_rationale}</p><p className="mt-2 text-xs text-slate-500">Status: {t.validation_status} · Saved {new Date(t.created_at).toLocaleString()}</p><button type="button" onClick={()=>{const g=(registry.genes as any[]).find((x:any)=>x.id===t.gene_id);const p=(registry.proteins as any[]).find((x:any)=>x.id===t.protein_id);if(!g){M("The linked gene record is missing. This target cannot be edited until its gene identity is restored.");return;}R({gene:{symbol:g.gene_symbol,name:g.gene_name||"",ncbiGeneId:g.ncbi_gene_id||"",ensemblId:g.ensembl_id||"",organism:g.organism,associatedDisease:g.associated_disease||"",functionalAnnotation:g.functional_annotation||"",sourceUrl:g.source_url||""},protein:p?{name:p.protein_name,uniprotId:p.uniprot_id||"",sequence:p.amino_acid_sequence||"",organism:p.organism,sourceUrl:p.source_url||""}:null});C(t.target_classification||"other");T(t.therapeutic_rationale||"");G(t.genetic_evidence||"");F(t.functional_evidence||"");P(t.pharmacological_evidence||"");L(t.known_limitations||"");SetEditingTargetId(t.id);M("Biological target opened for editing. Review all fields before saving.");window.scrollTo({top:0,behavior:"smooth"});}} className="mt-3 rounded border border-emerald-700 px-3 py-2 text-xs text-emerald-300">Open / edit target</button></article>)}</div>}</div></section><section className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/80 p-6"><h2 className="text-xl font-semibold">Reusable literature registry</h2><div className="flex flex-wrap gap-2"><input className="min-w-64 flex-1 rounded border border-slate-600 bg-slate-950 p-2 text-sm" placeholder="DOI or PubMed PMID" value={identifier} onChange={e=>I(e.target.value)}/><button disabled={busy} onClick={lookup} className="rounded border border-slate-500 px-4 py-2">Look up</button></div>{paper&&<div className="grid gap-3 rounded bg-slate-900 p-4 md:grid-cols-2"><label className="text-sm md:col-span-2">Title<input className="mt-1 w-full rounded bg-slate-950 p-2" value={paper.title} onChange={e=>Q({...paper,title:e.target.value})}/></label><label className="text-sm">Authors<input className="mt-1 w-full rounded bg-slate-950 p-2" value={paper.authors} onChange={e=>Q({...paper,authors:e.target.value})}/></label><label className="text-sm">Journal<input className="mt-1 w-full rounded bg-slate-950 p-2" value={paper.journal} onChange={e=>Q({...paper,journal:e.target.value})}/></label><label className="text-sm">Year<input type="number" className="mt-1 w-full rounded bg-slate-950 p-2" value={paper.year??""} onChange={e=>Q({...paper,year:e.target.value?Number(e.target.value):null})}/></label><label className="text-sm">Classification<select className="mt-1 w-full rounded bg-slate-950 p-2" value={paper.classification} onChange={e=>Q({...paper,classification:e.target.value as Paper["classification"]})}><option value="published_literature">Published literature</option><option value="external_database">External database</option><option value="imported_dataset">Imported dataset</option><option value="demonstration_data">Demonstration data</option></select></label><label className="text-sm md:col-span-2">Abstract<textarea rows={3} className="mt-1 w-full rounded bg-slate-950 p-2" value={paper.abstract} onChange={e=>Q({...paper,abstract:e.target.value})}/></label><button onClick={savePaper} className="rounded bg-emerald-700 px-4 py-2">Save source</button></div>}<div className="space-y-3 rounded-lg bg-slate-900 p-4"><h3 className="font-semibold">Link a source to a research record</h3><div className="grid gap-3 md:grid-cols-3"><label className="text-sm">Literature source<select className="mt-1 w-full rounded bg-slate-950 p-2" value={sourceId} onChange={e=>SetSourceId(e.target.value)}><option value="">Select source</option>{sources.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></label><label className="text-sm">Record type<select className="mt-1 w-full rounded bg-slate-950 p-2" value={entityType} onChange={e=>{SetEntityType(e.target.value as typeof entityType);SetEntityId("");}}>{["gene","protein","biological_target","target","compound","experiment","candidate"].map(v=><option key={v} value={v}>{v.replaceAll("_"," ")}</option>)}</select></label><label className="text-sm">Research record<select className="mt-1 w-full rounded bg-slate-950 p-2" value={entityId} onChange={e=>SetEntityId(e.target.value)}><option value="">Select record ({entityRows.length} available)</option>{entityRows.map((x:any)=><option key={x.id} value={x.id}>{x.gene_symbol||x.protein_name||x.target_classification||x.preferred_name||x.name||x.label||x.candidate_key||x.id}</option>)}</select></label></div>{selectedEntity?<p className="text-xs text-emerald-300">Selected record: {selectedEntityLabel} · {entityType.replaceAll("_"," ")}</p>:<p className="text-xs text-slate-400">{entityRows.length?`${entityRows.length} records available. Choose one to link this source.`:`No ${entityType.replaceAll("_"," ")} records are available in this workspace. Switch record type or create/import a record first.`}</p>}<label className="block text-sm">What does this source support?<input className="mt-1 w-full rounded bg-slate-950 p-2" value={linkNote} onChange={e=>SetLinkNote(e.target.value)} placeholder="Describe the specific evidence relationship"/></label><button disabled={busy||!sourceId||!entityId} onClick={saveLink} className="rounded bg-emerald-700 px-4 py-2 disabled:opacity-50">Link source</button></div><div className="space-y-3 rounded-lg bg-slate-900 p-4"><h3 className="font-semibold">Explicitly connect a biological target to a compound</h3><p className="text-xs text-slate-400">This records a compound investigated-against-target relationship. It does not validate the target or infer a relationship from programme membership.</p><div className="grid gap-3 md:grid-cols-2"><label className="text-sm">Compound<select className="mt-1 w-full rounded bg-slate-950 p-2" value={compoundId} onChange={e=>SetCompoundId(e.target.value)}><option value="">Select compound</option>{(registry?.compounds??[]).map((x:any)=><option key={x.id} value={x.id}>{x.preferred_name}</option>)}</select></label><label className="text-sm">Biological target hypothesis<select className="mt-1 w-full rounded bg-slate-950 p-2" value={targetId} onChange={e=>SetTargetId(e.target.value)}><option value="">Select target</option>{(registry?.targets??[]).map((x:any)=><option key={x.id} value={x.id}>{x.target_classification} · {x.id.slice(0,8)}</option>)}</select></label></div><label className="block text-sm">Relationship rationale<input className="mt-1 w-full rounded bg-slate-950 p-2" value={relationshipNote} onChange={e=>SetRelationshipNote(e.target.value)} placeholder="Why is this compound being investigated against this target?"/></label><button disabled={busy||!compoundId||!targetId||!relationshipNote.trim()} onClick={saveTargetLink} className="rounded bg-emerald-700 px-4 py-2 disabled:opacity-50">Save explicit relationship</button></div><button onClick={()=>refresh()} className="rounded border border-slate-600 px-3 py-2 text-sm">Load saved literature and research records</button>{sources.map(s=><article key={s.id} className="rounded bg-slate-900 p-3 text-sm"><b>{s.title}</b><p className="text-slate-400">{s.authors} · {s.journal} · {s.publication_year} · {s.doi||s.pmid||"No identifier"}</p></article>)}</section>{message&&<p role="status" className="rounded bg-slate-800 p-3 text-sm">{message}</p>}</main></WorkspaceShell>;}
+import { useEffect, useMemo, useState } from "react";
+import { WorkspaceShell } from "@/components/workspace-modules";
+import {
+  savePhase2Target, updatePhase2Target, savePhase2Source, loadPhase2,
+  linkPhase2Source, linkPhase2TargetToCompound, deletePhase2Link,
+} from "@/app/actions/phase2-registry";
+import { getActiveProgrammePreference } from "@/app/actions/workspace-preferences";
+
+type Paper = { title:string; authors:string; journal:string; year:number|null; abstract:string; doi:string; pmid:string; url:string; classification:"published_literature"|"external_database"|"imported_dataset"|"demonstration_data" };
+type EntityType = "gene"|"protein"|"biological_target"|"target"|"compound"|"experiment"|"candidate";
+const control = "mt-1 block w-full min-w-0 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500";
+const primary = "inline-flex min-h-10 items-center justify-center rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50";
+const secondary = "inline-flex min-h-9 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200 transition hover:border-slate-500 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50";
+const labelClass = "block min-w-0 text-sm font-medium text-slate-300";
+const entityTypes:EntityType[] = ["gene","protein","biological_target","target","compound","experiment","candidate"];
+const labelEntity = (v:string) => v.replaceAll("_"," ");
+export default function LiteratureSourcesPage() {
+  const [symbol,setSymbol] = useState("BCL11A"), [organism,setOrganism] = useState("Homo sapiens");
+  const [resolved,setResolved] = useState<any>(null), [classification,setClassification] = useState("transcriptional regulator");
+  const [rationale,setRationale] = useState(""), [genetic,setGenetic] = useState(""), [functional,setFunctional] = useState("");
+  const [pharm,setPharm] = useState(""), [limits,setLimits] = useState(""), [editingTargetId,setEditingTargetId] = useState("");
+  const [identifier,setIdentifier] = useState(""), [paper,setPaper] = useState<Paper|null>(null);
+  const [registry,setRegistry] = useState<any>(null), [activeProgrammeId,setActiveProgrammeId] = useState("");
+  const [linkSelections,setLinkSelections] = useState<Record<string,string>>({}), [linkNotes,setLinkNotes] = useState<Record<string,string>>({});
+  const [compoundId,setCompoundId] = useState(""), [targetId,setTargetId] = useState("");
+  const [relationshipNote,setRelationshipNote] = useState(""), [relationshipEdits,setRelationshipEdits] = useState<Record<string,string>>({});
+  const [busy,setBusy] = useState(false), [message,setMessage] = useState("");
+
+  const refresh = async (programmeId=activeProgrammeId) => {
+    const result = await loadPhase2(programmeId || undefined);
+    if (!result.ok) { setMessage(result.message ?? "Could not load Phase 2 records."); return; }
+    setRegistry(result);
+  };
+  useEffect(() => {
+    let live = true;
+    const sync = async (id?:string) => {
+      let selected = id;
+      if (selected === undefined) {
+        const preference = await getActiveProgrammePreference();
+        if (!preference.ok) { if (live) setMessage(preference.message ?? "Could not load active programme."); return; }
+        selected = preference.programmeId;
+      }
+      if (!live) return;
+      setActiveProgrammeId(selected || "");
+      const result = await loadPhase2(selected || undefined);
+      if (live && result.ok) setRegistry(result);
+      else if (live) setMessage(result.message ?? "Could not load saved research records.");
+    };
+    void sync();
+    const handler = (event:Event) => void sync((event as CustomEvent<string>).detail ?? "");
+    window.addEventListener("markos-active-programme-change",handler);
+    return () => { live=false; window.removeEventListener("markos-active-programme-change",handler); };
+  }, []);
+
+  const targets = registry?.targets ?? [];
+  const sources = registry?.sources ?? [];
+  const compounds = registry?.compounds ?? [];
+  const programmes = registry?.programmes ?? [];
+  const programmeName = programmes.find((p:any)=>p.id===activeProgrammeId)?.name ?? "No programme selected";
+  const allEntities = useMemo(() => {
+    if (!registry) return [] as {key:string;label:string;type:EntityType}[];
+    const groups:[EntityType,any[]][] = [
+      ["biological_target",registry.targets ?? []],["target",registry.legacyTargets ?? []],
+      ["gene",registry.genes ?? []],["protein",registry.proteins ?? []],
+      ["compound",registry.compounds ?? []],["experiment",registry.experiments ?? []],["candidate",registry.candidates ?? []],
+    ];
+    return groups.flatMap(([type,rows])=>rows.map((x:any)=>({key:type+":"+x.id,type,label:x.gene_symbol||x.protein_name||x.target_classification||x.preferred_name||x.name||x.label||x.candidate_key||x.id})));
+  },[registry]);
+
+  async function resolveGene() {
+    setBusy(true); setMessage("");
+    try {
+      const response=await fetch("/api/biology/gene/resolve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbol,organism})});
+      const data=await response.json(); if(!response.ok) throw new Error(data.error);
+      setResolved(data); setMessage("Gene and protein identifiers retrieved. Review the match before saving your hypothesis.");
+    } catch(e) { setMessage(e instanceof Error?e.message:"Gene resolver failed."); }
+    finally { setBusy(false); }
+  }
+  async function saveTarget() {
+    if(!resolved||!activeProgrammeId) return;
+    setBusy(true);
+    const payload={gene:resolved.gene,protein:resolved.protein,classification,rationale,genetic,functional,pharmacological:pharm,limitations:limits,programmeId:activeProgrammeId};
+    const result=editingTargetId?await updatePhase2Target({id:editingTargetId,...payload}):await savePhase2Target(payload);
+    setMessage(result.ok?(editingTargetId?"Target hypothesis updated.":"Target hypothesis saved to the active programme."):(result.message??"Target could not be saved."));
+    if(result.ok){setEditingTargetId("");await refresh();}
+    setBusy(false);
+  }
+  function editTarget(target:any) {
+    const gene=(registry?.genes??[]).find((g:any)=>g.id===target.gene_id);
+    const protein=(registry?.proteins??[]).find((p:any)=>p.id===target.protein_id);
+    if(!gene){setMessage("The linked gene record is missing. This target cannot be edited until its gene identity is restored.");return;}
+    setResolved({gene:{symbol:gene.gene_symbol,name:gene.gene_name||"",ncbiGeneId:gene.ncbi_gene_id||"",ensemblId:gene.ensembl_id||"",organism:gene.organism,associatedDisease:gene.associated_disease||"",functionalAnnotation:gene.functional_annotation||"",sourceUrl:gene.source_url||""},protein:protein?{name:protein.protein_name,uniprotId:protein.uniprot_id||"",sequence:protein.amino_acid_sequence||"",organism:protein.organism,sourceUrl:protein.source_url||""}:null});
+    setSymbol(gene.gene_symbol);setOrganism(gene.organism);setClassification(target.target_classification||"other");setRationale(target.therapeutic_rationale||"");
+    setGenetic(target.genetic_evidence||"");setFunctional(target.functional_evidence||"");setPharm(target.pharmacological_evidence||"");setLimits(target.known_limitations||"");
+    setEditingTargetId(target.id);setMessage("Target loaded into the hypothesis form for editing.");window.scrollTo({top:0,behavior:"smooth"});
+  }
+  async function lookupPaper() {
+    setBusy(true);setMessage("");
+    try {const response=await fetch("/api/literature/lookup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({identifier})});const data=await response.json();if(!response.ok)throw new Error(data.error);setPaper(data);setMessage("Paper metadata retrieved. Review it, then add it to the registry.");}
+    catch(e){setMessage(e instanceof Error?e.message:"Literature lookup failed.");}finally{setBusy(false);}
+  }
+  async function savePaper() {
+    if(!paper)return;setBusy(true);const result=await savePhase2Source(paper);
+    setMessage(result.ok?"Paper added to the literature registry.":(result.message??"Could not save paper."));
+    if(result.ok){setPaper(null);setIdentifier("");await refresh();}setBusy(false);
+  }
+  async function linkSource(sourceId:string) {
+    const selection=linkSelections[sourceId]||"";const [entityType,entityId]=selection.split(":");
+    if(!entityType||!entityId)return;
+    setBusy(true);const result=await linkPhase2Source({sourceId,entityType:entityType as EntityType,entityId,note:linkNotes[sourceId]||""});
+    setMessage(result.ok?"Literature linked to the selected record.":(result.message??"Could not link literature."));
+    if(result.ok)await refresh();setBusy(false);
+  }
+  async function removeLink(id:string) {
+    setBusy(true);const result=await deletePhase2Link({id,kind:"literature"});
+    setMessage(result.ok?"Literature link removed.":(result.message??"Could not remove link."));
+    if(result.ok)await refresh();setBusy(false);
+  }
+  async function saveCompoundLink() {
+    if(!compoundId||!targetId||!relationshipNote.trim())return;
+    setBusy(true);const result=await linkPhase2TargetToCompound({compoundId,targetId,rationale:relationshipNote});
+    setMessage(result.ok?"Compound-to-target relationship saved.":(result.message??"Could not save relationship."));
+    if(result.ok){setRelationshipNote("");await refresh();}setBusy(false);
+  }
+  async function updateCompoundLink(link:any) {
+    const value=relationshipEdits[link.id]??link.rationale??"";
+    setBusy(true);const result=await linkPhase2TargetToCompound({compoundId:link.source_id,targetId:link.target_id,rationale:value});
+    setMessage(result.ok?"Relationship rationale updated.":(result.message??"Could not update relationship."));
+    if(result.ok)await refresh();setBusy(false);
+  }
+  async function removeCompoundLink(id:string) {
+    setBusy(true);const result=await deletePhase2Link({id,kind:"compound"});
+    setMessage(result.ok?"Compound-to-target relationship removed.":(result.message??"Could not remove relationship."));
+    if(result.ok)await refresh();setBusy(false);
+  }
+
+  const compoundLinks=(registry?.evidenceLinks??[]).filter((x:any)=>x.source_type==="compound"&&x.target_type==="biological_target");
+  const roleRecordName=(type:string,id:string)=> {
+    const entity=allEntities.find(x=>x.type===type&&x.key.endsWith(":"+id));
+    return entity?.label??id;
+  };
+  const field=(label:string,value:string,onChange:(v:string)=>void,kind:"text"|"textarea"|"select"="textarea")=>
+    <label className={labelClass}><span>{label}</span>{kind==="select"?
+      <select className={control} value={value} onChange={e=>onChange(e.target.value)}><option value="">Choose classification</option>{["transcriptional regulator","enzyme","kinase","receptor","transporter","ion channel","structural protein","other"].map(v=><option key={v} value={v}>{v}</option>)}</select>:
+      kind==="text"?<input className={control} value={value} onChange={e=>onChange(e.target.value)}/>:
+      <textarea rows={4} className={control+" resize-y leading-6"} value={value} onChange={e=>onChange(e.target.value)}/>}</label>;
+
+  return <WorkspaceShell active="Genes, proteins & literature" dataMode="supabase">
+    <main className="mx-auto max-w-7xl space-y-6 p-4 text-slate-100 md:p-7">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div><p className="text-xs font-semibold uppercase tracking-widest text-emerald-400">Phase 2 · Scientific identity & provenance</p><h1 className="mt-2 text-2xl font-semibold md:text-3xl">Genes, proteins & literature</h1><p className="mt-1 text-sm text-slate-400">Define your biological target hypothesis, attach supporting literature, and link candidate compounds.</p></div>
+        <div className="rounded-full border border-emerald-700/70 bg-emerald-950/50 px-3 py-2 text-xs font-semibold text-emerald-200">Active programme · {programmeName}</div>
+      </header>
+      {message&&<p role="status" className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-3 text-sm text-slate-200">{message}</p>}
+
+      <section className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 md:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">Step 1</p><h2 className="mt-1 text-xl font-semibold">Target resolver & hypothesis</h2><p className="mt-1 text-sm text-slate-400">Resolve the gene and encoded protein, then record the scientific case for investigating this target.</p></div>{editingTargetId&&<span className="rounded-full border border-amber-700 px-3 py-1 text-xs text-amber-200">Editing saved hypothesis</span>}</div>
+
+        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+          <h3 className="mb-3 text-sm font-semibold text-slate-200">Saved target hypotheses</h3>
+          {targets.length===0?<p className="text-sm text-slate-500">No target hypotheses have been saved to this programme yet.</p>:
+            <div className="grid gap-2 md:grid-cols-2">{targets.map((t:any)=><button type="button" key={t.id} onClick={()=>editTarget(t)} className={"rounded-lg border p-3 text-left transition "+(editingTargetId===t.id?"border-emerald-600 bg-emerald-950/30":"border-slate-800 bg-slate-900 hover:border-slate-600")}>
+              <span className="block text-sm font-semibold">{t.target_classification}</span><span className="mt-1 block line-clamp-2 text-xs text-slate-400">{t.therapeutic_rationale}</span><span className="mt-2 block text-[11px] text-slate-500">{t.validation_status} · {new Date(t.created_at).toLocaleDateString()}</span>
+            </button>)}</div>}
+        </div>
+
+        <div className="grid items-end gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+          <label className={labelClass}>Gene symbol<input className={control} value={symbol} onChange={e=>setSymbol(e.target.value)} placeholder="e.g. BCL11A"/></label>
+          <label className={labelClass}>Organism<input className={control} value={organism} onChange={e=>setOrganism(e.target.value)} placeholder="e.g. Homo sapiens"/></label>
+          <button type="button" disabled={busy||!symbol.trim()||!organism.trim()} onClick={resolveGene} className={primary}>Resolve Gene & Protein</button>
+        </div>
+        {resolved&&<div className="rounded-xl border border-emerald-800/70 bg-emerald-950/25 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-semibold text-emerald-200">Gene identity resolved</span><span className="rounded-full bg-emerald-900/70 px-2.5 py-1 text-xs text-emerald-200">Review match before saving</span></div>
+          <div className="mt-2 grid gap-3 text-sm sm:grid-cols-3"><div><span className="text-xs text-slate-500">Official gene</span><p className="font-medium">{resolved.gene.symbol} · {resolved.gene.name}</p><p className="text-xs text-slate-400">NCBI Gene ID: {resolved.gene.ncbiGeneId||"Not found"}</p></div><div><span className="text-xs text-slate-500">Protein</span><p className="font-medium">{resolved.protein?.name??"Protein unresolved"}</p><p className="text-xs text-slate-400">UniProt: {resolved.protein?.uniprotId??"Not found"}</p></div><div><span className="text-xs text-slate-500">Organism & cross-reference</span><p className="font-medium">{resolved.gene.organism}</p><p className="text-xs text-slate-400">Ensembl: {resolved.gene.ensemblId||"Not found"}</p></div></div>
+          <div className="mt-2 flex flex-wrap gap-3 text-xs text-emerald-300"><a href={resolved.gene.sourceUrl} target="_blank" rel="noreferrer" className="underline">NCBI record</a>{resolved.protein?.sourceUrl&&<a href={resolved.protein.sourceUrl} target="_blank" rel="noreferrer" className="underline">UniProt record</a>}</div>
+        </div>}
+
+        <div className="grid gap-4 md:grid-cols-2">
+          {field("Target classification",classification,setClassification,"select")}
+          {field("Therapeutic rationale",rationale,setRationale,"textarea")}
+        </div>
+        <div><h3 className="mb-3 text-sm font-semibold text-slate-200">Supporting evidence</h3><div className="grid gap-4 sm:grid-cols-2">
+          {field("Genetic evidence",genetic,setGenetic,"textarea")}{field("Functional evidence",functional,setFunctional,"textarea")}
+          {field("Pharmacological evidence",pharm,setPharm,"textarea")}{field("Known limitations",limits,setLimits,"textarea")}
+        </div></div>
+        <div className="flex flex-wrap items-center gap-3 border-t border-slate-800 pt-4"><button type="button" disabled={busy||!resolved||!activeProgrammeId} onClick={saveTarget} className={primary}>{busy?"Saving…":"Save Target Hypothesis"}</button>{editingTargetId&&<button type="button" className={secondary} onClick={()=>{setEditingTargetId("");setResolved(null);setMessage("Editing cancelled.");}}>Cancel edit</button>}<span className="text-xs text-slate-500">Hypotheses are saved to the active programme as unassessed until separately validated.</span></div>
+      </section>
+
+      <section className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 md:p-6">
+        <div><p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">Step 2</p><h2 className="mt-1 text-xl font-semibold">Literature & citations</h2><p className="mt-1 text-sm text-slate-400">Add papers once, then connect each citation to the target or research record it supports.</p></div>
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]"><label className={labelClass}>DOI or PubMed PMID<input className={control} value={identifier} onChange={e=>setIdentifier(e.target.value)} placeholder="10.xxxx/... or PMID"/></label><button type="button" disabled={busy||!identifier.trim()} onClick={lookupPaper} className={primary+" self-end"}>Look Up & Add</button></div>
+        {paper&&<div className="rounded-xl border border-slate-700 bg-slate-950/70 p-4"><h3 className="mb-3 text-sm font-semibold">Review paper metadata before saving</h3><div className="grid gap-3 md:grid-cols-2">
+          <label className={labelClass+" md:col-span-2"}>Title<input className={control} value={paper.title} onChange={e=>setPaper({...paper,title:e.target.value})}/></label>
+          <label className={labelClass}>Authors<input className={control} value={paper.authors} onChange={e=>setPaper({...paper,authors:e.target.value})}/></label>
+          <label className={labelClass}>Journal<input className={control} value={paper.journal} onChange={e=>setPaper({...paper,journal:e.target.value})}/></label>
+          <label className={labelClass}>Publication year<input type="number" className={control} value={paper.year??""} onChange={e=>setPaper({...paper,year:e.target.value?Number(e.target.value):null})}/></label>
+          <label className={labelClass}>Source type<select className={control} value={paper.classification} onChange={e=>setPaper({...paper,classification:e.target.value as Paper["classification"]})}><option value="published_literature">Published literature</option><option value="external_database">External database</option><option value="imported_dataset">Imported dataset</option><option value="demonstration_data">Demonstration data</option></select></label>
+          <label className={labelClass+" md:col-span-2"}>Abstract<textarea rows={3} className={control} value={paper.abstract} onChange={e=>setPaper({...paper,abstract:e.target.value})}/></label>
+        </div><div className="mt-3 flex gap-2"><button type="button" className={primary} disabled={busy} onClick={savePaper}>Add to literature registry</button><button type="button" className={secondary} onClick={()=>setPaper(null)}>Cancel</button></div></div>}
+        {sources.length===0?<p className="rounded-lg border border-dashed border-slate-700 p-5 text-center text-sm text-slate-500">No literature sources saved yet.</p>:
+          <div className="overflow-x-auto rounded-xl border border-slate-800"><table className="w-full min-w-[820px] text-left text-sm"><thead className="bg-slate-950 text-xs uppercase tracking-wide text-slate-400"><tr><th className="p-3">Paper</th><th className="p-3">Link to target / record</th><th className="p-3">Supporting note</th><th className="p-3">Action</th></tr></thead><tbody>{sources.map((s:any)=><tr key={s.id} className="border-t border-slate-800 align-top"><td className="max-w-sm p-3"><p className="font-medium text-slate-100">{s.title}</p><p className="mt-1 text-xs text-slate-400">{s.authors||"Authors unavailable"} · {s.publication_year||"Year n/a"}{s.doi?" · DOI "+s.doi:s.pmid?" · PMID "+s.pmid:""}</p></td><td className="min-w-64 p-3"><select className={control+" mt-0"} value={linkSelections[s.id]??""} onChange={e=>setLinkSelections(old=>({...old,[s.id]:e.target.value}))}><option value="">Choose target / record</option>{allEntities.map(x=><option key={x.key} value={x.key}>{labelEntity(x.type)} · {x.label}</option>)}</select><div className="mt-2 flex flex-wrap gap-1">{(registry?.sourceLinks??[]).filter((l:any)=>l.literature_source_id===s.id).map((l:any)=><span key={l.id} className="inline-flex items-center gap-1 rounded-full border border-emerald-900 px-2 py-1 text-[10px] text-emerald-200">{labelEntity(l.entity_type)} · {roleRecordName(l.entity_type,l.entity_id)}<button type="button" onClick={()=>removeLink(l.id)} className="ml-1 text-rose-300" aria-label="Remove literature link">×</button></span>)}</div></td><td className="min-w-52 p-3"><input className={control+" mt-0"} value={linkNotes[s.id]??""} onChange={e=>setLinkNotes(old=>({...old,[s.id]:e.target.value}))} placeholder="What does this paper support?"/></td><td className="p-3"><button type="button" className={secondary} disabled={busy||!linkSelections[s.id]} onClick={()=>linkSource(s.id)}>Link</button></td></tr>)}</tbody></table></div>}
+      </section>
+
+      <section className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 md:p-6">
+        <div><p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">Step 3</p><h2 className="mt-1 text-xl font-semibold">Connect compounds to target</h2><p className="mt-1 text-sm text-slate-400">Record an explicit investigated-against relationship. This does not itself validate the target or prove binding.</p></div>
+        <div className="grid items-end gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto]">
+          <label className={labelClass}>Select compound<select className={control} value={compoundId} onChange={e=>setCompoundId(e.target.value)}><option value="">Choose compound</option>{compounds.map((x:any)=><option key={x.id} value={x.id}>{x.preferred_name}</option>)}</select></label>
+          <label className={labelClass}>Select target hypothesis<select className={control} value={targetId} onChange={e=>setTargetId(e.target.value)}><option value="">Choose target</option>{targets.map((x:any)=><option key={x.id} value={x.id}>{x.target_classification} · {x.id.slice(0,8)}</option>)}</select></label>
+          <label className={labelClass}>Relationship rationale<input className={control} value={relationshipNote} onChange={e=>setRelationshipNote(e.target.value)} placeholder="Why investigate this compound against this target?"/></label>
+          <button type="button" className={primary} disabled={busy||!compoundId||!targetId||!relationshipNote.trim()} onClick={saveCompoundLink}>Link Compound</button>
+        </div>
+        {compoundLinks.length===0?<p className="rounded-lg border border-dashed border-slate-700 p-5 text-center text-sm text-slate-500">No compound-to-target relationships have been recorded yet.</p>:
+          <div className="overflow-x-auto rounded-xl border border-slate-800"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-slate-950 text-xs uppercase tracking-wide text-slate-400"><tr><th className="p-3">Compound</th><th className="p-3">Target hypothesis</th><th className="p-3">Relationship rationale</th><th className="p-3">Actions</th></tr></thead><tbody>{compoundLinks.map((link:any)=><tr key={link.id} className="border-t border-slate-800"><td className="p-3">{roleRecordName("compound",link.source_id)}</td><td className="p-3">{roleRecordName("biological_target",link.target_id)}</td><td className="min-w-64 p-3"><input className={control+" mt-0"} value={relationshipEdits[link.id]??link.rationale??""} onChange={e=>setRelationshipEdits(old=>({...old,[link.id]:e.target.value}))}/></td><td className="whitespace-nowrap p-3"><button type="button" className={secondary} disabled={busy||!(relationshipEdits[link.id]??link.rationale??"").trim()} onClick={()=>updateCompoundLink(link)}>Save edit</button><button type="button" className="ml-2 rounded-lg border border-rose-900 px-3 py-2 text-sm text-rose-300 hover:bg-rose-950/40" disabled={busy} onClick={()=>removeCompoundLink(link.id)}>Delete</button></td></tr>)}</tbody></table></div>}
+      </section>
+    </main>
+  </WorkspaceShell>;
+}

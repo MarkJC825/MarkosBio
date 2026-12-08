@@ -35,3 +35,12 @@ export async function updatePhase2Target(i:{id:string;gene:{symbol:string;name?:
  revalidatePath("/literature-sources");revalidatePath("/candidate-dossier");revalidatePath("/biological-intelligence");
  return {ok:true as const,target:data};
 }
+
+export async function deletePhase2Link(i:{id:string;kind:"literature"|"compound"}) {
+ const c=await ctx();if("error"in c)return {ok:false as const,message:c.error};
+ if(!i.id)return {ok:false as const,message:"Relationship identifier is required."};
+ const table=i.kind==="literature"?"literature_source_links":"scientific_evidence_links";
+ const {error}=await db(c,table).delete().eq("id",i.id).eq("organisation_id",c.org);
+ if(error)return {ok:false as const,message:"Could not remove the selected relationship."};
+ revalidatePath("/literature-sources");revalidatePath("/candidate-dossier");return {ok:true as const};
+}
