@@ -12,6 +12,7 @@ import { getActiveProgrammePreference } from "@/app/actions/workspace-preference
 import { createBiologicalRecord, updateBiologicalRecord, listBiologicalRecords, deleteBiologicalRecord } from "@/app/actions/biological-records";
 import { RecordDeleteButton } from "@/components/record-delete-button";
 import { useActiveWorkspace } from "@/components/active-workspace-context";
+import { assessTargetStructureCompatibility, extractPdbSeqres } from "@/lib/biology/target-structure-compatibility";
 const Molecule3DViewer = dynamic(() => import("@/components/visualizers/Molecule3DViewer"), { ssr: false, loading: () => <div className="molecule-viewer-loading">Loading 3D protein structure…</div> });
 
 type Investigation = { id:string; name:string; disease:string; pathogen:string|null; pathogen_type:string; };
@@ -199,13 +200,25 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
     if(!activeTarget||!structureResult||!structureResult.valid){setNotice("Save a target and inspect a parseable PDB structure before attaching it.");return;}
     setBusy(true);setNotice("");
     const accession=structureId.trim().toUpperCase()||"CUSTOM-PDB";
+    const chainChecks = structureResult.chains.map(chain => {
+      const chainId = chain.chain === "(blank)" ? " " : chain.chain;
+      const sequence = extractPdbSeqres(structureText, chainId);
+      return { chain: chain.chain, assessment: assessTargetStructureCompatibility(activeTarget.protein_sequence ?? "", sequence) };
+    });
+    const compatibleChain = chainChecks.find(item => item.assessment.compatible);
+    if (!compatibleChain) {
+      const details = chainChecks.map(item => "Chain " + item.chain + ": " + item.assessment.message).join(" | ");
+      setNotice("Structure not attached: no polymer chain is an exact sequence-compatible construct of this target. Register the correct variant/construct separately. " + (details || "PDB SEQRES records are missing; identity remains unverified."));
+      setBusy(false);return;
+    }
+    const identitySummary = { status:"compatible", method:"pdb-seqres-local-alignment-v1", selected_chain:compatibleChain.chain, assessment:compatibleChain.assessment, other_chain_assessments:chainChecks.filter(item => item.chain !== compatibleChain.chain).map(item => ({chain:item.chain,...item.assessment})) };
     const saved=await createBiologicalRecord({
       recordType:"protein_structure",label:activeTarget.preferred_name+" structure",organism:activeTarget.organism,
       geneSymbol:activeTarget.gene_symbol??"",accession,sourceName:structureId?"RCSB PDB":"User supplied PDB",
       sourceVersion:"retrieved/uploaded "+new Date().toISOString(),sourceUrl:structureId?"https://www.rcsb.org/structure/"+encodeURIComponent(accession):"",
       diseaseInvestigationId:activeTarget.disease_investigation_id??undefined,targetId:activeTarget.id,
       contentText:structureText,sha256:structureResult.sha256,validationMethod:structureResult.method,
-      validationSummary:structureResult as unknown as Record<string,unknown>
+      validationSummary:{...(structureResult as unknown as Record<string,unknown>),target_structure_compatibility:identitySummary} as Record<string,unknown>
     });
     if(!saved.ok){setNotice(saved.message??"Could not attach structure.");setBusy(false);return;}
     const updated=await updateResearchRecord("targets",activeTarget.id,{
@@ -213,7 +226,7 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
       structureVersion:"coordinate-parser-v1 · "+structureResult.sha256.slice(0,16)
     });
     if(!updated.ok){setNotice("Structure evidence was saved, but target metadata could not be updated: "+(updated.message??"retry"));setBusy(false);return;}
-    setNotice("Structure record attached to the target. Coordinate parsing passed; experimental validity remains unassessed.");
+    setNotice("Structure record attached to target " + activeTarget.preferred_name + " using sequence-compatible chain " + compatibleChain.chain + ". Sequence correspondence passed; biological validity and structure quality remain separate reviews.");
     setStructureText("");setStructureResult(null);await refresh();setBusy(false);
   }
 
