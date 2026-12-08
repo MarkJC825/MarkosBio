@@ -164,7 +164,7 @@ export default function LiteratureSourcesPage() {
       </header>
       {message&&<p role="status" className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-3 text-sm text-slate-200">{message}</p>}
 
-      <section className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 md:p-6">
+      <section id="target-hypothesis" className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 md:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">Step 1</p><h2 className="mt-1 text-xl font-semibold">Target resolver & hypothesis</h2><p className="mt-1 text-sm text-slate-400">Resolve the gene and encoded protein, then record the scientific case for investigating this target.</p></div>{editingTargetId&&<span className="rounded-full border border-amber-700 px-3 py-1 text-xs text-amber-200">Editing saved hypothesis</span>}</div>
 
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
