@@ -39,12 +39,13 @@ const experimentFlow=["Experiments & assays","Plate layout designer","Protocols 
 const evidenceFlow=["Evidence relationships","Stage-Gate Review & Decisions","Candidate Evidence Dossier & Reporting","Research Artefacts","Audit Trail & Version History","Team & Access Controls"] as const;
 function guidedWorkflowsForTracks(trackKeys:ResearchTrackKey[]){
  const selected=trackKeys.length?trackKeys:Object.keys(trackFlows) as ResearchTrackKey[];
- return [["Overview","Programmes & Projects","Research Activity"],commonEntityFlow,...selected.map(key=>trackFlows[key]).filter(flow=>flow.length>0),experimentFlow,evidenceFlow] as readonly (readonly string[])[];
+ return [...["Overview","Programmes & Projects","Research Activity"],...commonEntityFlow,...selected.flatMap(key=>trackFlows[key]),...experimentFlow,...evidenceFlow];
 }
 function guidedStep(active:string,direction:-1|1,trackKeys:ResearchTrackKey[]):WorkspaceNavItem|null {
- const sequence=guidedWorkflowsForTracks(trackKeys).find(items=>items.includes(active));
- if(!sequence)return null;
- const index=sequence.indexOf(active)+direction;
+ const sequence=guidedWorkflowsForTracks(trackKeys);
+ const currentIndex=sequence.indexOf(active);
+ if(currentIndex<0)return null;
+ const index=currentIndex+direction;
  const label=sequence[index];
  if(!label)return null;
  return links.find(item=>item[0]===label)??null;
