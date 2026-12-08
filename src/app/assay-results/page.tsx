@@ -78,9 +78,9 @@ export default function AssayResults(){
    <button className="assay-submit" type="submit" disabled={busy}><Plus size={15}/> {busy?"Saving…":"Save observation"}</button>
   </form>:<div className="assay-csv-entry">
    <p className="assay-csv-intro">Upload a plate export or paste CSV data. The file is validated immediately; manual entry is not required.</p>
-   <div className="assay-file-label"><label>Choose CSV file<input type="file" accept=".csv,text/csv" onChange={async e=>{const file=e.target.files?.[0];if(file)parseAndValidateCsv(await file.text());}}/></label><button type="button" className="assay-sample-button" onClick={loadSamplePlateDataset} disabled={!experiments.length}>Load sample plate dataset</button></div>
+   <div className="assay-file-label"><label>Choose CSV file<input type="file" accept=".csv,text/csv" onChange={async e=>{const file=e.target.files?.[0];if(file)parseAndValidateCsv(await file.text());}}/></label><button type="button" className="assay-sample-button" onClick={loadSamplePlateDataset} disabled={!experiments.length}>Load 4-row illustrative sample</button></div>
    <label>Or paste CSV data<textarea rows={7} value={csvImport} onChange={e=>parseAndValidateCsv(e.target.value)} placeholder="experiment,endpoint,value,unit,replicate,control_role,concentration,concentration_unit,compound,target,sample_id,conditions,raw_data_reference,interpretation"/></label>
-   <div className="assay-csv-status"><b>{csvPreview.length} validated observations</b><span>CSV headers and linked experiment, compound and target names are checked before import.</span></div>
+   <div className="assay-csv-status"><b>{csvPreview.length} validated observations</b><span>No observation-count limit is imposed. Every valid CSV row is previewed; the 4-row sample button is illustrative only and is not a limit on real imports.</span></div>
    <button className="assay-submit" type="button" onClick={()=>void importCsv()} disabled={busy||!csvPreview.length}>{busy?"Importing…":"Import validated observations"}</button>
   </div>}
   {error&&<p className="assay-error"><AlertTriangle size={14}/>{error}</p>}{notice&&<p className="assay-notice"><CheckCircle2 size={14}/>{notice}</p>}
