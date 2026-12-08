@@ -123,3 +123,71 @@ export async function deleteAssayObservation(id: string) {
   revalidatePath("/candidate-dossier");
   return { ok: true as const };
 }
+
+
+/**
+ * Atomically persist a validated import batch. Rows may belong to multiple
+ * experiments, but every referenced record must be inside this organisation.
+ */
+export async function createAssayObservationsBatch(inputs: AssayObservationInput[]) {
+  const ctx = await context();
+  if ("error" in ctx) return { ok: false as const, message: ctx.error };
+  if (!Array.isArray(inputs) || inputs.length === 0) return { ok: false as const, message: "Provide at least one observation." };
+  if (inputs.some(x => !x.experimentId || !x.readout?.trim() || !x.unit?.trim() || !Number.isFinite(x.value) || !Number.isInteger(x.replicate) || x.replicate < 1 || !["biological", "technical"].includes(x.replicateType))) {
+    return { ok: false as const, message: "Every row must contain a valid experiment, endpoint, numeric value, unit and positive replicate number." };
+  }
+  if (inputs.some(x => x.controlRole === "test_sample" && !x.compoundId && !x.sampleId?.trim())) {
+    return { ok: false as const, message: "Every test sample needs a compound or sample ID." };
+  }
+
+  const experimentIds = [...new Set(inputs.map(x => x.experimentId))];
+  const { data: experiments, error: experimentError } = await ctx.supabase.from("experiments")
+    .select("id,programme_id").eq("organisation_id", ctx.organisationId).in("id", experimentIds);
+  if (experimentError || (experiments ?? []).length !== experimentIds.length) {
+    return { ok: false as const, message: "One or more experiments are unavailable in this organisation. No observations were saved." };
+  }
+  const experimentMap = new Map((experiments ?? []).map((x: {id:string;programme_id:string|null}) => [x.id, x]));
+  const compoundIds = [...new Set(inputs.map(x => x.compoundId).filter((x): x is string => Boolean(x)))];
+  const targetIds = [...new Set(inputs.map(x => x.targetId).filter((x): x is string => Boolean(x)))];
+  const compoundMap = new Map<string, {programme_id:string|null}>();
+  const targetMap = new Map<string, {programme_id:string|null}>();
+  if (compoundIds.length) {
+    const { data, error } = await ctx.supabase.from("compounds").select("id,programme_id")
+      .eq("organisation_id", ctx.organisationId).in("id", compoundIds) as unknown as { data: { id: string; programme_id: string | null }[] | null; error: unknown };
+    if (error || (data ?? []).length !== compoundIds.length) return { ok: false as const, message: "A compound is unavailable in this organisation. No observations were saved." };
+    for (const row of data ?? []) compoundMap.set(row.id, row);
+  }
+  if (targetIds.length) {
+    const { data, error } = await ctx.supabase.from("targets").select("id,programme_id")
+      .eq("organisation_id", ctx.organisationId).in("id", targetIds) as unknown as { data: { id: string; programme_id: string | null }[] | null; error: unknown };
+    if (error || (data ?? []).length !== targetIds.length) return { ok: false as const, message: "A target is unavailable in this organisation. No observations were saved." };
+    for (const row of data ?? []) targetMap.set(row.id, row);
+  }
+
+  for (const input of inputs) {
+    const experiment = experimentMap.get(input.experimentId)!;
+    const compound = input.compoundId ? compoundMap.get(input.compoundId) : null;
+    const target = input.targetId ? targetMap.get(input.targetId) : null;
+    if (experiment.programme_id && compound?.programme_id && experiment.programme_id !== compound.programme_id) return { ok: false as const, message: "A compound belongs to a different programme. No observations were saved." };
+    if (experiment.programme_id && target?.programme_id && experiment.programme_id !== target.programme_id) return { ok: false as const, message: "A target belongs to a different programme. No observations were saved." };
+  }
+  const rows = inputs.map(input => {
+    const experiment = experimentMap.get(input.experimentId)!;
+    return {
+      organisation_id: ctx.organisationId, experiment_id: input.experimentId, programme_id: experiment.programme_id,
+      compound_id: input.compoundId || null, target_id: input.targetId || null, sample_id: input.sampleId?.trim() || null,
+      endpoint: input.readout.trim(), value_numeric: input.value, unit: input.unit,
+      concentration_numeric: Number.isFinite(input.concentration) && (input.concentration ?? 0) > 0 ? input.concentration : null,
+      concentration_unit: input.concentrationUnit?.trim() || null, replicate_label: String(input.replicate),
+      replicate_number: input.replicate, replicate_type: input.replicateType, control_role: input.controlRole,
+      assay_conditions: input.conditions?.trim() ? { text: input.conditions.trim() } : {},
+      raw_data_reference: input.rawDataReference?.trim() || null, interpretation: input.interpretation?.trim() || null,
+      quality_flag: "unreviewed", evidence_class: "observed"
+    };
+  });
+  const assayTable = ctx.supabase.from("assay_results") as unknown as { insert: (values: Record<string, unknown>[]) => { select: (columns: string) => Promise<{data: unknown[] | null; error: unknown}> } };
+  const { data, error } = await assayTable.insert(rows).select("*");
+  if (error) return { ok: false as const, message: "The observation batch could not be saved. No partial import was reported as successful." };
+  for (const path of ["/assay-results", "/assay-qc", "/assay-analysis", "/dose-response", "/experiments"]) revalidatePath(path);
+  return { ok: true as const, records: data ?? [], count: rows.length };
+}

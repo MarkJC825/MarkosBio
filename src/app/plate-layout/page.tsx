@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Download, Save, Layers3, FileSpreadsheet } from "lucide-react";
 import { listResearchRecords, updateResearchRecord } from "@/app/actions/research-records";
-import { createAssayObservation } from "@/app/actions/assay-results";
+import { createAssayObservationsBatch } from "@/app/actions/assay-results";
 import { WorkspaceShell } from "@/components/workspace-modules";
 
 type Role = "test_sample" | "positive_control" | "negative_control" | "vehicle_control" | "blank";
@@ -195,15 +195,22 @@ export default function PlateLayoutPage() {
   }
   async function saveResults() {
     if (!experiment || !preview.length) return;
-    setBusy(true); setError(""); setNotice(""); let saved = 0;
+    setBusy(true); setError(""); setNotice("");
     try {
-      for (const row of preview) {
-        const result = await createAssayObservation({ experimentId: experiment.id, programmeId: experiment.programmeId || undefined, compoundId: row.compoundId || undefined,
-          sampleId: row.sampleId, readout: row.readout, value: row.value, unit: row.unit, concentration: row.concentration, concentrationUnit: row.concentrationUnit,
-          replicate: row.replicate, replicateType: row.replicateType, controlRole: row.role, conditions: "Imported from 96-well plate " + row.well + "; plate layout version 2" });
-        if (!result.ok) throw new Error("Saved " + saved + " of " + preview.length + " observations. " + result.message); saved++;
-      }
-      setNotice("Saved " + saved + " measured observations to Assay Results."); setPreview([]); setResultCsv("well,value\n");
+      const savedManifest = experiment.manifest as { layoutVersion?: number } | null;
+      const layoutVersion = Number(savedManifest?.layoutVersion ?? 3);
+      const batch = preview.map(row => ({
+        experimentId: experiment.id, programmeId: experiment.programmeId || undefined,
+        compoundId: row.compoundId || undefined, sampleId: row.sampleId,
+        readout: row.readout, value: row.value, unit: row.unit,
+        concentration: row.concentration, concentrationUnit: row.concentrationUnit,
+        replicate: row.replicate, replicateType: row.replicateType, controlRole: row.role,
+        conditions: "Imported from 96-well plate " + row.well + "; plate layout version " + layoutVersion
+      }));
+      const result = await createAssayObservationsBatch(batch);
+      if (!result.ok) throw new Error(result.message ?? "The observation batch could not be saved.");
+      setNotice("Saved " + (result.count ?? preview.length) + " measured observations as one batch. Plate layout version " + layoutVersion + " recorded.");
+      setPreview([]); setResultCsv("well,value\n");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not save observations."); }
     finally { setBusy(false); }
   }
