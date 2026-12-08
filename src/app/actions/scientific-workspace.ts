@@ -36,6 +36,13 @@ export async function reviewAssayObservation(input:{experimentId:string;observat
  if(error)return {ok:false as const,message:"Could not save the observation review decision."};
  return {ok:true as const,record:data};
 }
+export async function listAssayObservationReviews(experimentId:string){
+ const c=await context();if("error" in c)return {ok:false as const,message:c.error,records:[]};
+ if(!experimentId)return {ok:false as const,message:"Select an experiment.",records:[]};
+ const {data,error}=await (c.supabase as any).from("assay_observation_reviews").select("*").eq("organisation_id",c.org).eq("experiment_id",experimentId).order("created_at",{ascending:true});
+ if(error)return {ok:false as const,message:"Could not load observation review history.",records:[]};
+ return {ok:true as const,records:data??[]};
+}
 export async function saveAssayAnalysisRun(input:{experimentId:string;assayMethodVersionId?:string;analysisKind:"descriptive"|"qc"|"dose_response"|"other_model";endpointKey?:string;endpointLabel:string;modelKey?:string;normalizationConfig?:Record<string,unknown>;controlConfig?:Record<string,unknown>;inputObservationIds:string[];includedObservationIds:string[];excludedObservationIds?:string[];parameters?:Record<string,unknown>;diagnostics?:Record<string,unknown>;results?:Record<string,unknown>;status?:"completed"|"provisional"|"draft"}){
  const c=await context();if("error" in c)return {ok:false as const,message:c.error};
  if(!input.experimentId||!input.endpointLabel.trim()||!input.inputObservationIds.length)return {ok:false as const,message:"Select an experiment, endpoint and source observations."};
