@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
+import { assessTargetStructureCompatibility, extractPdbSeqres } from "@/lib/biology/target-structure-compatibility";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -76,7 +77,7 @@ export async function POST(request: Request) {
   const organisationId = membershipRows[0].organisation_id;
   const [programmeRecord, targetRecord, compoundRecord] = await Promise.all([
     supabase.from("programmes").select("id").eq("id", programmeId).eq("organisation_id", organisationId).maybeSingle(),
-    supabase.from("targets").select("id").eq("id", targetId).eq("organisation_id", organisationId).maybeSingle(),
+    supabase.from("targets").select("id,preferred_name,organism,uniprot_accession,protein_sequence,sequence_checksum").eq("id", targetId).eq("organisation_id", organisationId).maybeSingle(),
     supabase.from("compounds").select("id,preferred_name,inchikey,canonical_smiles").eq("id", compoundId).eq("organisation_id", organisationId).maybeSingle()
   ]);
   if (programmeRecord.error || targetRecord.error || compoundRecord.error) {
@@ -84,6 +85,23 @@ export async function POST(request: Request) {
   }
   if (!programmeRecord.data || !targetRecord.data || !compoundRecord.data) {
     return NextResponse.json({ error: "The selected programme, target and compound must all belong to your active research workspace." }, { status: 403 });
+  }
+  const targetSnapshot = targetRecord.data as unknown as { id:string; preferred_name:string; organism:string; uniprot_accession:string|null; protein_sequence:string|null; sequence_checksum:string|null };
+  const structureAccession = typeof bodyRecord.structure_accession === "string" ? bodyRecord.structure_accession.trim().toUpperCase() : "";
+  const receptorChain = typeof bodyRecord.receptor_chain === "string" ? bodyRecord.receptor_chain.trim() : "";
+  if (!targetSnapshot.protein_sequence) return NextResponse.json({ error:"The selected target has no registered protein sequence. Docking is blocked until target identity is established.", docking_submitted:false }, { status:409 });
+  if (!/^[A-Z0-9]{4}$/.test(structureAccession) || receptorChain.length !== 1) return NextResponse.json({ error:"A valid PDB accession and single receptor chain are required for target identity verification.", docking_submitted:false }, { status:400 });
+  let targetStructureCompatibility;
+  try {
+    const pdbResponse = await fetch("https://files.rcsb.org/download/"+structureAccession+".pdb", { cache:"no-store", signal:AbortSignal.timeout(15000), headers:{Accept:"chemical/x-pdb, text/plain"} });
+    if (!pdbResponse.ok) return NextResponse.json({ error:"RCSB could not retrieve the selected structure. Docking was not submitted.", docking_submitted:false }, { status:422 });
+    const pdbText = await pdbResponse.text();
+    if (new TextEncoder().encode(pdbText).byteLength > 15 * 1024 * 1024) return NextResponse.json({ error:"The selected PDB exceeds the 15 MB identity-verification limit.", docking_submitted:false }, { status:413 });
+    const chainSequence = extractPdbSeqres(pdbText, receptorChain);
+    targetStructureCompatibility = assessTargetStructureCompatibility(targetSnapshot.protein_sequence, chainSequence);
+    if (!targetStructureCompatibility.compatible) return NextResponse.json({ error:targetStructureCompatibility.message, target_structure_compatibility:targetStructureCompatibility, docking_submitted:false }, { status:409 });
+  } catch {
+    return NextResponse.json({ error:"Target/structure identity verification could not be completed against RCSB. Docking was not submitted.", docking_submitted:false }, { status:503 });
   }
   // The generated Supabase Database type currently omits the compounds table,
   // so narrow its runtime row explicitly after the ownership check above.
@@ -120,7 +138,7 @@ export async function POST(request: Request) {
       engine_name: String(payload.engine || "AutoDock Vina"),
       engine_version: String(payload.engine_version || "version-not-reported"),
       parameters: { ...parameters, scoring_function: payload.scoring_function || "vina" },
-      docking_configuration: { structure_accession: bodyRecord.structure_accession ?? null, receptor_chain: bodyRecord.receptor_chain ?? null },
+      docking_configuration: { structure_accession: structureAccession, receptor_chain: receptorChain, target_structure_compatibility: targetStructureCompatibility, target_sequence_checksum: targetSnapshot.sequence_checksum, target_identity_snapshot: { preferred_name: targetSnapshot.preferred_name, organism: targetSnapshot.organism, uniprot_accession: targetSnapshot.uniprot_accession } },
       ligand_selection_snapshot: { compound_id: compoundId, preferred_name: compoundSnapshot.preferred_name, inchikey: compoundSnapshot.inchikey, canonical_smiles: compoundSnapshot.canonical_smiles, ligand_sha256: String(input.ligand_sha256 || "") },
       status: "completed",
       started_at: new Date(Date.now() - Math.max(0, Number(payload.runtime_seconds) || 0) * 1000).toISOString(),
@@ -136,9 +154,10 @@ export async function POST(request: Request) {
       docked_poses_pdbqt: poses,
       execution_source: "executed_in_markos_bio",
       runtime_seconds: Number(payload.runtime_seconds) || null,
-      structure_accession: typeof bodyRecord.structure_accession === "string" ? bodyRecord.structure_accession : null,
-      receptor_chain: typeof bodyRecord.receptor_chain === "string" ? bodyRecord.receptor_chain : null,
+      structure_accession: structureAccession,
+      receptor_chain: receptorChain,
       structure_suitability: bodyRecord.structure_suitability && typeof bodyRecord.structure_suitability === "object" ? bodyRecord.structure_suitability : {},
+      target_structure_compatibility: targetStructureCompatibility,
       created_by: user.id
     }).select("id").single();
     if (persistError || !job) {
