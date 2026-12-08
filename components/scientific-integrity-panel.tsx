@@ -6,7 +6,7 @@ import {createAssayMethodVersion,listAssayMethodVersions,reviewAssayObservation,
 type Row=Record<string,unknown>;
 export function ScientificIntegrityPanel({programmeId}:{programmeId?:string}){
  const [experiments,setExperiments]=useState<Row[]>([]),[methods,setMethods]=useState<Row[]>([]),[observations,setObservations]=useState<Row[]>([]);
- const [experimentId,setExperimentId]=useState(""),[methodTitle,setMethodTitle]=useState(""),[endpoint,setEndpoint]=useState(""),[unit,setUnit]=useState(""),[endpointKey,setEndpointKey]=useState(""),[reason,setReason]=useState(""),[reviewId,setReviewId]=useState("");
+ const [experimentId,setExperimentId]=useState(""),[selectedMethodId,setSelectedMethodId]=useState(""),[methodTitle,setMethodTitle]=useState(""),[endpoint,setEndpoint]=useState(""),[unit,setUnit]=useState(""),[endpointKey,setEndpointKey]=useState(""),[reason,setReason]=useState(""),[reviewId,setReviewId]=useState("");
  const [analysisKind,setAnalysisKind]=useState<"descriptive"|"qc"|"dose_response">("descriptive"),[model,setModel]=useState("descriptive_statistics"),[normalization,setNormalization]=useState("{}"),[diagnostics,setDiagnostics]=useState("{}"),[resultText,setResultText]=useState("{}"),[exportTitle,setExportTitle]=useState("Publication evidence export");
  const [busy,setBusy]=useState(false),[message,setMessage]=useState("");
  async function load(){const [e,m,o]=await Promise.all([listAssayExperiments(),listAssayMethodVersions(programmeId),listAssayObservations()]);if(e.ok)setExperiments(e.records as Row[]);if(m.ok)setMethods(m.records as Row[]);if(o.ok)setObservations(o.records as Row[]);}
