@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { assessTargetStructureCompatibility, extractPdbSeqres } from "@/lib/biology/target-structure-compatibility";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -29,22 +30,27 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Your workspace role cannot prepare docking structures." }, { status: 403 });
   }
 
-  let body: { pdb_id?: unknown; chain?: unknown; reference_ligand?: unknown; query_compound_name?: unknown };
+  let body: { pdb_id?: unknown; chain?: unknown; reference_ligand?: unknown; query_compound_name?: unknown; target_id?: unknown };
   try { body = await request.json(); }
   catch { return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 }); }
 
   const pdbId = typeof body.pdb_id === "string" ? body.pdb_id.trim().toUpperCase() : "";
   const chain = typeof body.chain === "string" ? body.chain.trim() : "";
   const referenceLigand = typeof body.reference_ligand === "string" ? body.reference_ligand.trim().toUpperCase() : "";
+  const targetId = typeof body.target_id === "string" ? body.target_id : "";
   if (!/^[A-Z0-9]{4}$/.test(pdbId)) {
     return NextResponse.json({ error: "Enter a valid four-character PDB accession." }, { status: 400 });
   }
   if (chain.length !== 1) {
     return NextResponse.json({ error: "Select one PDB chain identifier." }, { status: 400 });
   }
+  if (!/^[0-9a-f-]{36}$/i.test(targetId)) return NextResponse.json({ error: "Select a saved biological target. Structure preparation requires a registered target sequence." }, { status: 400 });
   if (referenceLigand && !/^[A-Z0-9]{1,3}$/.test(referenceLigand)) {
     return NextResponse.json({ error: "Reference ligand must be a one-to-three character residue code." }, { status: 400 });
   }
+
+  const { data: target, error: targetError } = await supabase.from("targets").select("id,protein_sequence,uniprot_accession,preferred_name,organism").eq("id", targetId).eq("organisation_id", memberships[0].organisation_id).maybeSingle();
+  if (targetError || !target || !target.protein_sequence) return NextResponse.json({ error: "The selected target has no saved protein sequence. Save and validate its sequence before preparing a structure." }, { status: 409 });
 
   const upstream = process.env.CHEMINFORMATICS_SERVICE_URL;
   const token = process.env.CHEMINFORMATICS_SERVICE_TOKEN;
@@ -112,7 +118,7 @@ export async function POST(request: Request) {
     });
     const payload = await response.json();
     if (!response.ok) return NextResponse.json(payload, { status: response.status });
-    return NextResponse.json({ ...payload, structure_suitability: structureSuitability }, { status: response.status });
+    return NextResponse.json({ ...payload, structure_suitability: structureSuitability, target_structure_compatibility: compatibility }, { status: response.status });
   } catch {
     return NextResponse.json({ error: "RCSB retrieval or receptor preparation timed out. Check the structure accession and retry." }, { status: 504 });
   }
