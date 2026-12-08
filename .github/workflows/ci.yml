@@ -25,6 +25,8 @@ jobs:
         run: npm run build
       - name: Scientific workflow engine tests
         run: node --test src/lib/workflows/*.test.mjs
+      - name: Target/structure compatibility regression tests
+        run: node --test src/lib/biology/*.test.mjs
 
   molecular-informatics:
     name: Authoritative RDKit molecular informatics tests
