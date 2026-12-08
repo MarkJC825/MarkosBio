@@ -50,7 +50,8 @@ export async function POST(request: Request) {
   }
 
   const { data: target, error: targetError } = await supabase.from("targets").select("id,protein_sequence,uniprot_accession,preferred_name,organism").eq("id", targetId).eq("organisation_id", memberships[0].organisation_id).maybeSingle();
-  if (targetError || !target || !target.protein_sequence) return NextResponse.json({ error: "The selected target has no saved protein sequence. Save and validate its sequence before preparing a structure." }, { status: 409 });
+  const targetRow = target as unknown as { id:string; protein_sequence:string|null; uniprot_accession:string|null; preferred_name:string; organism:string } | null;
+  if (targetError || !targetRow || !targetRow.protein_sequence) return NextResponse.json({ error: "The selected target has no saved protein sequence. Save and validate its sequence before preparing a structure." }, { status: 409 });
 
   const upstream = process.env.CHEMINFORMATICS_SERVICE_URL;
   const token = process.env.CHEMINFORMATICS_SERVICE_TOKEN;
@@ -69,7 +70,7 @@ export async function POST(request: Request) {
     }
     const pdbText = await pdbResponse.text();
     const structureSequence = extractPdbSeqres(pdbText, chain);
-    const compatibility = assessTargetStructureCompatibility(String(target.protein_sequence), structureSequence);
+    const compatibility = assessTargetStructureCompatibility(String(targetRow.protein_sequence), structureSequence);
     if (!compatibility.compatible) {
       return NextResponse.json({ error: compatibility.message, target_structure_compatibility: compatibility, docking_submitted: false }, { status: 409 });
     }
