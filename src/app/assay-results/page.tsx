@@ -82,6 +82,14 @@ export default function AssayResults(){
    for(let i=0;i<raw.length;i++){const code=raw.charCodeAt(i);if(quoted){if(code===34&&raw.charCodeAt(i+1)===34){cell+=String.fromCharCode(34);i++;}else if(code===34){quoted=false;}else{cell+=raw[i];}}else if(code===34&&cell.length===0){quoted=true;}else if(code===44){row.push(cell);cell="";}else if(code===10){row.push(cell);matrix.push(row);row=[];cell="";}else{cell+=raw[i];}}
    if(quoted)throw new Error("CSV contains an unclosed quoted field.");if(cell.length||row.length){row.push(cell);matrix.push(row);}
    const parsed=matrix.filter(cells=>cells.some(value=>value.trim()!==""));if(parsed.length<2)throw new Error("CSV must contain the exact header row and at least one observation.");
+   const header=parsed[0].map(value=>value.trim().toLowerCase());
+   const plateWells=selectedExperiment?.sample_manifest?.wells??[];
+   if(header.length===2&&header.includes("well")&&header.includes("value")){
+    if(!selectedExperiment||!plateWells.length)throw new Error("Select an experiment with a saved plate layout before importing well,value data.");
+    const wi=header.indexOf("well"),vi=header.indexOf("value"),byWell=new Map(plateWells.map(w=>[String(w.well||"").toUpperCase(),w]));
+    const generated=parsed.slice(1).map((cells,index)=>{if(cells.length!==2)throw new Error("Well/value row "+(index+2)+" must contain exactly two columns.");const coordinate=cells[wi].trim().toUpperCase(),w=byWell.get(coordinate),numeric=Number(cells[vi]);if(!w)throw new Error("Well "+coordinate+" is not assigned in the saved plate layout.");if(!Number.isFinite(numeric))throw new Error("Measured value for "+coordinate+" must be numeric.");return {experiment:selectedExperiment.name,endpoint:simEndpoint||"Measured endpoint",value:String(numeric),unit:simResponseUnit||"signal",replicate:String(w.replicate||1),control_role:String(w.role||"test_sample"),concentration:String(w.concentration??""),concentration_unit:String(w.unit??""),compound:String(w.compoundName||""),target:"",sample_id:String(w.sampleId||w.label||coordinate),conditions:"Imported against saved plate assignment",raw_data_reference:"Well "+coordinate,interpretation:"Measured wet-lab value imported against saved plate assignment.",well:coordinate};});
+    setCsvPreview(generated);return;
+   }
    const expected=["experiment","endpoint","value","unit","replicate","control_role","concentration","concentration_unit","compound","target","sample_id","conditions","raw_data_reference","interpretation"];
    const optional=["well","replicate_type"];
    const header=parsed[0].map(value=>value.trim().toLowerCase());
