@@ -207,6 +207,23 @@ export async function createAssayObservationsBatch(inputs: AssayObservationInput
 }
 
 
+export async function setAssayObservationExclusion(input: { id: string; excluded: boolean; reason?: string }) {
+  const ctx = await context();
+  if ("error" in ctx) return { ok: false as const, message: ctx.error };
+  if (!input.id || (input.excluded && !input.reason?.trim())) {
+    return { ok: false as const, message: "Provide an observation ID and a documented reason when excluding a row." };
+  }
+  const { data, error } = await (ctx.supabase as any).from("assay_results")
+    .update({ is_excluded: input.excluded, exclusion_reason: input.excluded ? input.reason!.trim() : null })
+    .eq("id", input.id).eq("organisation_id", ctx.organisationId)
+    .select("id,is_excluded,exclusion_reason").maybeSingle();
+  if (error || !data) return { ok: false as const, message: "The observation exclusion mask could not be saved. The raw value was not changed." };
+  for (const route of ["/assay-results", "/assay-qc", "/assay-analysis", "/dose-response"]) revalidatePath(route);
+  return { ok: true as const, record: data };
+}
+
+
+
 export async function generateComputationalAssayObservations(input: {
   experimentId: string;
   config: GeneralizedSimulationConfig;
