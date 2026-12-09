@@ -20,7 +20,9 @@ export default function DoseResponse(){
  useEffect(()=>{const query=new URLSearchParams(window.location.search);const id=query.get("experiment");if(id)setExperimentId(id);if(query.get("tab")==="curve")setTab("curve");},[]);
  const selectedExperiment=experiments.find(x=>x.id===experimentId);
  const scoped=observations.filter(x=>x.experimentId===experimentId);
-  const eligibleForCurve=scoped.filter(x=>x.role==="test_sample"&&x.concentration!==null&&Number.isFinite(x.concentration)&&x.concentration>0);\n  const eligibleProvenance=[...new Set(eligibleForCurve.map(x=>x.provenanceType))];\n  const provenanceConsistent=eligibleProvenance.length<=1;
+  const eligibleForCurve=scoped.filter(x=>x.role==="test_sample"&&x.concentration!==null&&Number.isFinite(x.concentration)&&x.concentration>0);
+  const eligibleProvenance=[...new Set(eligibleForCurve.map(x=>x.provenanceType))];
+  const provenanceConsistent=eligibleProvenance.length<=1;
   const endpointOptions=[...new Set(eligibleForCurve.map(x=>x.readout))].sort((a,b)=>a.localeCompare(b));
   const compoundOptions=[...new Map(eligibleForCurve.filter(x=>x.compoundId).map(x=>[x.compoundId,{id:x.compoundId,name:compounds.find(c=>c.id===x.compoundId)?.name||x.compoundId}])).values()];
   const endpointRows=eligibleForCurve.filter(x=>(!selectedEndpoint||x.readout===selectedEndpoint)&&(!selectedCompoundId||x.compoundId===selectedCompoundId));
