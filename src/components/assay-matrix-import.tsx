@@ -1,6 +1,6 @@
 "use client";
 import {useState} from "react";
-import {parse96WellMatrix} from "@/lib/assay-matrix.mjs";
+import {parse96WellMatrix} from "@/lib/assay-matrix";
 type Well={well:string;sampleId?:string;label?:string;role?:string;compoundId?:string;compoundName?:string;concentration?:number|string;unit?:string;replicate?:number|string};
 type Preview=Record<string,string>;
 export function MatrixImport({wells,experiment,endpoint,unit,compoundName,targetName,onPreview}:{wells:Well[];experiment:string;endpoint:string;unit:string;compoundName:(id:string)=>string;targetName:string;onPreview:(rows:Preview[])=>void}){
