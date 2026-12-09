@@ -34,8 +34,12 @@ export default function AssayResults(){
    if(quoted)throw new Error("CSV contains an unclosed quoted field.");if(cell.length||row.length){row.push(cell);matrix.push(row);}
    const parsed=matrix.filter(cells=>cells.some(value=>value.trim()!==""));if(parsed.length<2)throw new Error("CSV must contain the exact header row and at least one observation.");
    const expected=["experiment","endpoint","value","unit","replicate","control_role","concentration","concentration_unit","compound","target","sample_id","conditions","raw_data_reference","interpretation"];
-   const header=parsed[0].map(value=>value.trim().toLowerCase());if(header.length!==expected.length||expected.some((name,index)=>header[index]!==name))throw new Error("CSV headers must match this exact order: "+expected.join(", "));
-   const validated=parsed.slice(1).map((cells,index)=>{if(cells.length!==expected.length)throw new Error("CSV row "+(index+2)+" has "+cells.length+" fields; expected "+expected.length+".");const record=Object.fromEntries(expected.map((key,column)=>[key,cells[column].trim()]));
+   const optional=["well","replicate_type"];
+   const header=parsed[0].map(value=>value.trim().toLowerCase());
+   const acceptedHeader=expected.every((name,index)=>header[index]===name) && (header.length===expected.length || (header.length===expected.length+optional.length && optional.every((name,index)=>header[expected.length+index]===name)));
+   if(!acceptedHeader)throw new Error("CSV must use the assay observation template headers in this order: "+expected.concat(optional).join(", ")+" (the final two fields are optional).");
+   const validated=parsed.slice(1).map((cells,index)=>{if(cells.length!==header.length)throw new Error("CSV row "+(index+2)+" has "+cells.length+" fields; expected "+header.length+".");const record=Object.fromEntries(header.map((key,column)=>[key,cells[column].trim()]));
+    if(record.compound_name&&!record.compound)record.compound=record.compound_name;
     if(!record.experiment&&selectedExperiment)record.experiment=selectedExperiment.name;
     if(!record.experiment||!record.endpoint||!record.unit)throw new Error("Select an experiment above or include an experiment name on every CSV row. Endpoint and unit are also required (row "+(index+2)+").");
     if(!record.value||!Number.isFinite(Number(record.value)))throw new Error("Value must be numeric on CSV row "+(index+2)+".");if(!Number.isInteger(Number(record.replicate))||Number(record.replicate)<1)throw new Error("Replicate must be a positive integer on CSV row "+(index+2)+".");
@@ -62,7 +66,7 @@ export default function AssayResults(){
    if(!experiment){setError("Experiment not found: "+row.experiment+". No observations were saved.");setBusy(false);return;}
    const compound=compounds.find(x=>normaliseRecordName(x.name)===normaliseRecordName(row.compound));
    const target=targets.find(x=>normaliseRecordName(x.name)===normaliseRecordName(row.target));
-   batch.push({experimentId:experiment.id,compoundId:compound?.id,targetId:target?.id,sampleId:row.sample_id,readout:row.endpoint,value:Number(row.value),unit:row.unit,concentration:row.concentration?Number(row.concentration):undefined,concentrationUnit:row.concentration_unit||undefined,replicate:Number(row.replicate),replicateType:row.replicate_type==="biological"?"biological":"technical",controlRole:row.control_role as AssayObservation["controlRole"],conditions:row.conditions,rawDataReference:row.raw_data_reference,interpretation:row.interpretation});
+   batch.push({experimentId:experiment.id,compoundId:compound?.id,targetId:target?.id,sampleId:row.sample_id,readout:row.endpoint,value:Number(row.value),unit:row.unit,concentration:row.concentration?Number(row.concentration):undefined,concentrationUnit:row.concentration_unit||undefined,replicate:Number(row.replicate),replicateType:row.replicate_type==="biological"?"biological":"technical",controlRole:row.control_role as AssayObservation["controlRole"],conditions:row.conditions,rawDataReference:row.raw_data_reference,interpretation:row.interpretation,wellId:row.well||undefined});
   }
   const saved=await createAssayObservationsBatch(batch);
   if(!saved.ok){setError(saved.message??"The observation batch could not be saved.");setBusy(false);return;}
@@ -95,7 +99,7 @@ export default function AssayResults(){
   </form>:<div className="assay-csv-entry">
    <p className="assay-csv-intro">Upload a plate export or paste CSV data. The file is validated immediately; manual entry is not required.</p>
    <div className="assay-file-label"><label>Choose CSV file<input type="file" accept=".csv,text/csv" onChange={async e=>{const file=e.target.files?.[0];if(file)parseAndValidateCsv(await file.text());}}/></label><button type="button" className="assay-sample-button" onClick={loadSamplePlateDataset} disabled={!experiments.length}>Preview illustrative sample</button></div>
-   <label>Or paste CSV data<textarea rows={7} value={csvImport} onChange={e=>parseAndValidateCsv(e.target.value)} placeholder="experiment,endpoint,value,unit,replicate,control_role,concentration,concentration_unit,compound,target,sample_id,conditions,raw_data_reference,interpretation"/></label>
+   <label>Or paste CSV data<textarea rows={7} value={csvImport} onChange={e=>parseAndValidateCsv(e.target.value)} placeholder="experiment,endpoint,value,unit,replicate,control_role,concentration,concentration_unit,compound,target,sample_id,conditions,raw_data_reference,interpretation,well,replicate_type"/></label>
    <div className="assay-csv-status"><b>{csvIsIllustrative?"Illustrative sample · not importable":csvPreview.length+" validated observations"}</b><span>No observation-count limit is imposed. Synthetic example data cannot be saved as experimental observations.</span></div>
    <button className="assay-submit" type="button" onClick={()=>void importCsv()} disabled={busy||!csvPreview.length||csvIsIllustrative}>{busy?"Importing…":"Import validated observations"}</button>
   </div>}
