@@ -238,7 +238,7 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
     setFileName(file.name);setStructureText(await file.text());setStructureId("");setStructureResult(null);
   }
 
-  return <WorkspaceShell active="Biological targets" dataMode="supabase">
+  return <WorkspaceShell active="Biological targets (Genes, proteins & readiness)" dataMode="supabase">
     <div className="workspace-eyebrow">DISEASE & BIOLOGY · STEP 2 OF 3</div>
     <div className="workspace-title-row"><div><h1>Biological targets</h1><p>Build one target record from disease context through source-backed identity, protein sequence and structure evidence.</p></div><span className="target-step-pill">STEP 2 · TARGET WORKSPACE</span></div>
     <div className="target-workflow-steps"><Link href="/disease-intelligence">01 Disease intelligence</Link><span className="current">02 Biological targets</span><Link href="/biological-intelligence">03 Target readiness hub</Link></div>
