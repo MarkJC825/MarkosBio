@@ -297,16 +297,6 @@ export async function generateComputationalAssayObservations(input: {
   const endpoint = input.config.endpoint.trim();
   const responseUnit = input.config.responseUnit.trim();
 
-  // A reproducibility seed identifies one deterministic simulation run.
-  // Refuse to append the same run repeatedly to the same sandbox twin.
-  const { data: priorSeedRows, error: priorSeedError } = await db.from("assay_results")
-    .select("id")
-    .eq("organisation_id", ctx.organisationId)
-    .eq("experiment_id", source.id)
-    .contains("provenance_metadata", { simulationManifest: { seed: input.config.seed } })
-    .limit(1);
-  if (priorSeedError) return { ok: false as const, message: "Could not verify whether this simulation seed has already been used. No observations were saved." };
-  if (priorSeedRows?.length) return { ok: false as const, message: "This reproducibility seed has already been used for this experiment. Change the seed to create a distinct run; the existing observations were left unchanged." };
 
   if (!endpoint || !responseUnit) return { ok: false as const, message: "Endpoint and response unit are required." };
   if (source.assay_method_version_id) {
@@ -487,6 +477,17 @@ export async function generateComputationalAssayObservations(input: {
       targetId: simulationExperiment.target_id || null,
     }));
   }
+
+  // A reproducibility seed identifies one deterministic simulation run.
+  // Check against the resolved sandbox twin, not the live source experiment.
+  const { data: priorSeedRows, error: priorSeedError } = await db.from("assay_results")
+    .select("id")
+    .eq("organisation_id", ctx.organisationId)
+    .eq("experiment_id", simulationExperiment.id)
+    .contains("provenance_metadata", { simulationManifest: { seed: input.config.seed } })
+    .limit(1);
+  if (priorSeedError) return { ok: false as const, message: "Could not verify whether this simulation seed has already been used. No observations were saved." };
+  if (priorSeedRows?.length) return { ok: false as const, message: "This reproducibility seed has already been used for this sandbox experiment. Change the seed to create a distinct run; existing observations were left unchanged." };
 
   let simulated;
   try {
