@@ -460,6 +460,10 @@ export async function generateComputationalAssayObservations(input: {
         targetId: simulationExperiment.target_id || null,
       }));
 
+  if (assignments.length > 27) {
+    return { ok: false as const, message: "This simulation is limited to 27 observations per run. Reduce the saved plate assignments to at most 9 concentrations × 3 technical replicates; no observations were saved." };
+  }
+
   if (!assignments.length) {
     const concentrations = input.fallbackConcentrations ?? [];
     const replicates = input.fallbackReplicates ?? 3;
