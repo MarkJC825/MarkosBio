@@ -94,7 +94,6 @@ export default function AssayResults(){
    }
    const expected=["experiment","endpoint","value","unit","replicate","control_role","concentration","concentration_unit","compound","target","sample_id","conditions","raw_data_reference","interpretation"];
    const optional=["well","replicate_type"];
-   const header=parsed[0].map(value=>value.trim().toLowerCase());
    const aliases:Record<string,string>={role:"control_role",compound_id:"compound",target_id:"target",readout:"endpoint",well_coordinate:"well"};
    const normalizedHeader=header.map(key=>aliases[key]||key);
    const acceptedHeader=expected.every((name,index)=>normalizedHeader[index]===name) && (header.length===expected.length || (header.length===expected.length+optional.length && optional.every((name,index)=>header[expected.length+index]===name)));
@@ -147,7 +146,7 @@ export default function AssayResults(){
    <button type="button" role="tab" aria-selected={entryTab==="manual"} className={entryTab==="manual"?"active":""} onClick={()=>setEntryTab("manual")}>2. Manual Single-Well Entry</button>
    <button type="button" role="tab" aria-selected={entryTab==="simulation"} className={entryTab==="simulation"?"active":""} onClick={()=>setEntryTab("simulation")}>3. Computational simulation</button>
   </div>
-  {entryTab==="simulation"?<MatrixImport wells={(selectedExperiment?.sample_manifest?.wells??[]) as any[]} experiment={selectedExperiment?.name??""} endpoint={readout||simEndpoint} unit={unit||simResponseUnit} compoundName={(id:string)=>compounds.find(x=>x.id===id)?.name||""} targetName={targets.find(x=>x.id===targetId)?.name||""} onPreview={(generated)=>{setCsvPreview(generated);setEntryTab("csv");setNotice(generated.length+" matrix cells mapped to saved wells. Review the preview before import.");setError("");}}/>
+  {entryTab==="simulation"?
  <div className="assay-csv-entry">
  <p className="assay-csv-intro">Deterministic computational assay simulation using the selected experiment plate. Simulated values are explicitly labelled and never represented as wet-lab measurements.</p>
  <div className="assay-integrity"><b>Plate Layout Status</b><p>{selectedExperiment?.sample_manifest?.wells?.length?("Linked: "+selectedExperiment.sample_manifest.wells.filter(w=>String(w.role||"test_sample")==="test_sample").length+" assigned test wells across "+new Set(selectedExperiment.sample_manifest.wells.filter(w=>String(w.role||"test_sample")==="test_sample").map(w=>Number(w.concentration))).size+" concentrations."): "No saved plate layout. An inline virtual dilution series can be generated below.")}</p><Link href={"/plate-layout?experimentId="+encodeURIComponent(experimentId)}>Open saved plate layout →</Link></div>
@@ -180,6 +179,7 @@ export default function AssayResults(){
    <label>Interpretation / notes<textarea value={interpretation} onChange={e=>setInterpretation(e.target.value)} placeholder="Record observations and caveats. Avoid unsupported conclusions."/></label>
    <button className="assay-submit" type="submit" disabled={busy}><Plus size={15}/> {busy?"Saving…":"Save observation"}</button>
   </form>:<div className="assay-csv-entry">
+   <MatrixImport wells={(selectedExperiment?.sample_manifest?.wells??[]) as any[]} experiment={selectedExperiment?.name??""} endpoint={readout||simEndpoint} unit={unit||simResponseUnit} compoundName={(id:string)=>compounds.find(x=>x.id===id)?.name||""} targetName={targets.find(x=>x.id===targetId)?.name||""} onPreview={(generated)=>{setCsvPreview(generated);setEntryTab("csv");setNotice(generated.length+" matrix cells mapped to saved wells. Review the preview before import.");setError("");}}/>
    <p className="assay-csv-intro">Upload a plate export or paste CSV data. The file is validated immediately; manual entry is not required.</p>
    <div className="assay-file-label"><label>Choose CSV file<input type="file" accept=".csv,text/csv" onChange={async e=>{const file=e.target.files?.[0];if(file)parseAndValidateCsv(await file.text());}}/></label><button type="button" className="assay-sample-button" onClick={loadSamplePlateDataset} disabled={!experiments.length}>Preview illustrative sample</button></div>
    <label>Or paste CSV data<textarea rows={7} value={csvImport} onChange={e=>parseAndValidateCsv(e.target.value)} placeholder="experiment,endpoint,value,unit,replicate,control_role,concentration,concentration_unit,compound,target,sample_id,conditions,raw_data_reference,interpretation,well,replicate_type"/></label>
