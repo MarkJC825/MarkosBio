@@ -54,9 +54,11 @@ export async function searchBioactivity(query:string){
       const payload=await activity.json();
       for(const row of (payload.activities||[]).slice(0,60)){
         const endpoint=String(row.standard_type||"");
+        if(!["IC50","EC50","Ki","Kd"].includes(endpoint))continue;
         const raw=Number(row.standard_value);
         const originalUnit=row.standard_units?String(row.standard_units):null;
         const value=Number.isFinite(raw)?micromolar(raw,originalUnit):null;
+        if(value===null||value<=0)continue;
         const evidence={source:"ChEMBL" as const,sourceId:String(row.activity_id),sourceUrl:"https://www.ebi.ac.uk/chembl/explore/activities/"+row.activity_id,compoundName:String(molecule.pref_name||q),targetName:String(row.target_pref_name||""),organism:String(row.target_organism||""),endpoint,value,unit:value===null?originalUnit:"µM",relation:String(row.standard_relation||""),assayDescription:String(row.assay_description||""),citation:String(row.document_chembl_id||"")};
         records.push({...evidence,evidence});
       }

@@ -1,0 +1,12 @@
+"use client";
+import {useState} from "react";
+import {createAssayObservationsBatch,type AssayObservationInput} from "@/app/actions/assay-results";
+type Well={well?:string;concentration?:number|string;unit?:string;replicate?:number|string;role?:string;sampleId?:string;compoundId?:string};
+export function ManualPlateEntry({experimentId,wells,endpoint,unit,compoundId,targetId}:{experimentId:string;wells:Well[];endpoint:string;unit:string;compoundId?:string;targetId?:string}){
+ const [values,setValues]=useState<Record<string,string>>({}),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
+ const rows=wells.filter(w=>w.well);
+ async function save(){setBusy(true);setMessage("");const batch:AssayObservationInput[]=rows.filter(w=>values[String(w.well)]?.trim()!=="").map(w=>({experimentId,compoundId:w.compoundId||compoundId,targetId,sampleId:String(w.sampleId||w.well),readout:endpoint,value:Number(values[String(w.well)]),unit,concentration:Number(w.concentration),concentrationUnit:String(w.unit||"µM"),replicate:Number(w.replicate||1),replicateType:"technical",controlRole:(w.role||"test_sample") as AssayObservationInput["controlRole"],wellId:String(w.well),rawDataReference:"Manual 96-well plate entry"}));
+ if(!batch.length||batch.some(x=>!Number.isFinite(x.value))){setMessage("Enter at least one valid numeric response value.");setBusy(false);return;}
+ const result=await createAssayObservationsBatch(batch);setMessage(result.ok?result.count+" observations saved as measured wet-lab values.":result.message||"Could not save plate observations.");if(result.ok)setValues({});setBusy(false);}
+ return <section className="assay-manual-grid"><h3>Saved 96-well plate · enter measured Y values</h3><p>Well coordinates, X concentrations, replicate and control role are read from the saved experiment layout. Only Y response values are editable. Blank cells are not imported.</p><div className="assay-plate-grid">{rows.map((w,i)=><label key={String(w.well||i)}><b>{w.well}</b><small>{w.concentration??"—"} {w.unit||""} · {w.role||"test_sample"}</small><input aria-label={"Measured response "+w.well} type="number" step="any" value={values[String(w.well)]??""} onChange={e=>setValues(old=>({...old,[String(w.well)]:e.target.value}))} placeholder="Y value"/></label>)}</div><button type="button" className="assay-submit" disabled={busy||!Object.values(values).some(v=>v.trim()!=="")} onClick={()=>void save()}>{busy?"Saving…":"Save entered plate observations"}</button>{message&&<p role="status">{message}</p>}</section>;
+}

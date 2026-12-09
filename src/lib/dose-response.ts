@@ -1,5 +1,5 @@
 export type DosePoint={concentration:number;response:number};
-export type FourPLResult={bottom:number;top:number;log10EC50:number;ec50:number;hillSlope:number;r2:number;rmse:number;iterations:number;converged:boolean;predicted:number[];residuals:number[]};
+export type FourPLResult={bottom:number;top:number;log10EC50:number;ec50:number;hillSlope:number;r2:number;rmse:number;iterations:number;converged:boolean;predicted:number[];residuals:number[];log10EC50CiLow:number;log10EC50CiHigh:number;ec50CiLow:number;ec50CiHigh:number;standardErrors:[number,number,number,number]};
 const sigmoid=(x:number,p:number[])=>p[0]+(p[1]-p[0])/(1+Math.pow(10,(p[2]-Math.log10(x))*p[3]));
 function solve(a:number[][],b:number[]){const n=b.length;const m=a.map((r,i)=>[...r,b[i]]);for(let c=0;c<n;c++){let pivot=c;for(let r=c+1;r<n;r++)if(Math.abs(m[r][c])>Math.abs(m[pivot][c]))pivot=r;if(Math.abs(m[pivot][c])<1e-12)throw new Error("Singular fit matrix");[m[c],m[pivot]]=[m[pivot],m[c]];const d=m[c][c];for(let j=c;j<=n;j++)m[c][j]/=d;for(let r=0;r<n;r++){if(r===c)continue;const f=m[r][c];for(let j=c;j<=n;j++)m[r][j]-=f*m[c][j];}}return m.map(r=>r[n]);}
 export function fitFourPL(points:DosePoint[]):FourPLResult{
@@ -21,5 +21,10 @@ export function fitFourPL(points:DosePoint[]):FourPLResult{
   const score=sse(q);if(score<best){p=q;const improvement=best-score;best=score;lambda=Math.max(1e-9,lambda/3);if(improvement<1e-10||Math.max(...delta.map(Math.abs))<1e-7){converged=true;break;}}else{lambda*=10;if(lambda>1e12)break;}
  }
  const predicted=points.map(x=>sigmoid(x.concentration,p)),residuals=ys.map((y,i)=>y-predicted[i]),mean=ys.reduce((a,b)=>a+b,0)/ys.length,total=ys.reduce((s,y)=>s+(y-mean)**2,0),rss=residuals.reduce((s,r)=>s+r*r,0);
- return {bottom:p[0],top:p[1],log10EC50:p[2],ec50:Math.pow(10,p[2]),hillSlope:p[3],r2:total>0?1-rss/total:NaN,rmse:Math.sqrt(rss/ys.length),iterations:iterations+1,converged,predicted,residuals};
+ const jacobian=xs.map(x=>p.map((_,j)=>{const h=1e-5,q=[...p];q[j]+=h;return (sigmoid(Math.pow(10,x),q)-sigmoid(Math.pow(10,x),p))/h;}));
+ const information=Array.from({length:4},()=>Array(4).fill(0));
+ for(const row of jacobian)for(let j=0;j<4;j++)for(let k=0;k<4;k++)information[j][k]+=row[j]*row[k];
+ let standardErrors:[number,number,number,number]=[NaN,NaN,NaN,NaN],logLow=NaN,logHigh=NaN,ecLow=NaN,ecHigh=NaN;
+ if(points.length>4){try{const inverse=Array.from({length:4},(_,col)=>solve(information,Array.from({length:4},(_,i)=>i===col?1:0)));const variance=rss/(points.length-4);standardErrors=[0,1,2,3].map(i=>Math.sqrt(Math.max(0,inverse[i][i]*variance))) as [number,number,number,number];logLow=p[2]-1.96*standardErrors[2];logHigh=p[2]+1.96*standardErrors[2];ecLow=Math.pow(10,logLow);ecHigh=Math.pow(10,logHigh);}catch{/* Singular information matrix: report CI as unavailable. */}}
+ return {bottom:p[0],top:p[1],log10EC50:p[2],ec50:Math.pow(10,p[2]),hillSlope:p[3],r2:total>0?1-rss/total:NaN,rmse:Math.sqrt(rss/ys.length),iterations:iterations+1,converged,predicted,residuals,log10EC50CiLow:logLow,log10EC50CiHigh:logHigh,ec50CiLow:ecLow,ec50CiHigh:ecHigh,standardErrors};
 }

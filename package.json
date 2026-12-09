@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "node --experimental-strip-types --test src/lib/*.test.mjs src/lib/workflows/*.test.mjs src/lib/biology/*.test.mjs",
+    "test:assay": "node --experimental-strip-types --test src/lib/assay-matrix.test.mjs src/lib/dose-response.test.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { generateVirtualWells, type BioactivityEvidence, type SimulationConfig, type ProvenanceType } from "@/lib/computational-assay";
+import { generateGeneralizedObservations, type GeneralizedSimulationConfig, type SimulationEvidence, type SimulationProvenance, type SimulationAssignment } from "@/lib/simulation-engine";
 
 export type AssayObservationInput = {
   experimentId: string;
@@ -40,10 +40,10 @@ async function context() {
 export async function listAssayExperiments() {
   const ctx = await context();
   if ("error" in ctx) return { ok: false as const, message: ctx.error, records: [] };
-  const { data, error } = await ctx.supabase.from("experiments").select("id,programme_id,name,compound_id,target_id")
+  const { data, error } = await ctx.supabase.from("experiments").select("id,programme_id,name,compound_id,target_id,sample_manifest")
     .eq("organisation_id", ctx.organisationId).order("created_at", { ascending: false });
   if (error) return { ok: false as const, message: "Could not load experiments across this workspace.", records: [] };
-  return { ok: true as const, records: data ?? [] };
+  return { ok: true as const, records: (data ?? []) as unknown as Record<string, unknown>[] };
 }
 
 export async function listAssayObservations() {
@@ -207,11 +207,30 @@ export async function createAssayObservationsBatch(inputs: AssayObservationInput
 }
 
 
+export async function setAssayObservationExclusion(input: { id: string; excluded: boolean; reason?: string }) {
+  const ctx = await context();
+  if ("error" in ctx) return { ok: false as const, message: ctx.error };
+  if (!input.id || (input.excluded && !input.reason?.trim())) {
+    return { ok: false as const, message: "Provide an observation ID and a documented reason when excluding a row." };
+  }
+  const { data, error } = await (ctx.supabase as any).from("assay_results")
+    .update({ is_excluded: input.excluded, exclusion_reason: input.excluded ? input.reason!.trim() : null })
+    .eq("id", input.id).eq("organisation_id", ctx.organisationId)
+    .select("id,is_excluded,exclusion_reason").maybeSingle();
+  if (error || !data) return { ok: false as const, message: "The observation exclusion mask could not be saved. The raw value was not changed." };
+  for (const route of ["/assay-results", "/assay-qc", "/assay-analysis", "/dose-response"]) revalidatePath(route);
+  return { ok: true as const, record: data };
+}
+
+
+
 export async function generateComputationalAssayObservations(input: {
   experimentId: string;
-  config: SimulationConfig;
-  evidence: BioactivityEvidence[];
-  provenanceType: Exclude<ProvenanceType, "measured_wet_lab">;
+  config: GeneralizedSimulationConfig;
+  evidence: SimulationEvidence[];
+  provenanceType: SimulationProvenance;
+  fallbackConcentrations?: number[];
+  fallbackReplicates?: number;
 }) {
   const ctx = await context();
   if ("error" in ctx) return { ok: false as const, message: ctx.error };
@@ -219,50 +238,111 @@ export async function generateComputationalAssayObservations(input: {
     .select("id,programme_id,name,compound_id,target_id,sample_manifest,assay_method_version_id")
     .eq("id", input.experimentId).eq("organisation_id", ctx.organisationId).maybeSingle();
   if (error || !experiment) return { ok: false as const, message: "Experiment not found in this organisation." };
-  const manifest = experiment.sample_manifest as { plateFormat?: number; layoutVersion?: number; wells?: Array<Record<string, unknown>>; defaults?: Record<string, unknown> } | null;
-  if (!manifest || manifest.plateFormat !== 96 || !Array.isArray(manifest.wells) || !manifest.wells.length) return { ok: false as const, message: "Save a 96-well plate layout before generating virtual observations." };
-  const defaults = manifest.defaults ?? {};
-  const endpointKey = String(defaults.readout ?? "").trim();
-  const endpointUnit = String(defaults.readoutUnit ?? "").trim();
-  if (!endpointKey || !endpointUnit) return { ok: false as const, message: "Set the assay endpoint and response unit in Plate Layout, then save the layout." };
-  let endpointLabel = endpointKey;
+
+  const manifest = experiment.sample_manifest as {
+    plateFormat?: number; layoutVersion?: number;
+    wells?: Array<Record<string, unknown>>;
+    defaults?: Record<string, unknown>;
+  } | null;
+  const defaults = manifest?.defaults ?? {};
+  const endpoint = input.config.endpoint.trim();
+  const responseUnit = input.config.responseUnit.trim();
   if (experiment.assay_method_version_id) {
     const { data: method, error: methodError } = await (ctx.supabase as any).from("assay_method_versions")
-      .select("endpoint_definitions").eq("id", experiment.assay_method_version_id).eq("organisation_id", ctx.organisationId).maybeSingle();
+      .select("endpoint_definitions").eq("id", experiment.assay_method_version_id)
+      .eq("organisation_id", ctx.organisationId).maybeSingle();
     if (methodError || !method) return { ok: false as const, message: "The linked assay method version could not be loaded." };
-    const definitions = Array.isArray(method.endpoint_definitions) ? method.endpoint_definitions as Array<{key?:string;label?:string}> : [];
-    const match = definitions.find(item => String(item.key ?? "").toLowerCase() === endpointKey.toLowerCase() || String(item.label ?? "").toLowerCase() === endpointKey.toLowerCase());
-    if (!match) return { ok: false as const, message: "The saved plate endpoint is not registered in the experiment assay method." };
-    endpointLabel = String(match.label || match.key || endpointKey);
+    const definitions = Array.isArray(method.endpoint_definitions)
+      ? method.endpoint_definitions as Array<{key?:string;label?:string;unit?:string}> : [];
+    const match = definitions.find(item =>
+      String(item.key ?? "").toLowerCase() === endpoint.toLowerCase()
+      || String(item.label ?? "").toLowerCase() === endpoint.toLowerCase());
+    if (!match) return { ok: false as const, message: "The selected endpoint is not registered in the experiment assay method." };
   }
-  const assignments = manifest.wells.filter(w => typeof w.well === "string").map(w => ({
-    wellId: String(w.well), sampleId: String(w.sampleId || w.label || w.well),
-    concentration: w.concentration === "" || w.concentration == null ? null : Number(w.concentration),
-    concentrationUnit: String(w.unit || defaults.concentrationUnit || input.config.concentrationUnit),
-    replicate: Number(w.replicate || 1), controlRole: String(w.role || "test_sample"),
+
+  let assignments: SimulationAssignment[] = [];
+  const savedWells = Array.isArray(manifest?.wells) ? manifest.wells : [];
+  if (savedWells.length) {
+    assignments = savedWells
+      .filter(w => String(w.role || "test_sample") === "test_sample")
+      .map(w => ({
+        wellCoordinate: String(w.well || ""),
+        sampleId: String(w.sampleId || w.label || w.well || ""),
+        concentration: Number(w.concentration),
+        concentrationUnit: String(w.unit || defaults.concentrationUnit || input.config.concentrationUnit),
+        replicate: Number(w.replicate || 1),
+        compoundId: String(w.compoundId || experiment.compound_id || "") || null,
+        targetId: String(experiment.target_id || "") || null,
+      }));
+  } else {
+    const concentrations = input.fallbackConcentrations ?? [];
+    const replicates = input.fallbackReplicates ?? 3;
+    if (!concentrations.length || !Number.isInteger(replicates) || replicates < 1) {
+      return { ok: false as const, message: "No saved 96-well assignments exist. Provide a positive dilution series and replicate count to generate an inline virtual plate." };
+    }
+    if (concentrations.length * replicates > 96) {
+      return { ok: false as const, message: "The requested dilution series exceeds the 96-well plate capacity." };
+    }
+    const rows = "ABCDEFGH";
+    for (let i = 0; i < concentrations.length * replicates; i++) {
+      assignments.push({
+        wellCoordinate: rows[Math.floor(i / 12)] + String(i % 12 + 1),
+        sampleId: "SIM-" + String(Math.floor(i / replicates) + 1).padStart(2, "0") + "-R" + String(i % replicates + 1),
+        concentration: concentrations[Math.floor(i / replicates)],
+        concentrationUnit: input.config.concentrationUnit,
+        replicate: i % replicates + 1,
+        compoundId: experiment.compound_id || null,
+        targetId: experiment.target_id || null,
+      });
+    }
+  }
+
+  let simulated;
+  try {
+    simulated = generateGeneralizedObservations(assignments, input.config, input.provenanceType, input.evidence);
+  } catch (cause) {
+    return { ok: false as const, message: cause instanceof Error ? cause.message : "Simulation parameters are invalid." };
+  }
+
+  const rows = simulated.map(w => ({
+    organisation_id: ctx.organisationId,
+    experiment_id: experiment.id,
+    programme_id: experiment.programme_id,
+    compound_id: w.compoundId || experiment.compound_id || null,
+    target_id: w.targetId || experiment.target_id || null,
+    sample_id: w.sampleId,
+    endpoint,
+    endpoint_key: endpoint,
+    assay_method_version_id: experiment.assay_method_version_id,
+    value_numeric: w.value,
+    unit: responseUnit,
+    concentration_numeric: w.concentration,
+    concentration_unit: w.concentrationUnit,
+    replicate_label: String(w.replicate),
+    replicate_number: w.replicate,
+    replicate_type: String(defaults.replicateType || "technical"),
+    control_role: "test_sample",
+    assay_conditions: { computational: true, plateLayoutVersion: manifest?.layoutVersion ?? null },
+    raw_data_reference: "Computational model; see simulation_manifest",
+    interpretation: "Simulated response only. Not a wet-lab measurement.",
+    quality_flag: "unreviewed",
+    evidence_class: "derived",
+    provenance_type: input.provenanceType,
+    provenance_metadata: { simulationManifest: w.simulationManifest, actorUserId: ctx.user.id },
+    simulation_manifest: w.simulationManifest,
+    well_coordinate: w.wellCoordinate,
+    is_excluded: false,
+    is_synthetic: false,
+    well_id: w.wellCoordinate,
   }));
-  let wells;
-  try { wells = generateVirtualWells(assignments, input.config, input.evidence, input.provenanceType, endpointKey); }
-  catch (e) { return { ok: false as const, message: e instanceof Error ? e.message : "Simulation parameters are invalid." }; }
-  const compoundByWell = new Map(manifest.wells.map(w => [String(w.well), String(w.compoundId || experiment.compound_id || "")]));
-  const rows = wells.map(w => ({
-    organisation_id: ctx.organisationId, experiment_id: experiment.id, programme_id: experiment.programme_id,
-    compound_id: compoundByWell.get(w.wellId) || experiment.compound_id || null, target_id: experiment.target_id,
-    sample_id: w.sampleId, endpoint: endpointLabel, endpoint_key: endpointKey,
-    assay_method_version_id: experiment.assay_method_version_id, value_numeric: w.response, unit: endpointUnit,
-    concentration_numeric: w.concentration, concentration_unit: w.concentrationUnit,
-    replicate_label: String(w.replicate), replicate_number: w.replicate, replicate_type: String(defaults.replicateType || "technical"),
-    control_role: "test_sample", assay_conditions: { computational: true, plateLayoutVersion: manifest.layoutVersion ?? null },
-    raw_data_reference: "Computational model; see provenance metadata",
-    interpretation: "Predicted response only. Not a wet-lab measurement.",
-    quality_flag: "unreviewed", evidence_class: "derived", provenance_type: input.provenanceType,
-    provenance_metadata: { ...w.provenance, sourceWell: w.wellId, endpointKey, endpointLabel, responseUnit: endpointUnit,
-      inputManifestVersion: manifest.layoutVersion ?? null, inputExperimentId: experiment.id, actorUserId: ctx.user.id },
-    is_synthetic: false, well_id: w.wellId,
-  }));
-  const table = ctx.supabase.from("assay_results") as unknown as { insert: (values: Record<string, unknown>[]) => { select: (columns: string) => Promise<{ data: unknown[] | null; error: unknown }> } };
-  const saved = await table.insert(rows).select("*");
-  if (saved.error) return { ok: false as const, message: "Virtual observations could not be saved. Check the endpoint registration and provenance migration. No success was reported." };
-  for (const path of ["/assay-results", "/assay-qc", "/assay-analysis", "/dose-response", "/experiments"]) revalidatePath(path);
+
+  const assayTable = ctx.supabase.from("assay_results") as unknown as {
+    insert: (values: Record<string, unknown>[]) => {
+      select: (columns: string) => Promise<{ data: unknown[] | null; error: unknown }>
+    }
+  };
+  const saved = await assayTable.insert(rows).select("*");
+  if (saved.error) return { ok: false as const, message: "Virtual observations could not be saved. Confirm migration 0067 is applied and the endpoint is permitted." };
+  for (const route of ["/assay-results", "/assay-qc", "/assay-analysis", "/dose-response", "/experiments"]) revalidatePath(route);
   return { ok: true as const, count: rows.length, records: saved.data ?? [], provenanceType: input.provenanceType };
 }
