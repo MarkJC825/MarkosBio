@@ -240,7 +240,8 @@ export async function generateComputationalAssayObservations(input: {
   // sandbox twin. The normal client is correctly restricted to one workspace at
   // a time, so use a server-only service client after re-checking the caller's
   // organisation role. Never expose this client or its key to the browser.
-  const { data: membership, error: membershipError } = await ctx.supabase
+  const membershipClient = ctx.supabase as any;
+  const { data: membership, error: membershipError } = await membershipClient
     .from("organisation_memberships").select("role")
     .eq("organisation_id", ctx.organisationId).eq("user_id", ctx.user.id).maybeSingle();
   const allowedRoles = ["owner", "admin", "principal_investigator", "researcher"];
