@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 export type ActiveWorkspaceState = {
   activeProgrammeId: string;
@@ -31,17 +31,20 @@ const queryKeys: Record<string, keyof ActiveWorkspaceState> = {
 
 export function ActiveWorkspaceProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<ActiveWorkspaceState>(emptyState);
+  const stateRef = useRef<ActiveWorkspaceState>(emptyState);
   const [hydrated, setHydrated] = useState(false);
 
   const persist = useCallback((next: ActiveWorkspaceState) => {
+    stateRef.current = next;
     setState(next);
     try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch {}
   }, []);
 
   const setWorkspaceContext = useCallback((patch: Partial<ActiveWorkspaceState>, options?: { broadcast?: boolean }) => {
-    const programmeChanged = patch.activeProgrammeId !== undefined && patch.activeProgrammeId !== state.activeProgrammeId;
+    const current = stateRef.current;
+    const programmeChanged = patch.activeProgrammeId !== undefined && patch.activeProgrammeId !== current.activeProgrammeId;
     const next: ActiveWorkspaceState = {
-      ...state,
+      ...current,
       ...patch,
       ...(programmeChanged ? {
         activeInvestigationId: patch.activeInvestigationId ?? "",
@@ -51,13 +54,17 @@ export function ActiveWorkspaceProvider({ children }: { children: ReactNode }) {
         activeProjectId: patch.activeProjectId ?? "",
       } : {}),
     };
+    const unchanged = (Object.keys(emptyState) as (keyof ActiveWorkspaceState)[])
+      .every((key) => next[key] === current[key]);
+    if (unchanged) return;
+    stateRef.current = next;
     setState(next);
     try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch {}
     if (options?.broadcast !== false && typeof window !== "undefined") {
       if (programmeChanged) window.dispatchEvent(new CustomEvent("markos-active-programme-change", { detail: next.activeProgrammeId }));
       window.dispatchEvent(new CustomEvent("markos-workspace-context-change", { detail: next }));
     }
-  }, [state]);
+  }, []);
 
   const setActiveProgrammeId = useCallback((id: string, options?: { broadcast?: boolean }) => {
     setWorkspaceContext({ activeProgrammeId: id === "all" ? "" : id }, options);
@@ -126,7 +133,7 @@ export function ActiveWorkspaceProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key !== STORAGE_KEY || !event.newValue) return;
-      try { setState({ ...emptyState, ...JSON.parse(event.newValue) }); } catch {}
+      try { const next = { ...emptyState, ...JSON.parse(event.newValue) }; stateRef.current = next; setState(next); } catch {}
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
