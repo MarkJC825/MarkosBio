@@ -40,7 +40,7 @@ async function context() {
 export async function listAssayExperiments() {
   const ctx = await context();
   if ("error" in ctx) return { ok: false as const, message: ctx.error, records: [] };
-  const { data, error } = await ctx.supabase.from("experiments").select("id,programme_id,name,compound_id,target_id")
+  const { data, error } = await ctx.supabase.from("experiments").select("id,programme_id,name,compound_id,target_id,sample_manifest")
     .eq("organisation_id", ctx.organisationId).order("created_at", { ascending: false });
   if (error) return { ok: false as const, message: "Could not load experiments across this workspace.", records: [] };
   return { ok: true as const, records: data ?? [] };
