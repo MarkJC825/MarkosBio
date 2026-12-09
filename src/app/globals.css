@@ -284,46 +284,6 @@
 .clib-library-row .workspace-delete{flex:0 0 34px}
 .target-readiness-title>div:last-child{display:flex;align-items:center;gap:10px}
 
-
-/* Responsive workspace navigation and touch-first layout. */
-.workspace-mobile-menu,.workspace-mobile-close,.workspace-nav-backdrop{display:none}
-@media(max-width:900px){
- .workspace-sidebar{width:260px;max-width:86vw;transform:translateX(-105%);transition:transform .22s ease;z-index:40;overflow-y:auto;padding:18px 14px;box-shadow:18px 0 48px #0008}
- .workspace-shell.mobile-nav-open .workspace-sidebar{transform:translateX(0)}
- .workspace-nav-backdrop{display:block;position:fixed;inset:0;background:#02070bd9;border:0;z-index:39}
- .workspace-mobile-close{display:grid;place-items:center;position:absolute;right:12px;top:12px;width:36px;height:36px;border:1px solid #30434b;border-radius:8px;background:#101c23;color:#dce8ec}
- .workspace-mobile-menu{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border:1px solid #30434b;border-radius:8px;background:#101c23;color:#dce8ec}
- .workspace-main{margin-left:0;width:100%}
- .workspace-topbar{gap:10px;padding:0 14px}
- .workspace-topbar>span{font-size:8px;white-space:nowrap}
- .workspace-top-actions{gap:7px;overflow-x:auto;max-width:calc(100vw - 190px);scrollbar-width:none}
- .workspace-top-actions::-webkit-scrollbar{display:none}
- .workspace-content{padding:28px 20px 24px}
-}
-@media(max-width:560px){
- .workspace-topbar{height:auto;min-height:58px;flex-wrap:wrap;padding:10px 12px}
- .workspace-topbar>span{flex:1;overflow:hidden;text-overflow:ellipsis}
- .workspace-top-actions{order:3;width:100%;max-width:100%;padding:3px 0 2px}
- .workspace-content{padding:22px 13px 20px}
- .workspace-fields{grid-template-columns:minmax(0,1fr)}
- .workspace-field.wide{grid-column:auto}
- .workspace-title-row{align-items:flex-start;flex-direction:column}
- .workspace-toolbar{align-items:stretch;flex-direction:column}
-}
-@media(prefers-reduced-motion:reduce){.workspace-sidebar{transition:none}}
-
-
-.workspace-route-loading{min-height:55vh;display:grid;place-items:start center;padding:clamp(28px,7vh,72px) 18px;color:#dce8ec}
-.workspace-route-loading-card{width:min(100%,560px);display:grid;grid-template-columns:38px 1fr;gap:12px 14px;align-items:center;padding:20px;border:1px solid #263b45;border-radius:10px;background:#0e171e}
-.workspace-route-loading-mark{width:34px;height:34px;border:3px solid #29434b;border-top-color:#67c6d0;border-radius:50%;animation:workspace-loading-spin .85s linear infinite}
-.workspace-route-loading-card strong{font:600 13px Manrope,sans-serif}
-.workspace-route-loading-card p{font-size:11px;color:#91a3ad;margin:5px 0 0;line-height:1.5}
-.workspace-route-loading-track{grid-column:1/-1;height:3px;background:#1d2a34;border-radius:4px;overflow:hidden}
-.workspace-route-loading-track span{display:block;width:35%;height:100%;background:#67c6d0;border-radius:4px;animation:workspace-loading-progress 1.4s ease-in-out infinite}
-@keyframes workspace-loading-spin{to{transform:rotate(360deg)}}
-@keyframes workspace-loading-progress{0%{transform:translateX(-110%)}100%{transform:translateX(310%)}}
-@media(prefers-reduced-motion:reduce){.workspace-route-loading-mark,.workspace-route-loading-track span{animation:none}}
-
 /* Consistent dark controls for workspace forms, including legacy registry pages. */
 .workspace-content input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 .workspace-content select,
