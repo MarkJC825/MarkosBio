@@ -1,0 +1,10 @@
+"use client";
+import {useState} from "react";
+import {parse96WellMatrix} from "@/lib/assay-matrix.mjs";
+type Well={well:string;sampleId?:string;label?:string;role?:string;compoundId?:string;compoundName?:string;concentration?:number|string;unit?:string;replicate?:number|string};
+type Preview=Record<string,string>;
+export function MatrixImport({wells,experiment,endpoint,unit,compoundName,targetName,onPreview}:{wells:Well[];experiment:string;endpoint:string;unit:string;compoundName:(id:string)=>string;targetName:string;onPreview:(rows:Preview[])=>void}){
+ const [raw,setRaw]=useState(""),[error,setError]=useState("");
+ function validate(){try{const parsed=parse96WellMatrix(raw,wells);const rows=parsed.map(({well,value,assignment})=>({experiment,endpoint:endpoint||"Measured endpoint",value:String(value),unit:unit||"signal",replicate:String(assignment.replicate||1),control_role:String(assignment.role||"test_sample"),concentration:String(assignment.concentration??""),concentration_unit:String(assignment.unit??""),compound:compoundName(String(assignment.compoundId||""))||String(assignment.compoundName||""),target:targetName,sample_id:String(assignment.sampleId||assignment.label||well),conditions:"Measured matrix imported against saved plate assignment",raw_data_reference:"96-well matrix "+well,interpretation:"Measured wet-lab response imported from 8×12 matrix.",well}));onPreview(rows);setError("");}catch(e){setError(e instanceof Error?e.message:"Matrix validation failed.");}}
+ return <section className="assay-integrity"><b>8 × 12 measured-response matrix</b><p>Paste eight rows (A–H), twelve columns per row. Use tabs or commas. Optional row labels A–H are accepted. Blank cells are ignored. Values are joined to the selected experiment's saved plate assignments.</p><textarea value={raw} onChange={e=>setRaw(e.target.value)} rows={8} placeholder="Paste 8 × 12 values here"/><button type="button" className="assay-sample-button" disabled={!wells.length||!raw.trim()} onClick={validate}>Validate matrix and preview observations</button>{error&&<p role="alert">{error}</p>}</section>;
+}
