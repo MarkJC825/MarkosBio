@@ -209,6 +209,7 @@ export default function PlateLayoutPage() {
         readout: row.readout, value: row.value, unit: row.unit,
         concentration: row.concentration, concentrationUnit: row.concentrationUnit,
         replicate: row.replicate, replicateType: row.replicateType, controlRole: row.role,
+        wellId: row.well,
         conditions: "Imported from 96-well plate " + row.well + "; plate layout version " + layoutVersion
       }));
       const result = await createAssayObservationsBatch(batch);
