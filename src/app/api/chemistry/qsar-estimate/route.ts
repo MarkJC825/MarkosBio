@@ -18,12 +18,12 @@ export async function POST(request: Request) {
     const target = String(body.target || "").trim().toLowerCase();
     const topK = Math.max(3, Math.min(20, Math.floor(Number(body.topK) || 10)));
     if (smiles.length < 3 || smiles.length > 2000) return NextResponse.json({ error: "Provide a valid canonical or isomeric SMILES string." }, { status: 400 });
-    const similarityUrl = "https://www.ebi.ac.uk/chembl/api/data/molecule/similarity/" + encodeURIComponent(smiles) + "/55.json?limit=100";
+    const similarityUrl = "https://www.ebi.ac.uk/chembl/api/data/similarity/" + encodeURIComponent(smiles) + "/55.json?limit=100";
     const response = await fetch(similarityUrl, { headers: { Accept: "application/json" }, signal: timeout(), next: { revalidate: 3600 } });
     if (!response.ok) return NextResponse.json({ error: "ChEMBL similarity search returned HTTP " + response.status }, { status: 502 });
     const payload = await response.json() as { molecules?: Array<{ molecule_chembl_id?: string; pref_name?: string; similarity?: string }> };
     const analogues = (payload.molecules || []).filter(x => x.molecule_chembl_id && Number(x.similarity) >= 55).slice(0, 40);
-    const evidence: Array<{ chemblId: string; name: string; similarity: number; pIC50: number; endpoint: string; target: string; organism: string; citation: string }> = [];
+    const evidence: Array<{ chemblId: string; name: string; similarity: number; pIC50: number; endpoint: string; target: string; organism: string; citation: string; activityId: number; assayId: string; targetChemblId: string }> = [];
     for (const analogue of analogues) {
       const url = "https://www.ebi.ac.uk/chembl/api/data/activity.json?molecule_chembl_id=" + encodeURIComponent(String(analogue.molecule_chembl_id)) + "&limit=100&order_by=-pchembl_value";
       const activities = await fetch(url, { headers: { Accept: "application/json" }, signal: timeout(), next: { revalidate: 3600 } });
