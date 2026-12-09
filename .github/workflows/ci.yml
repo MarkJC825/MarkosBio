@@ -21,6 +21,10 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
+      - name: TypeScript type check
+        run: npx tsc --noEmit
+      - name: Assay matrix and 4PL numerical tests
+        run: npm run test:assay
       - name: Production build
         run: npm run build
       - name: Scientific workflow engine tests
