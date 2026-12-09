@@ -1,13 +1,10 @@
 import {NextResponse} from "next/server";
+import {scoreHeldOutPotencyPairs} from "@/lib/held-out-benchmark";
 export const runtime="nodejs";
-type Pair={compoundId:string;predictedPIC50:number;referencePIC50:number;predictionSource:string;referenceSource:string;referenceDOI?:string;heldOutBeforeModelFit:boolean;};
 export async function POST(request:Request){
  try{
-  const body=await request.json() as {pairs?:Pair[]};
-  if(!Array.isArray(body.pairs)||body.pairs.length<3)return NextResponse.json({error:"At least three independently held-out compound prediction/reference pairs are required."},{status:400});
-  if(body.pairs.some(p=>!p.compoundId||!Number.isFinite(p.predictedPIC50)||!Number.isFinite(p.referencePIC50)||!p.predictionSource?.trim()||!p.referenceSource?.trim()||p.heldOutBeforeModelFit!==true))return NextResponse.json({error:"Each pair needs a compound, finite predicted and published pIC50 values, prediction/reference sources, and explicit confirmation that the compound was held out before model fitting."},{status:400});
-  if(new Set(body.pairs.map(p=>p.compoundId)).size!==body.pairs.length)return NextResponse.json({error:"Each compound may appear only once in a held-out benchmark."},{status:400});
-  const errors=body.pairs.map(p=>p.predictedPIC50-p.referencePIC50),n=errors.length,mean=body.pairs.reduce((s,p)=>s+p.referencePIC50,0)/n,sst=body.pairs.reduce((s,p)=>s+(p.referencePIC50-mean)**2,0),sse=errors.reduce((s,e)=>s+e*e,0),mae=errors.reduce((s,e)=>s+Math.abs(e),0)/n,rmse=Math.sqrt(sse/n),bias=errors.reduce((s,e)=>s+e,0)/n,within=errors.filter(e=>Math.abs(e)<=Math.log10(2)).length;
-  return NextResponse.json({pairs:body.pairs.map((p,i)=>({...p,errorPIC50:errors[i],foldError:Math.pow(10,Math.abs(errors[i]))})),metrics:{n,r2:sst>0?1-sse/sst:null,maePIC50:mae,rmsePIC50:rmse,biasPIC50:bias,twoFoldAccuracy:within/n,withinTwoFold:within},method:"Compound-level held-out comparison of submitted model predictions against independently sourced published pIC50 values.",limitations:["The API cannot independently verify the user's held-out declaration or source citations; retain DOI/accession and model-training split records for audit.","Do not use the reference value to fit or tune the prediction for the same compound.","R² is coefficient of determination against the reference mean; small n makes it unstable.","A two-fold pIC50 error threshold is log10(2)."],warning:"These metrics are valid only if all listed compounds were excluded from model fitting and hyperparameter selection before predictions were generated."});
- }catch(e){return NextResponse.json({error:e instanceof Error?e.message:"Benchmark failed."},{status:500});}
+  const body=await request.json() as {pairs?:Parameters<typeof scoreHeldOutPotencyPairs>[0]};
+  const scored=scoreHeldOutPotencyPairs(body.pairs??[]);
+  return NextResponse.json({...scored,method:"Compound-level held-out prediction/reference comparison.",limitations:["The API cannot independently verify the held-out declaration or citations; retain model split manifests and source identifiers for audit.","Reference values must not be used to fit or tune predictions for the same compound.","R² is unstable for small reference sets.","Two-fold accuracy uses an absolute pIC50 error threshold of log10(2)."],warning:"Interpret results as retrospective validation only when every compound was excluded from model fitting and hyperparameter selection before predictions were generated."});
+ }catch(e){return NextResponse.json({error:e instanceof Error?e.message:"Benchmark failed."},{status:400});}
 }
