@@ -234,67 +234,169 @@ export async function generateComputationalAssayObservations(input: {
 }) {
   const ctx = await context();
   if ("error" in ctx) return { ok: false as const, message: ctx.error };
-  const { data: experiment, error } = await (ctx.supabase as any).from("experiments")
-    .select("id,programme_id,name,compound_id,target_id,sample_manifest,assay_method_version_id")
+  const db = ctx.supabase as any;
+  const { data: source, error } = await db.from("experiments")
+    .select("id,organisation_id,programme_id,name,experiment_type,protocol_name,protocol_version,protocol_reference,biological_system,controls,conditions,replicate_design,status,created_by,compound_id,target_id,sample_manifest,assay_method_version_id,workspace_mode")
     .eq("id", input.experimentId).eq("organisation_id", ctx.organisationId).maybeSingle();
-  if (error || !experiment) return { ok: false as const, message: "Experiment not found in this organisation." };
+  if (error || !source) return { ok: false as const, message: "Experiment not found in this organisation." };
 
-  const manifest = experiment.sample_manifest as {
-    plateFormat?: number; layoutVersion?: number;
-    wells?: Array<Record<string, unknown>>;
-    defaults?: Record<string, unknown>;
-  } | null;
-  const defaults = manifest?.defaults ?? {};
   const endpoint = input.config.endpoint.trim();
   const responseUnit = input.config.responseUnit.trim();
-  if (experiment.assay_method_version_id) {
-    const { data: method, error: methodError } = await (ctx.supabase as any).from("assay_method_versions")
-      .select("endpoint_definitions").eq("id", experiment.assay_method_version_id)
+  if (!endpoint || !responseUnit) return { ok: false as const, message: "Endpoint and response unit are required." };
+  if (source.assay_method_version_id) {
+    const { data: method, error: methodError } = await db.from("assay_method_versions")
+      .select("endpoint_definitions").eq("id", source.assay_method_version_id)
       .eq("organisation_id", ctx.organisationId).maybeSingle();
     if (methodError || !method) return { ok: false as const, message: "The linked assay method version could not be loaded." };
-    const definitions = Array.isArray(method.endpoint_definitions)
-      ? method.endpoint_definitions as Array<{key?:string;label?:string;unit?:string}> : [];
-    const match = definitions.find(item =>
-      String(item.key ?? "").toLowerCase() === endpoint.toLowerCase()
-      || String(item.label ?? "").toLowerCase() === endpoint.toLowerCase());
-    if (!match) return { ok: false as const, message: "The selected endpoint is not registered in the experiment assay method." };
+    const definitions = Array.isArray(method.endpoint_definitions) ? method.endpoint_definitions as Array<{key?:string;label?:string}> : [];
+    if (!definitions.some(item => String(item.key ?? "").toLowerCase() === endpoint.toLowerCase()
+      || String(item.label ?? "").toLowerCase() === endpoint.toLowerCase())) {
+      return { ok: false as const, message: "The selected endpoint is not registered in the experiment assay method." };
+    }
   }
 
-  let assignments: SimulationAssignment[] = [];
-  const savedWells = Array.isArray(manifest?.wells) ? manifest.wells : [];
-  if (savedWells.length) {
-    assignments = savedWells
-      .filter(w => String(w.role || "test_sample") === "test_sample")
-      .map(w => ({
-        wellCoordinate: String(w.well || ""),
+  const sourceManifest = source.sample_manifest && typeof source.sample_manifest === "object" && !Array.isArray(source.sample_manifest)
+    ? source.sample_manifest as Record<string, unknown> : {};
+  const sourceWells = Array.isArray((sourceManifest as any).wells) ? (sourceManifest as any).wells as Array<Record<string, unknown>> : [];
+  let simulationExperiment = source;
+  let simulationManifest = sourceManifest;
+  let plateLayout: any = null;
+  let plateWells: any[] = [];
+
+  if (source.workspace_mode !== "sandbox") {
+    const { data: existingTwin } = await db.from("experiments")
+      .select("id,organisation_id,programme_id,name,compound_id,target_id,sample_manifest,assay_method_version_id,workspace_mode")
+      .eq("organisation_id", ctx.organisationId).eq("workspace_mode", "sandbox")
+      .contains("sample_manifest", { simulationTwinOf: source.id }).maybeSingle();
+    if (existingTwin) {
+      simulationExperiment = existingTwin;
+      simulationManifest = existingTwin.sample_manifest ?? {};
+    } else {
+      const twinManifest = {
+        ...sourceManifest,
+        simulationTwin: true,
+        simulationTwinOf: source.id,
+        simulationTwinSourceName: source.name,
+        wells: sourceWells,
+      };
+      const { data: createdTwin, error: twinError } = await db.from("experiments").insert({
+        organisation_id: ctx.organisationId,
+        programme_id: source.programme_id,
+        target_id: source.target_id,
+        compound_id: source.compound_id,
+        name: source.name + " [In Silico Simulation]",
+        experiment_type: source.experiment_type,
+        protocol_name: source.protocol_name,
+        protocol_version: source.protocol_version,
+        protocol_reference: source.protocol_reference,
+        biological_system: source.biological_system,
+        controls: source.controls ?? {},
+        conditions: source.conditions ?? {},
+        replicate_design: source.replicate_design ?? {},
+        status: "planned",
+        created_by: ctx.user.id,
+        sample_manifest: twinManifest,
+        quality_control: {},
+        instrument_metadata: { simulationTwin: true, sourceExperimentId: source.id },
+        reviewer_status: "not_reviewed",
+        workspace_mode: "sandbox",
+        assay_method_version_id: source.assay_method_version_id,
+      }).select("id,organisation_id,programme_id,name,compound_id,target_id,sample_manifest,assay_method_version_id,workspace_mode").single();
+      if (twinError || !createdTwin) return { ok: false as const, message: "Could not create the linked sandbox twin. The live experiment was not modified. " + String(twinError?.message ?? "") };
+      simulationExperiment = createdTwin;
+      simulationManifest = twinManifest;
+    }
+
+    const { data: sourceLayout } = await db.from("plate_layouts")
+      .select("id,programme_id,plate_format,layout_version,defaults,range_rows")
+      .eq("organisation_id", ctx.organisationId).eq("experiment_id", source.id)
+      .eq("workspace_mode", "live").order("layout_version", { ascending: false }).limit(1).maybeSingle();
+    if (sourceLayout) {
+      const { data: existingLayout } = await db.from("plate_layouts").select("id")
+        .eq("organisation_id", ctx.organisationId).eq("experiment_id", simulationExperiment.id)
+        .eq("workspace_mode", "sandbox").order("layout_version", { ascending: false }).limit(1).maybeSingle();
+      if (existingLayout) {
+        plateLayout = existingLayout;
+      } else {
+        const { data: clonedLayout, error: layoutError } = await db.from("plate_layouts").insert({
+          organisation_id: ctx.organisationId, experiment_id: simulationExperiment.id,
+          programme_id: source.programme_id, plate_format: sourceLayout.plate_format,
+          layout_version: sourceLayout.layout_version, defaults: sourceLayout.defaults ?? {},
+          range_rows: sourceLayout.range_rows ?? [], workspace_mode: "sandbox", created_by: ctx.user.id,
+        }).select("id").single();
+        if (layoutError || !clonedLayout) return { ok: false as const, message: "Sandbox twin was created, but its plate layout could not be cloned. No simulated observations were saved." };
+        plateLayout = clonedLayout;
+      }
+      const { data: sourceAssignments, error: wellsError } = await db.from("plate_wells")
+        .select("well_coordinate,sample_id,label,role,concentration_numeric,concentration_unit,replicate_number,compound_id,target_id,metadata")
+        .eq("organisation_id", ctx.organisationId).eq("plate_layout_id", sourceLayout.id).order("well_coordinate");
+      if (wellsError) return { ok: false as const, message: "Could not read the source plate assignments. No simulated observations were saved." };
+      if (plateLayout && !(await db.from("plate_wells").select("id").eq("organisation_id", ctx.organisationId).eq("plate_layout_id", plateLayout.id).limit(1)).data?.length) {
+        const clonedWells = (sourceAssignments ?? []).map((w: any) => ({
+          organisation_id: ctx.organisationId, plate_layout_id: plateLayout.id,
+          well_coordinate: w.well_coordinate, sample_id: w.sample_id, label: w.label,
+          role: w.role, concentration_numeric: w.concentration_numeric,
+          concentration_unit: w.concentration_unit, replicate_number: w.replicate_number,
+          compound_id: w.compound_id || source.compound_id, target_id: w.target_id || source.target_id,
+          metadata: w.metadata ?? {}, workspace_mode: "sandbox",
+        }));
+        if (clonedWells.length) {
+          const { error: cloneWellsError } = await db.from("plate_wells").insert(clonedWells);
+          if (cloneWellsError) return { ok: false as const, message: "Could not clone the plate wells into the sandbox twin. No simulated observations were saved." };
+        }
+      }
+      plateWells = sourceAssignments ?? [];
+    }
+  } else {
+    const { data: ownLayout } = await db.from("plate_layouts").select("id")
+      .eq("organisation_id", ctx.organisationId).eq("experiment_id", source.id)
+      .eq("workspace_mode", "sandbox").order("layout_version", { ascending: false }).limit(1).maybeSingle();
+    if (ownLayout) {
+      const { data } = await db.from("plate_wells").select("*")
+        .eq("organisation_id", ctx.organisationId).eq("plate_layout_id", ownLayout.id).order("well_coordinate");
+      plateWells = data ?? [];
+    }
+  }
+
+  const assignmentsFromPersistent = plateWells.map((w: any) => ({
+    wellCoordinate: String(w.well_coordinate),
+    sampleId: String(w.sample_id || w.label || w.well_coordinate),
+    concentration: Number(w.concentration_numeric),
+    concentrationUnit: String(w.concentration_unit || input.config.concentrationUnit),
+    replicate: Number(w.replicate_number || 1),
+    compoundId: String(w.compound_id || simulationExperiment.compound_id || "") || null,
+    targetId: String(w.target_id || simulationExperiment.target_id || "") || null,
+    role: String(w.role || "test_sample"),
+  })).filter((w: any) => w.role === "test_sample");
+
+  let assignments: SimulationAssignment[] = assignmentsFromPersistent.length
+    ? assignmentsFromPersistent.map(({ role: _role, ...w }: any) => w)
+    : sourceWells.filter(w => String(w.role || "test_sample") === "test_sample").map(w => ({
+        wellCoordinate: String(w.well || w.wellCoordinate || ""),
         sampleId: String(w.sampleId || w.label || w.well || ""),
         concentration: Number(w.concentration),
-        concentrationUnit: String(w.unit || defaults.concentrationUnit || input.config.concentrationUnit),
+        concentrationUnit: String(w.unit || input.config.concentrationUnit),
         replicate: Number(w.replicate || 1),
-        compoundId: String(w.compoundId || experiment.compound_id || "") || null,
-        targetId: String(experiment.target_id || "") || null,
+        compoundId: simulationExperiment.compound_id || null,
+        targetId: simulationExperiment.target_id || null,
       }));
-  } else {
+
+  if (!assignments.length) {
     const concentrations = input.fallbackConcentrations ?? [];
     const replicates = input.fallbackReplicates ?? 3;
-    if (!concentrations.length || !Number.isInteger(replicates) || replicates < 1) {
-      return { ok: false as const, message: "No saved 96-well assignments exist. Provide a positive dilution series and replicate count to generate an inline virtual plate." };
-    }
-    if (concentrations.length * replicates > 96) {
-      return { ok: false as const, message: "The requested dilution series exceeds the 96-well plate capacity." };
+    if (!concentrations.length || !Number.isInteger(replicates) || replicates < 1 || concentrations.length * replicates > 96) {
+      return { ok: false as const, message: "The linked sandbox twin has no usable saved plate assignments. Save a plate layout or provide a valid dilution series." };
     }
     const rows = "ABCDEFGH";
-    for (let i = 0; i < concentrations.length * replicates; i++) {
-      assignments.push({
-        wellCoordinate: rows[Math.floor(i / 12)] + String(i % 12 + 1),
-        sampleId: "SIM-" + String(Math.floor(i / replicates) + 1).padStart(2, "0") + "-R" + String(i % replicates + 1),
-        concentration: concentrations[Math.floor(i / replicates)],
-        concentrationUnit: input.config.concentrationUnit,
-        replicate: i % replicates + 1,
-        compoundId: experiment.compound_id || null,
-        targetId: experiment.target_id || null,
-      });
-    }
+    assignments = Array.from({ length: concentrations.length * replicates }, (_, i) => ({
+      wellCoordinate: rows[Math.floor(i / 12)] + String(i % 12 + 1),
+      sampleId: "SIM-" + String(Math.floor(i / replicates) + 1).padStart(2, "0") + "-R" + String(i % replicates + 1),
+      concentration: concentrations[Math.floor(i / replicates)],
+      concentrationUnit: input.config.concentrationUnit,
+      replicate: i % replicates + 1,
+      compoundId: simulationExperiment.compound_id || null,
+      targetId: simulationExperiment.target_id || null,
+    }));
   }
 
   let simulated;
@@ -306,43 +408,39 @@ export async function generateComputationalAssayObservations(input: {
 
   const rows = simulated.map(w => ({
     organisation_id: ctx.organisationId,
-    experiment_id: experiment.id,
-    programme_id: experiment.programme_id,
-    compound_id: w.compoundId || experiment.compound_id || null,
-    target_id: w.targetId || experiment.target_id || null,
+    experiment_id: simulationExperiment.id,
+    programme_id: simulationExperiment.programme_id,
+    compound_id: w.compoundId || simulationExperiment.compound_id || null,
+    target_id: w.targetId || simulationExperiment.target_id || null,
     sample_id: w.sampleId,
     endpoint,
     endpoint_key: endpoint,
-    assay_method_version_id: experiment.assay_method_version_id,
+    assay_method_version_id: simulationExperiment.assay_method_version_id,
     value_numeric: w.value,
     unit: responseUnit,
     concentration_numeric: w.concentration,
     concentration_unit: w.concentrationUnit,
     replicate_label: String(w.replicate),
     replicate_number: w.replicate,
-    replicate_type: String(defaults.replicateType || "technical"),
+    replicate_type: "technical",
     control_role: "test_sample",
-    assay_conditions: { computational: true, plateLayoutVersion: manifest?.layoutVersion ?? null },
+    assay_conditions: { computational: true, simulationTwinOf: source.id },
     raw_data_reference: "Computational model; see simulation_manifest",
     interpretation: "Simulated response only. Not a wet-lab measurement.",
     quality_flag: "unreviewed",
     evidence_class: "derived",
     provenance_type: input.provenanceType,
-    provenance_metadata: { simulationManifest: w.simulationManifest, actorUserId: ctx.user.id },
+    provenance_metadata: { simulationManifest: w.simulationManifest, actorUserId: ctx.user.id, simulationTwinOf: source.id },
     simulation_manifest: w.simulationManifest,
     well_coordinate: w.wellCoordinate,
     is_excluded: false,
-    is_synthetic: false,
+    is_synthetic: true,
     well_id: w.wellCoordinate,
   }));
 
-  const assayTable = ctx.supabase.from("assay_results") as unknown as {
-    insert: (values: Record<string, unknown>[]) => {
-      select: (columns: string) => Promise<{ data: unknown[] | null; error: unknown }>
-    }
-  };
-  const saved = await assayTable.insert(rows).select("*");
-  if (saved.error) return { ok: false as const, message: "Virtual observations could not be saved. Confirm migration 0067 is applied and the endpoint is permitted." };
-  for (const route of ["/assay-results", "/assay-qc", "/assay-analysis", "/dose-response", "/experiments"]) revalidatePath(route);
-  return { ok: true as const, count: rows.length, records: saved.data ?? [], provenanceType: input.provenanceType };
+  const assayTable = db.from("assay_results");
+  const { data: saved, error: saveError } = await assayTable.insert(rows).select("*");
+  if (saveError) return { ok: false as const, message: "Virtual observations could not be saved to the sandbox twin. " + String(saveError.message ?? "Check the sandbox layout and permissions.") };
+  for (const route of ["/assay-results", "/assay-qc", "/assay-analysis", "/dose-response", "/experiments", "/plate-layout"]) revalidatePath(route);
+  return { ok: true as const, count: rows.length, records: saved ?? [], experimentId: simulationExperiment.id, experimentName: simulationExperiment.name, sourceExperimentId: source.id, provenanceType: input.provenanceType };
 }
