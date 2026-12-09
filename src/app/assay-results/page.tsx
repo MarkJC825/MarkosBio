@@ -93,9 +93,11 @@ export default function AssayResults(){
    const expected=["experiment","endpoint","value","unit","replicate","control_role","concentration","concentration_unit","compound","target","sample_id","conditions","raw_data_reference","interpretation"];
    const optional=["well","replicate_type"];
    const header=parsed[0].map(value=>value.trim().toLowerCase());
-   const acceptedHeader=expected.every((name,index)=>header[index]===name) && (header.length===expected.length || (header.length===expected.length+optional.length && optional.every((name,index)=>header[expected.length+index]===name)));
+   const aliases:Record<string,string>={role:"control_role",compound_id:"compound",target_id:"target",readout:"endpoint",well_coordinate:"well"};
+   const normalizedHeader=header.map(key=>aliases[key]||key);
+   const acceptedHeader=expected.every((name,index)=>normalizedHeader[index]===name) && (header.length===expected.length || (header.length===expected.length+optional.length && optional.every((name,index)=>header[expected.length+index]===name)));
    if(!acceptedHeader)throw new Error("CSV must use the assay observation template headers in this order: "+expected.concat(optional).join(", ")+" (the final two fields are optional).");
-   const validated=parsed.slice(1).map((cells,index)=>{if(cells.length!==header.length)throw new Error("CSV row "+(index+2)+" has "+cells.length+" fields; expected "+header.length+".");const record=Object.fromEntries(header.map((key,column)=>[key,cells[column].trim()]));
+   const validated=parsed.slice(1).map((cells,index)=>{if(cells.length!==header.length)throw new Error("CSV row "+(index+2)+" has "+cells.length+" fields; expected "+header.length+".");const record=Object.fromEntries(normalizedHeader.map((key,column)=>[key,cells[column].trim()]));
     if(record.compound_name&&!record.compound)record.compound=record.compound_name;
     if(!record.experiment&&selectedExperiment)record.experiment=selectedExperiment.name;
     if(!record.experiment||!record.endpoint||!record.unit)throw new Error("Select an experiment above or include an experiment name on every CSV row. Endpoint and unit are also required (row "+(index+2)+").");
