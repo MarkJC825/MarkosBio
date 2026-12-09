@@ -10,6 +10,7 @@ import {generateComputationalAssayObservations} from "@/app/actions/assay-result
 import {searchBioactivity} from "@/app/actions/bioactivity";
 import "./assay-results.css";
 import {WorkspaceShell} from "@/components/workspace-modules";
+import {ManualPlateEntry} from "@/components/manual-plate-entry";
 
 const units=["nM","µM","mM","M","% inhibition","% viability","RFU","RLU","OD450","mg/L","µg/mL","cells/mL","fold change","other"];
 const roles:[AssayObservation["controlRole"],string][]=[["test_sample","Test sample"],["positive_control","Positive control"],["negative_control","Negative control"],["vehicle_control","Vehicle control"],["blank","Blank"]];
@@ -170,7 +171,8 @@ export default function AssayResults(){
    <div className="assay-two"><label>Concentration (optional)<input type="number" min="0" step="any" value={concentration} onChange={e=>setConcentration(e.target.value)} placeholder="Dose applied"/></label><label>Concentration unit<select value={concentrationUnit} onChange={e=>setConcentrationUnit(e.target.value)}><option>µM</option><option>nM</option><option>mM</option><option>M</option><option>mg/L</option><option>µg/mL</option></select></label></div>
    <label>Measured endpoint / readout<input required value={readout} onChange={e=>setReadout(e.target.value)} placeholder="e.g. Enzyme activity, fluorescence intensity"/></label>
    <div className="assay-three"><label>Measured value<input required type="number" step="any" value={value} onChange={e=>setValue(e.target.value)} placeholder="Numeric value"/></label><label>Unit<select value={unit} onChange={e=>setUnit(e.target.value)}>{units.map(x=><option key={x}>{x}</option>)}</select></label><label>Replicate no.<input required type="number" min="1" step="1" value={replicate} onChange={e=>setReplicate(e.target.value)}/></label></div>
-   <label>Replicate type<select value={replicateType} onChange={e=>setReplicateType(e.target.value as "biological"|"technical")}><option value="technical">Technical replicate</option><option value="biological">Biological replicate</option></select></label>
+ <ManualPlateEntry experimentId={experimentId} wells={selectedExperiment.sample_manifest.wells} endpoint={readout||simEndpoint} unit={unit} compoundId={compoundId||undefined} targetId={targetId||undefined}/>
+  <label>Replicate type<select value={replicateType} onChange={e=>setReplicateType(e.target.value as "biological"|"technical")}><option value="technical">Technical replicate</option><option value="biological">Biological replicate</option></select></label>
    <label>Assay conditions<textarea value={conditions} onChange={e=>setConditions(e.target.value)} placeholder="Concentration, incubation time, temperature, buffer, instrument settings…"/></label>
    <label>Raw data reference<input value={rawDataReference} onChange={e=>setRawDataReference(e.target.value)} placeholder="File name, ELN ID, plate reader export, repository accession"/></label>
    <label>Interpretation / notes<textarea value={interpretation} onChange={e=>setInterpretation(e.target.value)} placeholder="Record observations and caveats. Avoid unsupported conclusions."/></label>
