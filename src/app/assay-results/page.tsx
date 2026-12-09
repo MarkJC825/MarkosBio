@@ -70,7 +70,8 @@ export default function AssayResults(){
     provenanceMetadata:typeof r.provenance_metadata==="object"&&r.provenance_metadata!==null?r.provenance_metadata as Record<string,unknown>:undefined,
     createdAt:String(r.created_at)
    })));
-   setNotice(result.count+" simulated observations saved. They are predictions, not wet-lab measurements.");
+   setNotice(result.count+" simulated observations saved to "+result.experimentName+". Opening the linked in-silico dose-response view…");
+   window.location.assign("/dose-response?experiment="+encodeURIComponent(result.experimentId)+"&tab=curve&autoload=1");
   }catch(e){setError(e instanceof Error?e.message:"Simulation failed.");}
   finally{setBusy(false);}
  }
