@@ -318,6 +318,7 @@ export async function generateComputationalAssayObservations(input: {
   let simulationManifest = sourceManifest;
   let plateLayout: any = null;
   let plateWells: any[] = [];
+  let plateCapacity = 96;
 
   if (source.workspace_mode !== "sandbox") {
     const { data: existingTwin } = await db.from("experiments")
@@ -391,6 +392,7 @@ export async function generateComputationalAssayObservations(input: {
       .eq("organisation_id", ctx.organisationId).eq("experiment_id", source.id)
       .eq("workspace_mode", "live").order("layout_version", { ascending: false }).limit(1).maybeSingle();
     if (sourceLayout) {
+      plateCapacity = Number(sourceLayout.plate_format) || 96;
       const { data: existingLayout } = await db.from("plate_layouts").select("id")
         .eq("organisation_id", ctx.organisationId).eq("experiment_id", simulationExperiment.id)
         .eq("workspace_mode", "sandbox").order("layout_version", { ascending: false }).limit(1).maybeSingle();
@@ -427,10 +429,11 @@ export async function generateComputationalAssayObservations(input: {
       plateWells = sourceAssignments ?? [];
     }
   } else {
-    const { data: ownLayout } = await db.from("plate_layouts").select("id")
+    const { data: ownLayout } = await db.from("plate_layouts").select("id,plate_format")
       .eq("organisation_id", ctx.organisationId).eq("experiment_id", source.id)
       .eq("workspace_mode", "sandbox").order("layout_version", { ascending: false }).limit(1).maybeSingle();
     if (ownLayout) {
+      plateCapacity = Number(ownLayout.plate_format) || 96;
       const { data } = await db.from("plate_wells").select("*")
         .eq("organisation_id", ctx.organisationId).eq("plate_layout_id", ownLayout.id).order("well_coordinate");
       plateWells = data ?? [];
@@ -460,26 +463,18 @@ export async function generateComputationalAssayObservations(input: {
         targetId: simulationExperiment.target_id || null,
       }));
 
-  if (assignments.length > 27) {
-    return { ok: false as const, message: "This simulation is limited to 27 observations per run. Reduce the saved plate assignments to at most 9 concentrations × 3 technical replicates; no observations were saved." };
+  if (!plateWells.length) {
+    return { ok: false as const, message: "No saved plate wells were found for this experiment. Assign wells in the plate layout before running a simulation; generated observations must map to recorded wells." };
   }
-
+  if (plateWells.length > plateCapacity || assignments.length > plateCapacity) {
+    return { ok: false as const, message: `The saved plate layout exceeds its ${plateCapacity}-well capacity. Reduce the assigned wells in the plate designer before running; no observations were saved.` };
+  }
+  const uniqueCoordinates = new Set(plateWells.map((w: any) => String(w.well_coordinate).trim().toUpperCase()));
+  if (uniqueCoordinates.size !== plateWells.length) {
+    return { ok: false as const, message: "The saved plate layout contains duplicate well coordinates. Correct the plate assignments before running; no observations were saved." };
+  }
   if (!assignments.length) {
-    const concentrations = input.fallbackConcentrations ?? [];
-    const replicates = input.fallbackReplicates ?? 3;
-    if (!concentrations.length || concentrations.length > 9 || !Number.isInteger(replicates) || replicates < 1 || replicates > 3 || concentrations.length * replicates > 27) {
-      return { ok: false as const, message: "A simulation run is limited to 9 concentrations × 3 technical replicates (27 observations). Reduce the dilution series or replicates before running." };
-    }
-    const rows = "ABCDEFGH";
-    assignments = Array.from({ length: concentrations.length * replicates }, (_, i) => ({
-      wellCoordinate: rows[Math.floor(i / 12)] + String(i % 12 + 1),
-      sampleId: "SIM-" + String(Math.floor(i / replicates) + 1).padStart(2, "0") + "-R" + String(i % replicates + 1),
-      concentration: concentrations[Math.floor(i / replicates)],
-      concentrationUnit: input.config.concentrationUnit,
-      replicate: i % replicates + 1,
-      compoundId: simulationExperiment.compound_id || null,
-      targetId: simulationExperiment.target_id || null,
-    }));
+    return { ok: false as const, message: "No test-sample wells are assigned. Assign at least one test-sample well in the plate layout; control wells are not simulated as test observations." };
   }
 
   // A reproducibility seed identifies one deterministic simulation run.
