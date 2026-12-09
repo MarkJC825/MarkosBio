@@ -16,15 +16,16 @@ export async function POST(request:Request){
    const meta=await metaRes.json();const fasta=await fastaRes.text();
    const gene=meta.genes?.[0]?.geneName?.value??meta.genes?.[0]?.orfNames?.[0]?.value??"";
    const references=Array.isArray(meta.references)?meta.references:[];
-   const primary=references.find((item:any)=>item?.citation?.doi||item?.citation?.citationCrossReferences?.some((x:any)=>x?.database==="PubMed"&&x?.id))??references[0];
+   const primary=references.find((item:any)=>item?.citation?.dbReferences?.some((x:any)=>x?.type==="DOI"||x?.type==="PubMed"))??references[0];
+   const primaryRefs=Array.isArray(primary?.citation?.dbReferences)?primary.citation.dbReferences:[];
    const citation=primary?.citation?{
     title:primary.citation.title??null,
     authors:Array.isArray(primary.citation.authors)?primary.citation.authors.map((x:any)=>typeof x==="string"?x:x?.name).filter(Boolean).join(", "):null,
     journal:primary.citation.journal??null,
     publicationYear:Number.parseInt(String(primary.citation.publicationDate??"").slice(0,4),10)||null,
-    doi:primary.citation.doi??null,
-    pmid:primary.citation.citationCrossReferences?.find((x:any)=>x?.database==="PubMed")?.id??null,
-    sourceUrl:primary.citation.doi?"https://doi.org/"+primary.citation.doi:primary.citation.citationCrossReferences?.find((x:any)=>x?.database==="PubMed")?.id?"https://pubmed.ncbi.nlm.nih.gov/"+primary.citation.citationCrossReferences.find((x:any)=>x?.database==="PubMed").id+"/":null
+    doi:primaryRefs.find((x:any)=>x?.type==="DOI")?.id??null,
+    pmid:primaryRefs.find((x:any)=>x?.type==="PubMed")?.id??null,
+    sourceUrl:primaryRefs.find((x:any)=>x?.type==="DOI")?.id?"https://doi.org/"+primaryRefs.find((x:any)=>x?.type==="DOI").id:primaryRefs.find((x:any)=>x?.type==="PubMed")?.id?"https://pubmed.ncbi.nlm.nih.gov/"+primaryRefs.find((x:any)=>x?.type==="PubMed").id+"/":null
    }:null;
    const organism=meta.organism?.scientificName??"";
    const taxonId=meta.organism?.taxonId?String(meta.organism.taxonId):"";
