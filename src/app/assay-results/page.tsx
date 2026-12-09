@@ -11,6 +11,7 @@ import {searchBioactivity} from "@/app/actions/bioactivity";
 import "./assay-results.css";
 import {WorkspaceShell} from "@/components/workspace-modules";
 import {ManualPlateEntry} from "@/components/manual-plate-entry";
+import {MatrixImport} from "@/components/assay-matrix-import";
 
 const units=["nM","µM","mM","M","% inhibition","% viability","RFU","RLU","OD450","mg/L","µg/mL","cells/mL","fold change","other"];
 const roles:[AssayObservation["controlRole"],string][]=[["test_sample","Test sample"],["positive_control","Positive control"],["negative_control","Negative control"],["vehicle_control","Vehicle control"],["blank","Blank"]];
@@ -146,7 +147,8 @@ export default function AssayResults(){
    <button type="button" role="tab" aria-selected={entryTab==="manual"} className={entryTab==="manual"?"active":""} onClick={()=>setEntryTab("manual")}>2. Manual Single-Well Entry</button>
    <button type="button" role="tab" aria-selected={entryTab==="simulation"} className={entryTab==="simulation"?"active":""} onClick={()=>setEntryTab("simulation")}>3. Computational simulation</button>
   </div>
-  {entryTab==="simulation"?<div className="assay-csv-entry">
+  {entryTab==="simulation"?<MatrixImport wells={(selectedExperiment?.sample_manifest?.wells??[]) as any[]} experiment={selectedExperiment?.name??""} endpoint={readout||simEndpoint} unit={unit||simResponseUnit} compoundName={(id:string)=>compounds.find(x=>x.id===id)?.name||""} targetName={targets.find(x=>x.id===targetId)?.name||""} onPreview={(generated)=>{setCsvPreview(generated);setEntryTab("csv");setNotice(generated.length+" matrix cells mapped to saved wells. Review the preview before import.");setError("");}}/>
+ <div className="assay-csv-entry">
  <p className="assay-csv-intro">Deterministic computational assay simulation using the selected experiment plate. Simulated values are explicitly labelled and never represented as wet-lab measurements.</p>
  <div className="assay-integrity"><b>Plate Layout Status</b><p>{selectedExperiment?.sample_manifest?.wells?.length?("Linked: "+selectedExperiment.sample_manifest.wells.filter(w=>String(w.role||"test_sample")==="test_sample").length+" assigned test wells across "+new Set(selectedExperiment.sample_manifest.wells.filter(w=>String(w.role||"test_sample")==="test_sample").map(w=>Number(w.concentration))).size+" concentrations."): "No saved plate layout. An inline virtual dilution series can be generated below.")}</p><Link href={"/plate-layout?experimentId="+encodeURIComponent(experimentId)}>Open saved plate layout →</Link></div>
  <label>Evidence tier<select value={simTier} onChange={e=>setSimTier(e.target.value as typeof simTier)}><option value="simulated_tier1_literature">Tier 1 · Direct public bioactivity</option><option value="simulated_tier2_qsar">Tier 2 · Similarity / QSAR estimate (requires QSAR service)</option><option value="simulated_tier3_variant">Tier 3 · Variant / resistance fold shift</option><option value="simulated_tier4_parametric">Tier 4 · Parametric what-if</option></select></label>
