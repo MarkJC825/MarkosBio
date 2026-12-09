@@ -179,3 +179,41 @@ export async function promoteScreeningHit(input:{batchId:string;itemId:string;ta
  if(updateError)return {ok:false as const,message:"Candidate created, but the screening hit link could not be updated."};
  revalidatePath("/scientific-candidates");return {ok:true as const,candidateId};
 }
+
+
+export async function updateScientificCandidateDetails(input:{id:string;label:string;candidateType:"small_molecule"|"natural_product"|"peptide"|"vaccine"|"biologic";targetId:string|null}) {
+ const c=await context();if("error"in c)return {ok:false as const,message:c.error};
+ if(!writable.includes(c.role))return {ok:false as const,message:"Your workspace role cannot edit candidates."};
+ if(!/^[0-9a-f-]{36}$/i.test(input.id))return {ok:false as const,message:"Invalid candidate ID."};
+ const label=input.label.trim();if(!label||label.length>240)return {ok:false as const,message:"Candidate name must contain 1–240 characters."};
+ if(!["small_molecule","natural_product","peptide","vaccine","biologic"].includes(input.candidateType))return {ok:false as const,message:"Select a valid candidate type."};
+ let targetProgramme:string|null=null;
+ if(input.targetId){
+  if(!/^[0-9a-f-]{36}$/i.test(input.targetId))return {ok:false as const,message:"Invalid biological target."};
+  const {data:target,error}=await c.supabase.from("targets").select("id,programme_id").eq("id",input.targetId).eq("organisation_id",c.organisationId).maybeSingle();
+  if(error||!target)return {ok:false as const,message:"The selected biological target is not available in this workspace."};
+  targetProgramme=target.programme_id??null;
+ }
+ const {data:existing,error:readError}=await c.supabase.from("scientific_candidates").select("id,programme_id").eq("id",input.id).eq("organisation_id",c.organisationId).maybeSingle();
+ if(readError||!existing)return {ok:false as const,message:"Candidate not found in this workspace."};
+ if(existing.programme_id&&targetProgramme&&existing.programme_id!==targetProgramme)return {ok:false as const,message:"The selected target belongs to a different programme."};
+ const {data,error}=await c.supabase.from("scientific_candidates").update({label,candidate_type:input.candidateType,target_id:input.targetId}).eq("id",input.id).eq("organisation_id",c.organisationId).select("id").maybeSingle();
+ if(error||!data)return {ok:false as const,message:"Candidate details could not be saved."};
+ revalidatePath("/scientific-candidates");return {ok:true as const};
+}
+export async function deleteScientificCandidateRecord(id:string) {
+ const c=await context();if("error"in c)return {ok:false as const,message:c.error};
+ if(!["owner","admin","principal_investigator"].includes(c.role))return {ok:false as const,message:"Only workspace owners, administrators or principal investigators can delete candidates."};
+ if(!/^[0-9a-f-]{36}$/i.test(id))return {ok:false as const,message:"Invalid candidate ID."};
+ const {data:candidate,error:readError}=await c.supabase.from("scientific_candidates").select("id").eq("id",id).eq("organisation_id",c.organisationId).maybeSingle();
+ if(readError||!candidate)return {ok:false as const,message:"Candidate not found in this workspace."};
+ const dependencies=[["research_project_record_links","scientific_candidate_id","project records"],["vaccine_candidate_epitopes","scientific_candidate_id","vaccine epitope records"],["research_artifacts","source_candidate_id","research artefacts"]] as const;
+ for(const [table,column,label] of dependencies){
+  const {count,error}=await c.supabase.from(table).select("id",{count:"exact",head:true}).eq(column,id).eq("organisation_id",c.organisationId);
+  if(error)return {ok:false as const,message:"Could not verify linked "+label+". Nothing was deleted."};
+  if((count??0)>0)return {ok:false as const,message:"This candidate is linked to "+label+". Remove or reassign those links before deleting it. No research evidence was deleted."};
+ }
+ const {data,error}=await c.supabase.from("scientific_candidates").delete().eq("id",id).eq("organisation_id",c.organisationId).select("id").maybeSingle();
+ if(error||!data)return {ok:false as const,message:"Candidate could not be deleted. A protected research record may still reference it."};
+ revalidatePath("/scientific-candidates");revalidatePath("/candidate-dossier");revalidatePath("/immunoinformatics");revalidatePath("/vaccine-research");revalidatePath("/research-reporting");return {ok:true as const};
+}
