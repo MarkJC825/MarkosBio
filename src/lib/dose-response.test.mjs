@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {fitFourPL} from "../dose-response.ts";
+const concentrations=[0.001,0.003,0.01,0.03,0.1,0.3,1,3,10];
+const expected=(x)=>5+90/(1+Math.pow(0.02/x,1.25));
+const points=concentrations.flatMap(x=>[0,1,2].map(rep=>({concentration:x,response:expected(x)+[0.08,-0.06,-0.02][rep]})));
+test("4PL recovers known EC50 and Hill slope",()=>{const fit=fitFourPL(points);assert.ok(Math.abs(Math.log10(fit.ec50/0.02))<0.025);assert.ok(Math.abs(fit.hillSlope-1.25)<0.08);assert.ok(fit.r2>0.999);assert.ok(fit.converged);});
+test("4PL confidence interval is finite, ordered and contains known midpoint",()=>{const fit=fitFourPL(points);assert.ok(Number.isFinite(fit.ec50CiLow));assert.ok(Number.isFinite(fit.ec50CiHigh));assert.ok(fit.ec50CiLow<fit.ec50&&fit.ec50<fit.ec50CiHigh);assert.ok(fit.ec50CiLow<=0.02&&fit.ec50CiHigh>=0.02);});
+test("4PL does not invent a confidence interval without residual degrees of freedom",()=>{const fit=fitFourPL(concentrations.slice(0,4).map(x=>({concentration:x,response:expected(x)})));assert.equal(Number.isFinite(fit.ec50CiLow),false);assert.equal(Number.isFinite(fit.ec50CiHigh),false);});
+test("4PL rejects insufficient concentrations and constant responses",()=>{assert.throws(()=>fitFourPL([{concentration:1,response:2},{concentration:1,response:3},{concentration:2,response:4},{concentration:2,response:5}]),/four distinct/);assert.throws(()=>fitFourPL([1,2,3,4].map(concentration=>({concentration,response:10}))),/constant/);});
