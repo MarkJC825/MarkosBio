@@ -15,14 +15,13 @@ async function ctx() {
 export async function listProtocolRecords() {
  const c = await ctx();
  if ("error" in c) return { ok: false as const, message: c.error, records: [], programmes: [], experiments: [], sources: [] };
- const [records, programmes, experiments, sources] = await Promise.all([
+ const [records, programmes, experiments] = await Promise.all([
   c.supabase.from("research_protocol_records").select("*").eq("organisation_id",c.org).order("created_at",{ascending:false}),
   c.supabase.from("programmes").select("id,name").eq("organisation_id",c.org).order("name"),
-  c.supabase.from("experiments").select("id,name").eq("organisation_id",c.org).order("name"),
-  c.supabase.from("evidence_sources").select("id,title").eq("organisation_id",c.org).order("title")
+  c.supabase.from("experiments").select("id,name").eq("organisation_id",c.org).order("name")
  ]);
- if (records.error || programmes.error || experiments.error || sources.error) return { ok:false as const, message:"Could not load research protocol registers.", records:[], programmes:[], experiments:[], sources:[] };
- return { ok:true as const, records:records.data??[], programmes:programmes.data??[], experiments:experiments.data??[], sources:sources.data??[] };
+ if (records.error || programmes.error || experiments.error) return { ok:false as const, message:"Could not load research protocol registers.", records:[], programmes:[], experiments:[] };
+ return { ok:true as const, records:records.data??[], programmes:programmes.data??[], experiments:experiments.data??[] };
 }
 export async function createProtocolRecord(input: ProtocolInput) {
  const c = await ctx();
