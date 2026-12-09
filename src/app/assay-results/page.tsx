@@ -40,6 +40,7 @@ export default function AssayResults(){
   setBusy(true);setError("");setNotice("");
   try{
    const selected=bioRecords.find(x=>x.selected);
+    const evidence=selected?{source:String(selected.source??selected.database??"public bioactivity record"),recordId:String(selected.id??selected.assayId??""),potency:Number(selected.potency??selected.value),unit:String(selected.unit??"µM"),endpoint:String(selected.endpoint??simPotencyKind),citation:String(selected.doi??selected.citation??"")}:qsarResult?{source:"ChEMBL similarity-weighted analogue estimate",target:String(targets.find(x=>x.id===targetId)?.name??""),smiles:qsarSmiles,manifest:qsarResult}:simTier==="simulated_tier3_variant"?{variant:variantName,foldShift:Number(simFoldShift),reference:variantReference}:{source:"User-defined parametric simulation"};
    const potency=Number(simPotency);
    const fallback=simFallbackConcentrations.split(/[;,\\s]+/).filter(Boolean).map(Number);
    const config={
@@ -50,7 +51,6 @@ export default function AssayResults(){
     signalAtZeroResponse:Number(simSignalZero),signalAtMaxResponse:Number(simSignalMax)
    };
    if(simTier==="simulated_tier1_literature"&&!selected)throw new Error("Select an exact public potency record before running Tier 1.");
- {simTier==="simulated_tier2_qsar"&&<><div className="assay-two"><label>Candidate SMILES<input value={qsarSmiles} onChange={e=>setQsarSmiles(e.target.value)} placeholder="Paste canonical or isomeric SMILES"/></label><button type="button" className="assay-sample-button" disabled={qsarBusy||qsarSmiles.length<3} onClick={()=>void runQsarEstimate()}>{qsarBusy?"Estimating…":"Estimate from ChEMBL analogues"}</button></div>{qsarResult&&<div className="assay-integrity"><b>QSAR-like analogue estimate · {qsarResult.applicabilityDomain} applicability domain</b><p>Predicted pIC50 {Number(qsarResult.pIC50).toFixed(3)} · IC50/EC50 {Number(qsarResult.predictedPotencyMicroM).toPrecision(4)} µM · 95% analogue-dispersion range pIC50 {Number(qsarResult.pIC50Lower95).toFixed(3)}–{Number(qsarResult.pIC50Upper95).toFixed(3)} · n={qsarResult.analogueCount} · minimum Tanimoto {qsarResult.minimumTanimoto}%</p><small>{qsarResult.limitations?.join(" ")}</small></div>}</>}
    const result=await generateComputationalAssayObservations({
     experimentId,provenanceType:simTier,config,evidence,
     fallbackConcentrations:fallback,fallbackReplicates:Number(simFallbackReplicates)
