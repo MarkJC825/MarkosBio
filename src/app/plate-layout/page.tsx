@@ -53,9 +53,9 @@ function compressWells(list: Well[]): RangeRow[] {
   const pWells=p?(()=>{try{return parseWellRange(p.wells)}catch{return []}})():[];
   const last=pWells[pWells.length-1];
   const consecutive=!!p&&!!last&&Math.floor(plateIndex(last)/12)===Math.floor(plateIndex(w.well)/12)&&plateIndex(w.well)===plateIndex(last)+1;
-  if(p&&p.role===w.role&&p.compoundId===w.compoundId&&p.label===(w.label||w.sampleId.replace(/-R\\d+$/,""))&&p.concentration===w.concentration&&consecutive){
+  if(p&&p.role===w.role&&p.compoundId===w.compoundId&&p.label===(w.label||w.sampleId.replace(/-R\d+$/,""))&&p.concentration===w.concentration&&consecutive){
    const first=pWells[0];p.wells=first===w.well?first:first+"-"+w.well;p.replicates=pWells.length+1;
-  }else out.push({id:"range-"+w.well,wells:w.well,role:w.role,compoundId:w.compoundId,label:w.label||w.sampleId.replace(/-R\\d+$/,""),concentration:w.concentration,replicates:1});
+  }else out.push({id:"range-"+w.well,wells:w.well,role:w.role,compoundId:w.compoundId,label:w.label||w.sampleId.replace(/-R\d+$/,""),concentration:w.concentration,replicates:1});
  }
  return out;
 }
@@ -104,7 +104,7 @@ export default function PlateLayoutPage() {
         const list = e.records.map((r: Record<string, unknown>) => ({ id: String(r.id), name: String(r.name), programmeId: String(r.programme_id ?? ""), manifest: r.sample_manifest }));
         setExperiments(list); const params = new URLSearchParams(window.location.search); const id = params.get("experimentId") || list[0]?.id || ""; setSelected(id);
         const manifest = list.find(x => x.id === id)?.manifest as { wells?: Well[]; defaults?: Defaults } | null;
-        if (manifest?.wells) { const nw=normalizeWells(manifest.wells); setWells(Object.fromEntries(nw.map(w=>[w.well,w]))); setRangeRows(compressWells(nw)); }
+        if (manifest?.wells) { const nw=normalizeWells(manifest.wells); setWells(Object.fromEntries(nw.map(w=>[w.well,w]))); const savedRanges=(manifest as {ranges?:RangeRow[]}).ranges; setRangeRows(Array.isArray(savedRanges)&&savedRanges.length?savedRanges:compressWells(nw)); }
         if (manifest?.defaults) setDefaults({ ...EMPTY_DEFAULTS, ...manifest.defaults });
         setHasSaved(Boolean(manifest?.wells?.length));
       } else setError(e.message ?? "Could not load experiments.");
@@ -119,8 +119,8 @@ export default function PlateLayoutPage() {
 
   function loadExperiment(id: string) {
     setSelected(id); setPreview([]); setPreviewWarnings([]); setResultCsv("well,value\nA1,92"); setError(""); setNotice("");
-    const manifest = experiments.find(x => x.id === id)?.manifest as { wells?: Well[]; defaults?: Defaults } | null;
-    const nw=normalizeWells(manifest?.wells ?? []); setWells(Object.fromEntries(nw.map(w=>[w.well,w]))); setRangeRows(compressWells(nw));
+    const manifest = experiments.find(x => x.id === id)?.manifest as { wells?: Well[]; ranges?: RangeRow[]; defaults?: Defaults } | null;
+    const nw=normalizeWells(manifest?.wells ?? []); setWells(Object.fromEntries(nw.map(w=>[w.well,w]))); setRangeRows(Array.isArray(manifest?.ranges)&&manifest.ranges.length?manifest.ranges:compressWells(nw));
     setDefaults({ ...EMPTY_DEFAULTS, ...(manifest?.defaults ?? {}) }); setHasSaved(Boolean(manifest?.wells?.length)); setActive("A1");
   }
   function updateRangeRow(id:string,patch:Partial<RangeRow>){
@@ -147,7 +147,8 @@ export default function PlateLayoutPage() {
     const invalid = assignedRows.find(w => !Number.isInteger(w.replicate) || w.replicate < 1);
     if (invalid) { setError("Replicate number must be a positive whole number for " + invalid.well + "."); return; }
     setBusy(true); setError(""); setNotice("");
-    const manifest = { plateFormat: 96, layoutVersion: 3, defaults, wells: assignedRows.map(w=>({...w,unit:defaults.concentrationUnit})), updatedAt: new Date().toISOString() };
+    const persistedWells = assignedRows.map(w=>({...w,unit:defaults.concentrationUnit}));
+    const manifest = { plateFormat: 96, layoutVersion: 4, defaults, ranges: compressWells(persistedWells), wells: persistedWells, updatedAt: new Date().toISOString() };
     try {
       const result = await updateResearchRecord("experiments", experiment.id, { sampleManifest: manifest });
       if (!result.ok) setError(result.message ?? "Plate layout could not be saved.");
@@ -169,7 +170,18 @@ export default function PlateLayoutPage() {
       setWells(next); setRangeRows(compressWells(Object.values(next))); setHasSaved(false); setNotice("Imported assignments grouped into editable ranges."); setError("");
     }).catch(e => setError(e instanceof Error ? e.message : "Could not import layout CSV."));
   }
-  function downloadLayout() { downloadCsv("markos-bio-plate-layout.csv", [["well", "sample_id", "role", "label", "compound_id", "concentration", "concentration_unit", "replicate"], ...assignedRows.map(w => [w.well, w.sampleId, w.role, w.label, w.compoundId, w.concentration, w.unit, w.replicate])]); }
+  function downloadLayout() {
+    if (!experiment) { setError("Select an experiment before exporting the observation template."); return; }
+    const header = ["experiment","endpoint","value","unit","replicate","control_role","concentration","concentration_unit","compound","target","sample_id","conditions","raw_data_reference","interpretation"];
+    const rows = assignedRows.map(w => {
+      const compoundName = compounds.find(c => c.id === w.compoundId)?.name || "";
+      const layoutVersion = Number((experiment.manifest as {layoutVersion?:number}|null)?.layoutVersion ?? 4);
+      return [experiment.name, defaults.readout, "", defaults.readoutUnit, w.replicate, w.role, w.concentration, w.unit || defaults.concentrationUnit, compoundName, "", w.sampleId || w.well, "Plate well: " + w.well + "; layout version: " + layoutVersion, "Plate layout export; well " + w.well, ""];
+    });
+    downloadCsv("markos-bio-assay-observation-template.csv", [header, ...rows]);
+    setNotice("Downloaded an observation-ready CSV template with " + rows.length + " assigned wells. Enter measured values in the value column before importing it in Execution & observations.");
+    setError("");
+  }
   function previewResults() {
     try {
       if (!experiment) throw new Error("Select an experiment before importing results.");
@@ -244,7 +256,7 @@ export default function PlateLayoutPage() {
       <div className="mb-3"><h3 className="text-sm font-semibold">Plate assignments</h3><p className="mt-1 text-xs text-slate-400">One row per well range. Single wells such as A1 are supported.</p></div>
       <div className="overflow-x-auto rounded-xl border border-slate-800"><table className="w-full min-w-[850px] border-collapse text-left text-xs"><thead className="bg-slate-900/80"><tr className="border-b border-slate-800 text-slate-400"><th className="w-[110px] p-3">Wells</th><th className="p-3">Role &amp; Compound / Label</th><th className="w-[125px] p-3">Concentration ({defaults.concentrationUnit})</th><th className="w-[105px] p-3">Replicates</th></tr></thead><tbody>{rangeRows.map(r=>{let invalid=false;try{parseWellRange(r.wells)}catch{invalid=true}const compoundValue=r.compoundId?(compounds.find(c=>c.id===r.compoundId)?.name||r.label):r.label;const listId="plate-compounds-"+r.id;return <tr key={r.id} className="border-b border-slate-900"><td className="p-2"><input aria-label="Wells range" value={r.wells} onChange={e=>updateRangeRow(r.id,{wells:e.target.value.toUpperCase()})} placeholder="A1-A3" className={"w-[90px] rounded border bg-slate-900 p-2 text-white "+(invalid?"border-rose-600":"border-slate-700")}/></td><td className="p-2"><div className="flex flex-nowrap items-center gap-2 whitespace-nowrap"><select value={r.role} aria-label="Role" onChange={e=>updateRangeRow(r.id,{role:e.target.value as Role})} className="w-[135px] shrink-0 rounded border border-slate-700 bg-slate-900 p-2 text-white">{ROLES.map(x=><option key={x} value={x}>{roleLabel(x)}</option>)}</select><input list={listId} aria-label="Compound or custom label" value={compoundValue||""} onChange={e=>{const match=compounds.find(c=>c.name.toLowerCase()===e.target.value.trim().toLowerCase());updateRangeRow(r.id,match?{compoundId:match.id,label:""}:{compoundId:"",label:e.target.value});}} placeholder="Compound / label" className="w-[150px] shrink-0 rounded border border-slate-700 bg-slate-900 p-2 text-white"/><datalist id={listId}>{compounds.map(c=><option key={c.id} value={c.name}/>)}</datalist></div></td><td className="p-2"><input type="number" min="0" step="any" aria-label="Concentration" value={r.concentration} onChange={e=>updateRangeRow(r.id,{concentration:e.target.value})} className="w-[95px] rounded border border-slate-700 bg-slate-900 p-2 text-white"/></td><td className="p-2"><div className="flex flex-nowrap items-center gap-2"><input type="number" min="1" step="1" aria-label="Replicates" value={r.replicates} onChange={e=>updateRangeRow(r.id,{replicates:Number(e.target.value)})} className="w-[65px] rounded border border-slate-700 bg-slate-900 p-2 text-white"/><button type="button" aria-label="Delete range" onClick={()=>{const next=rangeRows.filter(x=>x.id!==r.id);setRangeRows(next);try{const ex=expandRangeRows(next,defaults);setWells(Object.fromEntries(ex.map(w=>[w.well,w])));setHasSaved(false);setError("");}catch(e){setError(e instanceof Error?e.message:"Invalid ranges.");}}} className="rounded border border-slate-700 px-2 py-1 text-slate-300 hover:text-rose-300">×</button></div></td></tr>})}</tbody></table></div>
       <button type="button" onClick={()=>{setRangeRows(old=>[...old,{id:"range-"+Date.now(),wells:"A1",role:"test_sample",compoundId:"",label:"Sample",concentration:"",replicates:1}]);setHasSaved(false);}} className="mt-3 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200 hover:bg-slate-800">+ Add Row</button>
-      <div className="mt-4 flex flex-col gap-3 border-t border-slate-800 pt-4"><div className="flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap items-center gap-3 text-xs">{hasSaved?<span className="text-emerald-300">● Saved & persisted</span>:<span className="text-amber-300">● Unsaved layout changes</span>}<span className="text-slate-500">{assigned}/96 wells assigned</span></div><div className="flex flex-wrap items-center gap-2"><button onClick={()=>void saveLayout()} disabled={!experiment||busy||loading} className="rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-40"><Save className="mr-1 inline" size={14}/>{busy?"Saving…":"Confirm & Save Layout"}</button><button onClick={downloadLayout} disabled={!assigned} className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-xs text-slate-200 hover:bg-slate-800 disabled:opacity-40"><Download className="mr-1 inline" size={13}/>Export CSV</button></div></div>
+      <div className="mt-4 flex flex-col gap-3 border-t border-slate-800 pt-4"><div className="flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap items-center gap-3 text-xs">{hasSaved?<span className="text-emerald-300">● Saved & persisted</span>:<span className="text-amber-300">● Unsaved layout changes</span>}<span className="text-slate-500">{assigned}/96 wells assigned</span></div><div className="flex flex-wrap items-center gap-2"><button onClick={()=>void saveLayout()} disabled={!experiment||busy||loading} className="rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-40"><Save className="mr-1 inline" size={14}/>{busy?"Saving…":"Confirm & Save Layout"}</button><button onClick={downloadLayout} disabled={!assigned} className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-xs text-slate-200 hover:bg-slate-800 disabled:opacity-40"><Download className="mr-1 inline" size={13}/>Export observation template</button></div></div>
       <div className="flex flex-wrap items-center gap-2"><label className="cursor-pointer rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-xs text-slate-200 hover:bg-slate-800">Import layout CSV<input type="file" accept=".csv,text/csv" className="hidden" onChange={e=>{importLayoutFile(e.target.files?.[0]);e.currentTarget.value="";}}/></label><input aria-label="Template name" value={templateName} onChange={e=>setTemplateName(e.target.value)} placeholder="Name this template" className="w-full max-w-xs rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white"/><button onClick={saveTemplate} className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-xs text-slate-200 hover:bg-slate-800">Save as Template</button></div></div>
     </section>
     <section className="rounded-xl border border-slate-800 bg-slate-950/50 p-4"><div className="flex items-center gap-2"><FileSpreadsheet size={17} className="text-emerald-300"/><h2 className="text-sm font-semibold">Measured results · import and harmonize</h2></div>
