@@ -215,7 +215,7 @@ export async function generateComputationalAssayObservations(input: {
 }) {
   const ctx = await context();
   if ("error" in ctx) return { ok: false as const, message: ctx.error };
-  const { data: experiment, error } = await ctx.supabase.from("experiments")
+  const { data: experiment, error } = await (ctx.supabase as any).from("experiments")
     .select("id,programme_id,name,compound_id,target_id,sample_manifest,assay_method_version_id")
     .eq("id", input.experimentId).eq("organisation_id", ctx.organisationId).maybeSingle();
   if (error || !experiment) return { ok: false as const, message: "Experiment not found in this organisation." };
