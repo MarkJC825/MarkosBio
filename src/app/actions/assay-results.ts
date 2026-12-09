@@ -24,6 +24,7 @@ export type AssayObservationInput = {
   wellId?: string;
   importBatchId?: string;
   isSynthetic?: boolean;
+  sourceAttestation?: boolean;
 };
 
 async function context() {
@@ -66,6 +67,7 @@ export async function listAssayObservations() {
 export async function createAssayObservation(input: AssayObservationInput) {
   const ctx = await context();
   if ("error" in ctx) return { ok: false as const, message: ctx.error };
+  if (input.sourceAttestation !== true) return { ok: false as const, message: "Confirm that this entry is transcribed from an actual wet-lab observation and that the original source record is retained. This is an operator attestation, not instrument authentication." };
   if (!input.experimentId || !input.readout.trim() || !Number.isFinite(input.value) || !Number.isInteger(input.replicate) || input.replicate < 1) return { ok: false as const, message: "Provide a valid experiment, endpoint, numeric value and positive replicate number." };
   if (input.controlRole === "test_sample" && !input.compoundId && !input.sampleId?.trim()) return { ok: false as const, message: "A test sample needs a compound or sample ID." };
   const { data: experiment, error: experimentError } = await ctx.supabase.from("experiments").select("id,programme_id").eq("id", input.experimentId).eq("organisation_id", ctx.organisationId).maybeSingle();
@@ -105,7 +107,7 @@ export async function createAssayObservation(input: AssayObservationInput) {
     quality_flag: "unreviewed",
     evidence_class: "observed",
     provenance_type: "measured_wet_lab",
-    provenance_metadata: { source: "manual_entry", recordedAt: new Date().toISOString() }
+    provenance_metadata: { source: "manual_entry", operatorAttestation: true, attestationMeaning: "Operator attests transcription from an actual wet-lab record; instrument authenticity is not verified.", recordedAt: new Date().toISOString(), recordedBy: ctx.user.id }
   };
   const assayTable = ctx.supabase.from("assay_results") as unknown as { insert: (values: Record<string, unknown>) => { select: (columns: string) => { single: () => Promise<{ data: unknown; error: unknown }> } } };
   const { data, error } = await assayTable.insert(row).select("*").single();
@@ -139,6 +141,7 @@ export async function createAssayObservationsBatch(inputs: AssayObservationInput
   const ctx = await context();
   if ("error" in ctx) return { ok: false as const, message: ctx.error };
   if (!Array.isArray(inputs) || inputs.length === 0) return { ok: false as const, message: "Provide at least one observation." };
+  if (inputs.some(x => x.sourceAttestation !== true)) return { ok: false as const, message: "Every imported row requires explicit wet-lab source attestation. No observations were saved." };
   if (inputs.some(x => !x.experimentId || !x.readout?.trim() || !x.unit?.trim() || !Number.isFinite(x.value) || !Number.isInteger(x.replicate) || x.replicate < 1 || !["biological", "technical"].includes(x.replicateType))) {
     return { ok: false as const, message: "Every row must contain a valid experiment, endpoint, numeric value, unit and positive replicate number." };
   }
@@ -196,7 +199,7 @@ export async function createAssayObservationsBatch(inputs: AssayObservationInput
       well_id: input.wellId?.trim() || null,
       import_batch_id: input.importBatchId || null,
       is_synthetic: !!input.isSynthetic, interpretation: input.interpretation?.trim() || null,
-      quality_flag: "unreviewed", evidence_class: "observed", provenance_type: "measured_wet_lab", provenance_metadata: { source: input.isSynthetic ? "sandbox_demo_import" : "measured_import" }
+      quality_flag: "unreviewed", evidence_class: "observed", provenance_type: "measured_wet_lab", provenance_metadata: { source: "measured_import", operatorAttestation: input.sourceAttestation === true, attestationMeaning: "Operator attests rows represent actual wet-lab measurements and original source files are retained; instrument authenticity is not verified.", recordedAt: new Date().toISOString(), recordedBy: ctx.user.id }
     };
   });
   const assayTable = ctx.supabase.from("assay_results") as unknown as { insert: (values: Record<string, unknown>[]) => { select: (columns: string) => Promise<{data: unknown[] | null; error: unknown}> } };
