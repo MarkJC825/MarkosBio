@@ -5,7 +5,7 @@ export default function Loading() {
         <span className="workspace-route-loading-mark" aria-hidden="true" />
         <div>
           <strong>Opening research workspace</strong>
-          <p>Preparing this module. Your records remain محفوظ and available.</p>
+          <p>Preparing this module. Your records remain safe and available.</p>
         </div>
         <div className="workspace-route-loading-track"><span /></div>
       </div>
