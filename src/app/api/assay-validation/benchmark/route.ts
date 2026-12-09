@@ -18,7 +18,7 @@ export async function POST(request:Request){
   const {data:rows,error}=await supabase.from("assay_results").select("id,compound_id,concentration_numeric,concentration_unit,value_numeric,endpoint,provenance_type,is_excluded").eq("organisation_id",org).eq("experiment_id",body.experimentId).eq("is_excluded",false);
   if(error)return NextResponse.json({error:error.message},{status:500});
   const refs=new Map(body.referenceRecords.map(x=>[x.compoundId,x]));
-  const groups=new Map<string,typeof rows>();
+  const groups=new Map<string,NonNullable<typeof rows>>();
   for(const row of rows||[]){if(row.provenance_type==="measured_wet_lab"||!row.compound_id||!row.concentration_numeric||!refs.has(row.compound_id))continue;const key=[row.compound_id,row.endpoint,row.concentration_unit].join("|");groups.set(key,[...(groups.get(key)||[]),row]);}
   const benchmark=[];
   for(const [key,group] of groups){const points=group.map(x=>({concentration:Number(x.concentration_numeric),response:Number(x.value_numeric)}));try{const fit=fitFourPL(points);const reference=refs.get(String(group[0].compound_id))!;const unit=String(group[0].concentration_unit||"");const molar=fit.ec50*(unit==="µM"?1e-6:unit==="nM"?1e-9:unit==="mM"?1e-3:unit==="M"?1:NaN);if(!(molar>0))continue;const predictedPIC50=-Math.log10(molar);benchmark.push({group:key,compoundId:reference.compoundId,n:points.length,predictedPIC50,referencePIC50:reference.pIC50,errorPIC50:predictedPIC50-reference.pIC50,referenceSource:reference.source,referenceDOI:reference.doi||null,fit:{ec50:fit.ec50,hillSlope:fit.hillSlope,r2:fit.r2,ci95:[fit.ec50CiLow,fit.ec50CiHigh]}});}catch{}}
