@@ -357,9 +357,31 @@ export async function generateComputationalAssayObservations(input: {
         workspace_mode: "sandbox",
         assay_method_version_id: source.assay_method_version_id,
       }).select("id,organisation_id,programme_id,name,compound_id,target_id,sample_manifest,assay_method_version_id,workspace_mode").single();
-      if (twinError || !createdTwin) return { ok: false as const, message: "Could not create the linked sandbox twin. The live experiment was not modified. " + String(twinError?.message ?? "") };
-      simulationExperiment = createdTwin;
-      simulationManifest = twinManifest;
+
+      if (twinError || !createdTwin) {
+        // A second click/request may have created the twin after our initial
+        // lookup. The database unique index arbitrates that race; reuse its
+        // winner rather than creating a second experiment.
+        const isTwinConflict = String(twinError?.code ?? "") === "23505";
+        if (isTwinConflict) {
+          const { data: concurrentTwin, error: lookupError } = await db.from("experiments")
+            .select("id,organisation_id,programme_id,name,compound_id,target_id,sample_manifest,assay_method_version_id,workspace_mode")
+            .eq("organisation_id", ctx.organisationId).eq("workspace_mode", "sandbox")
+            .contains("sample_manifest", { simulationTwin: true, simulationTwinOf: source.id })
+            .order("created_at", { ascending: true }).limit(1).maybeSingle();
+          if (!lookupError && concurrentTwin) {
+            simulationExperiment = concurrentTwin;
+            simulationManifest = concurrentTwin.sample_manifest ?? {};
+          } else {
+            return { ok: false as const, message: "A sandbox twin was created by another request, but could not be reloaded. Retry the simulation; no live data was modified." };
+          }
+        } else {
+          return { ok: false as const, message: "Could not create the linked sandbox twin. The live experiment was not modified. " + String(twinError?.message ?? "") };
+        }
+      } else {
+        simulationExperiment = createdTwin;
+        simulationManifest = twinManifest;
+      }
     }
 
     const { data: sourceLayout } = await db.from("plate_layouts")
