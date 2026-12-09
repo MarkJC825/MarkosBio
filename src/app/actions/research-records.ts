@@ -16,7 +16,7 @@ const TABLES: Record<RegistryKey, { table: string; fields: Record<string, string
   },
   targets: {
     table: "targets",
-    fields: { programmeId: "programme_id", name: "preferred_name", gene: "gene_symbol", organism: "organism", taxonId: "taxon_id", uniprot: "uniprot_accession", targetClass: "target_class", proteinSequence: "protein_sequence", sequenceChecksum: "sequence_checksum", diseaseInvestigationId: "disease_investigation_id", structureAccession: "structure_accession", structureSource: "structure_source", structureVersion: "structure_version", rationale: "biological_rationale", evidenceStatus: "validation_status" },
+    fields: { programmeId: "programme_id", name: "preferred_name", variant: "variant_construct", gene: "gene_symbol", organism: "organism", taxonId: "taxon_id", uniprot: "uniprot_accession", targetClass: "target_class", proteinSequence: "protein_sequence", sequenceChecksum: "sequence_checksum", diseaseInvestigationId: "disease_investigation_id", structureAccession: "structure_accession", structureSource: "structure_source", structureVersion: "structure_version", rationale: "biological_rationale", evidenceStatus: "validation_status" },
     required: ["name", "organism"],
     path: "/targets",
   },
