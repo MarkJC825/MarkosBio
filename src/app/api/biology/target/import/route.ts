@@ -15,7 +15,6 @@ export async function POST(request:Request){
    if(!metaRes.ok||!fastaRes.ok)return NextResponse.json({error:"UniProtKB is temporarily unavailable."},{status:502});
    const meta=await metaRes.json();const fasta=await fastaRes.text();
    const gene=meta.genes?.[0]?.geneName?.value??meta.genes?.[0]?.orfNames?.[0]?.value??"";
-   const ref=Array.isArray(meta.uniProtKBCrossReferences)?null:null;
    const references=Array.isArray(meta.references)?meta.references:[];
    const primary=references.find((item:any)=>item?.citation?.doi||item?.citation?.citationCrossReferences?.some((x:any)=>x?.database==="PubMed"&&x?.id))??references[0];
    const citation=primary?.citation?{
@@ -50,14 +49,14 @@ export async function POST(request:Request){
    if(!pdbRes.ok)return NextResponse.json({error:"RCSB entry metadata was found, but PDB coordinate download failed."},{status:502});
    const pdb=await pdbRes.text();const entity=selected;
    const primaryCitation=entry.rcsb_primary_citation??{};
-   const citation=(primaryCitation.pdbx_database_id_doi||primaryCitation.pdbx_database_id_pub_med)?{
+   const citation=(primaryCitation.pdbx_database_id_DOI||primaryCitation.pdbx_database_id_PubMed)?{
     title:primaryCitation.title??null,
-    authors:Array.isArray(primaryCitation.rcsb_authors)?primaryCitation.rcsb_authors.join(", "):null,
-    journal:primaryCitation.pdbx_database_journal_abbrev??null,
+    authors:typeof primaryCitation.rcsb_authors==="string"?primaryCitation.rcsb_authors.replaceAll("|",", "):Array.isArray(primaryCitation.rcsb_authors)?primaryCitation.rcsb_authors.join(", "):null,
+    journal:primaryCitation.rcsb_journal_abbrev??primaryCitation.journal_abbrev??null,
     publicationYear:Number(primaryCitation.year)||null,
-    doi:primaryCitation.pdbx_database_id_doi??null,
-    pmid:primaryCitation.pdbx_database_id_pub_med?String(primaryCitation.pdbx_database_id_pub_med):null,
-    sourceUrl:primaryCitation.pdbx_database_id_doi?"https://doi.org/"+primaryCitation.pdbx_database_id_doi:primaryCitation.pdbx_database_id_pub_med?"https://pubmed.ncbi.nlm.nih.gov/"+primaryCitation.pdbx_database_id_pub_med+"/":null
+    doi:primaryCitation.pdbx_database_id_DOI??null,
+    pmid:primaryCitation.pdbx_database_id_PubMed?String(primaryCitation.pdbx_database_id_PubMed):null,
+    sourceUrl:primaryCitation.pdbx_database_id_DOI?"https://doi.org/"+primaryCitation.pdbx_database_id_DOI:primaryCitation.pdbx_database_id_PubMed?"https://pubmed.ncbi.nlm.nih.gov/"+primaryCitation.pdbx_database_id_PubMed+"/":null
    }:null;
    const organism=entity?.rcsb_entity_source_organism?.[0]?.ncbi_scientific_name??"";
    const taxonId=entity?.rcsb_entity_source_organism?.[0]?.ncbi_taxonomy_id?String(entity.rcsb_entity_source_organism[0].ncbi_taxonomy_id):"";
