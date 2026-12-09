@@ -16,12 +16,12 @@ import { assessTargetStructureCompatibility, extractPdbSeqres } from "@/lib/biol
 const Molecule3DViewer = dynamic(() => import("@/components/visualizers/Molecule3DViewer"), { ssr: false, loading: () => <div className="molecule-viewer-loading">Loading 3D protein structure…</div> });
 
 type Investigation = { id:string; name:string; disease:string; pathogen:string|null; pathogen_type:string; };
-type TargetRow = { id:string; preferred_name:string; gene_symbol:string|null; organism:string; taxon_id:string|null; uniprot_accession:string|null; target_class:string|null; protein_sequence:string|null; sequence_checksum:string|null; structure_accession:string|null; structure_source:string|null; structure_version:string|null; biological_rationale:string|null; validation_status:string; disease_investigation_id:string|null; };
+type TargetRow = { id:string; preferred_name:string; variant_construct?:string|null; gene_symbol:string|null; organism:string; taxon_id:string|null; uniprot_accession:string|null; target_class:string|null; protein_sequence:string|null; sequence_checksum:string|null; structure_accession:string|null; structure_source:string|null; structure_version:string|null; biological_rationale:string|null; validation_status:string; disease_investigation_id:string|null; };
 type BioRecord = { id:string; target_id:string|null; disease_investigation_id:string|null; record_type:string; label:string; accession:string|null; sha256:string; validation_method:string; validation_summary:Record<string,unknown>; content_text?:string; created_at:string; };
 type SequenceResult = { valid:boolean; header:string|null; sequence:string; length:number; ambiguousResidues:number; composition:Record<string,number>; sha256:string; validation:string; method:string; };
 type StructureResult = { valid:boolean; format:string; sha256:string; lineCount:number; atomRecords:number; hetatmRecords:number; chainCount:number; modelRecords:number; chains:{chain:string;residueCount:number;atomRecords:number;meanBFactor:number|null}[]; structure_suitability?:{header:string|null;experimental_method:string|null;resolution_angstrom:number|null;missing_residues:string[];hetero_residues:{residue_name:string;atom_count:number}[];co_crystallized_ligands:{residue_name:string;atom_count:number;common_name:string|null}[];cofactors:{residue_name:string;atom_count:number;common_name:string|null}[]}; warnings:string[]; limitations:string[]; method:string; };
-type TargetForm = { name:string; gene:string; organism:string; targetClass:string; rationale:string; uniprot:string; taxonId:string; };
-const emptyForm:TargetForm={name:"",gene:"",organism:"",targetClass:"protein",rationale:"",uniprot:"",taxonId:""};
+type TargetForm = { name:string; variant:string; gene:string; organism:string; targetClass:string; rationale:string; uniprot:string; taxonId:string; };
+const emptyForm:TargetForm={name:"",variant:"",gene:"",organism:"",targetClass:"protein",rationale:"",uniprot:"",taxonId:""};
 
 export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigationId?:string}) {
   const [investigations,setInvestigations]=useState<Investigation[]>([]);
@@ -31,6 +31,7 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
   const [records,setRecords]=useState<BioRecord[]>([]);
   const [form,setForm]=useState<TargetForm>(emptyForm);
   const [identifier,setIdentifier]=useState("");
+  const [primaryCitation,setPrimaryCitation]=useState<{title:string|null;authors:string|null;journal:string|null;publicationYear:number|null;doi:string|null;pmid:string|null;sourceUrl:string|null}|null>(null);
   const [sequence,setSequence]=useState("");
   const [sequenceResult,setSequenceResult]=useState<SequenceResult|null>(null);
   const [structureText,setStructureText]=useState("");
@@ -110,7 +111,16 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
       const data=await response.json();
       if(!response.ok)throw new Error(data.error??"Public database lookup failed.");
       setForm(p=>({...p,name:data.name??p.name,gene:data.gene??p.gene,organism:data.organism??p.organism,targetClass:data.targetClass??p.targetClass,uniprot:data.uniprot??p.uniprot,taxonId:data.taxonId??p.taxonId}));
-      if(data.sequence){setSequence(data.sequence);setSequenceResult(null);}
+      setPrimaryCitation(data.citation??null);
+      if(data.structureId){setStructureId(data.structureId);}
+      if(data.sequence){
+        setSequence(data.sequence);
+        setSequenceResult(null);
+        const validationResponse=await fetch("/api/biology/sequence/validate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sequence:data.sequence})});
+        const validationData=await validationResponse.json();
+        if(validationResponse.ok){setSequenceResult(validationData as SequenceResult);setNotice("Imported sequence passed format and alphabet checks. Confirm organism and target identity before saving.");}
+        else setNotice("Metadata imported, but sequence validation needs manual review: "+(validationData.error??"validation failed."));
+      }
       if(data.structureText){setStructureText(data.structureText);setStructureId(data.structureId??identifier.toUpperCase());setStructureResult(null);}
       setNotice(data.message??"Public database metadata imported. Review the source and editable fields before saving.");
     } catch(e) {setNotice(e instanceof Error?e.message:"Could not fetch target metadata.");}
@@ -137,7 +147,7 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
     if(!sequenceResult){setNotice("Validate the protein sequence before saving this target.");return;}
     setBusy(true);setNotice("");
     const targetPayload={
-      name:form.name,gene:form.gene,organism:form.organism,targetClass:form.targetClass,
+      name:form.name,variant:form.variant,gene:form.gene,organism:form.organism,targetClass:form.targetClass,
       rationale:form.rationale,uniprot:form.uniprot,taxonId:form.taxonId,
       diseaseInvestigationId:investigationId,proteinSequence:sequenceResult.sequence,sequenceChecksum:sequenceResult.sha256
     };
@@ -168,7 +178,7 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
   function openTargetForEditing(target:TargetRow) {
     setTargetId(target.id); setSavedTarget(target); setEditingTargetId(target.id);
     setSelection("activeTargetId",target.id);
-    setForm({name:target.preferred_name||"",gene:target.gene_symbol||"",organism:target.organism||"",targetClass:target.target_class||"protein",rationale:target.biological_rationale||"",uniprot:target.uniprot_accession||"",taxonId:target.taxon_id||""});
+    setForm({name:target.preferred_name||"",variant:target.variant_construct||"",gene:target.gene_symbol||"",organism:target.organism||"",targetClass:target.target_class||"protein",rationale:target.biological_rationale||"",uniprot:target.uniprot_accession||"",taxonId:target.taxon_id||""});
     if(target.protein_sequence){setSequence(target.protein_sequence);setSequenceResult({valid:true,header:null,sequence:target.protein_sequence,length:target.protein_sequence.length,ambiguousResidues:0,composition:{},sha256:target.sequence_checksum||"",validation:"Previously validated sequence; review before updating.",method:"Existing stored sequence"});}
     setNotice("Target opened. Review its saved metadata and sequence, then save changes.");
     window.scrollTo({top:0,behavior:"smooth"});
@@ -252,10 +262,11 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
           <label className="target-field">Target name *<input required value={form.name} onChange={e=>setForm(p=>({...p,name:e.target.value}))} placeholder="Protein or gene product name"/></label>
           <label className="target-field">Gene symbol<input value={form.gene} onChange={e=>setForm(p=>({...p,gene:e.target.value}))} placeholder="e.g. dhfr"/></label>
           <label className="target-field">Organism *<input required value={form.organism} onChange={e=>setForm(p=>({...p,organism:e.target.value}))} placeholder="Scientific organism name"/></label>
-          <label className="target-field">Target class<input value={form.targetClass} onChange={e=>setForm(p=>({...p,targetClass:e.target.value}))} placeholder="Enzyme, receptor, transporter…"/></label>
+          <label className="target-field">Variant / construct<input value={form.variant} onChange={e=>setForm(p=>({...p,variant:e.target.value}))} placeholder="e.g. Wild-type, C59R/S108N double mutant"/></label>\n          <label className="target-field">Target class<input value={form.targetClass} onChange={e=>setForm(p=>({...p,targetClass:e.target.value}))} placeholder="Enzyme, receptor, transporter…"/></label>
           <label className="target-field target-wide">Biological rationale<textarea rows={3} value={form.rationale} onChange={e=>setForm(p=>({...p,rationale:e.target.value}))} placeholder="Describe the target hypothesis and supporting evidence."/></label>
         </div>
-        <details className="target-advanced" open={advanced} onToggle={e=>setAdvanced((e.target as HTMLDetailsElement).open)}><summary>Advanced metadata</summary><div className="target-fields"><label className="target-field">UniProt accession<input value={form.uniprot} onChange={e=>setForm(p=>({...p,uniprot:e.target.value}))}/></label><label className="target-field">NCBI Taxonomy ID<input value={form.taxonId} onChange={e=>setForm(p=>({...p,taxonId:e.target.value}))}/></label></div></details>
+        <details className="target-advanced" open={advanced} onToggle={e=>setAdvanced((e.target as HTMLDetailsElement).open)}><summary>Advanced metadata</summary><div className="target-fields">{primaryCitation&&<div className="target-result-card"><b>Primary reference detected · will link when target is saved</b><p>{primaryCitation.title??"Publication title unavailable"}</p><small>{primaryCitation.authors??"Authors unavailable"} {primaryCitation.publicationYear??""} · {primaryCitation.journal??""}</small><p>{primaryCitation.doi?"DOI: "+primaryCitation.doi:primaryCitation.pmid?"PMID: "+primaryCitation.pmid:"Citation metadata detected"}</p></div>}
+          <label className="target-field">UniProt accession<input value={form.uniprot} onChange={e=>setForm(p=>({...p,uniprot:e.target.value}))}/></label><label className="target-field">NCBI Taxonomy ID<input value={form.taxonId} onChange={e=>setForm(p=>({...p,taxonId:e.target.value}))}/></label></div></details>
         <div className="target-panel-subheading"><Dna size={16}/><div><b>Sequence validation</b><small>Sequence is stored on the target and as a linked biological evidence record.</small></div></div>
         <label className="target-field">Protein sequence (FASTA or amino-acid letters)<textarea className="target-sequence-input" rows={7} value={sequence} onChange={e=>{setSequence(e.target.value);setSequenceResult(null);}} spellCheck={false} placeholder={">Protein name | organism | accession\nMKK..."} /></label>
         <div className="target-actions"><button type="button" className="target-secondary" disabled={busy||!sequence.trim()} onClick={validateSequence}><FileCheck2 size={14}/> {busy?"Validating…":"Validate sequence"}</button><button className="workspace-primary" type="submit" disabled={busy||!sequenceResult||!form.name.trim()||!form.organism.trim()||!investigationId}>Save target & attach sequence <ArrowRight size={14}/></button></div>
