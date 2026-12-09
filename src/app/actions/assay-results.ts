@@ -227,7 +227,7 @@ export async function generateComputationalAssayObservations(input: {
   if (!endpointKey || !endpointUnit) return { ok: false as const, message: "Set the assay endpoint and response unit in Plate Layout, then save the layout." };
   let endpointLabel = endpointKey;
   if (experiment.assay_method_version_id) {
-    const { data: method, error: methodError } = await ctx.supabase.from("assay_method_versions")
+    const { data: method, error: methodError } = await (ctx.supabase as any).from("assay_method_versions")
       .select("endpoint_definitions").eq("id", experiment.assay_method_version_id).eq("organisation_id", ctx.organisationId).maybeSingle();
     if (methodError || !method) return { ok: false as const, message: "The linked assay method version could not be loaded." };
     const definitions = Array.isArray(method.endpoint_definitions) ? method.endpoint_definitions as Array<{key?:string;label?:string}> : [];
