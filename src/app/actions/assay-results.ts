@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { generateGeneralizedObservations, type GeneralizedSimulationConfig, type SimulationEvidence, type SimulationProvenance, type SimulationAssignment } from "@/lib/simulation-engine";
 
 export type AssayObservationInput = {
@@ -234,7 +235,26 @@ export async function generateComputationalAssayObservations(input: {
 }) {
   const ctx = await context();
   if ("error" in ctx) return { ok: false as const, message: ctx.error };
-  const db = ctx.supabase as any;
+
+  // This operation intentionally crosses from a live source experiment into its
+  // sandbox twin. The normal client is correctly restricted to one workspace at
+  // a time, so use a server-only service client after re-checking the caller's
+  // organisation role. Never expose this client or its key to the browser.
+  const { data: membership, error: membershipError } = await ctx.supabase
+    .from("organisation_memberships").select("role")
+    .eq("organisation_id", ctx.organisationId).eq("user_id", ctx.user.id).maybeSingle();
+  const allowedRoles = ["owner", "admin", "principal_investigator", "researcher"];
+  if (membershipError || !membership || !allowedRoles.includes(String(membership.role))) {
+    return { ok: false as const, message: "Your workspace role does not permit computational assay simulations." };
+  }
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceRoleKey) {
+    return { ok: false as const, message: "Sandbox simulation persistence is not configured on the server. Ask an administrator to configure the Supabase service role." };
+  }
+  const db = createSupabaseClient(supabaseUrl, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false }
+  }) as any;
   const { data: source, error } = await db.from("experiments")
     .select("id,organisation_id,programme_id,name,experiment_type,protocol_name,protocol_version,protocol_reference,biological_system,controls,conditions,replicate_design,status,created_by,compound_id,target_id,sample_manifest,assay_method_version_id,workspace_mode")
     .eq("id", input.experimentId).eq("organisation_id", ctx.organisationId).maybeSingle();
