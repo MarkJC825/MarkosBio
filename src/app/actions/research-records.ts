@@ -355,3 +355,39 @@ export async function deleteResearchRecord(key: RegistryKey, id: string) {
   for (const path of DELETE_REVALIDATION_PATHS) revalidatePath(path);
   return { ok: true as const, message: "Record deleted." };
 }
+
+
+export async function attachTargetPrimaryCitation(input: {
+  targetId: string;
+  title: string;
+  authors?: string | null;
+  journal?: string | null;
+  publicationYear?: number | null;
+  doi?: string | null;
+  pmid?: string | null;
+  sourceUrl?: string | null;
+  metadata?: Record<string, unknown>;
+}) {
+  const context = await getWorkspaceContext();
+  if ("error" in context) return { ok: false as const, message: context.error };
+  if (!input.targetId || !input.title?.trim() || (!input.doi?.trim() && !input.pmid?.trim()))
+    return { ok: false as const, message: "A target, citation title and DOI or PMID are required." };
+  const { data: target, error: targetError } = await context.supabase.from("targets")
+    .select("id").eq("id", input.targetId).eq("organisation_id", context.organisationId).maybeSingle();
+  if (targetError || !target) return { ok: false as const, message: "Target not found in this research organisation." };
+  const { data, error } = await (context.supabase as any).rpc("attach_target_primary_citation", {
+    p_target_id: input.targetId,
+    p_title: input.title.trim(),
+    p_authors: input.authors ?? null,
+    p_journal: input.journal ?? null,
+    p_publication_year: input.publicationYear ?? null,
+    p_doi: input.doi ?? null,
+    p_pmid: input.pmid ?? null,
+    p_source_url: input.sourceUrl ?? null,
+    p_metadata: input.metadata ?? {},
+  });
+  if (error) return { ok: false as const, message: "Target and sequence were saved, but the primary citation could not be linked. Retry citation attachment: " + error.message };
+  revalidatePath("/targets");
+  revalidatePath("/biological-intelligence");
+  return { ok: true as const, literatureSourceId: data as string };
+}
