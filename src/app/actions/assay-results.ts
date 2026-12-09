@@ -296,6 +296,18 @@ export async function generateComputationalAssayObservations(input: {
 
   const endpoint = input.config.endpoint.trim();
   const responseUnit = input.config.responseUnit.trim();
+
+  // A reproducibility seed identifies one deterministic simulation run.
+  // Refuse to append the same run repeatedly to the same sandbox twin.
+  const { data: priorSeedRows, error: priorSeedError } = await db.from("assay_results")
+    .select("id")
+    .eq("organisation_id", ctx.organisationId)
+    .eq("experiment_id", source.id)
+    .contains("provenance_metadata", { simulationManifest: { seed: input.config.seed } })
+    .limit(1);
+  if (priorSeedError) return { ok: false as const, message: "Could not verify whether this simulation seed has already been used. No observations were saved." };
+  if (priorSeedRows?.length) return { ok: false as const, message: "This reproducibility seed has already been used for this experiment. Change the seed to create a distinct run; the existing observations were left unchanged." };
+
   if (!endpoint || !responseUnit) return { ok: false as const, message: "Endpoint and response unit are required." };
   if (source.assay_method_version_id) {
     const { data: method, error: methodError } = await db.from("assay_method_versions")
@@ -461,8 +473,8 @@ export async function generateComputationalAssayObservations(input: {
   if (!assignments.length) {
     const concentrations = input.fallbackConcentrations ?? [];
     const replicates = input.fallbackReplicates ?? 3;
-    if (!concentrations.length || !Number.isInteger(replicates) || replicates < 1 || concentrations.length * replicates > 96) {
-      return { ok: false as const, message: "The linked sandbox twin has no usable saved plate assignments. Save a plate layout or provide a valid dilution series." };
+    if (!concentrations.length || concentrations.length > 9 || !Number.isInteger(replicates) || replicates < 1 || replicates > 3 || concentrations.length * replicates > 27) {
+      return { ok: false as const, message: "A simulation run is limited to 9 concentrations × 3 technical replicates (27 observations). Reduce the dilution series or replicates before running." };
     }
     const rows = "ABCDEFGH";
     assignments = Array.from({ length: concentrations.length * replicates }, (_, i) => ({
