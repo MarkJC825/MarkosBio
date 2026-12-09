@@ -15,10 +15,22 @@ export async function POST(request:Request){
    if(!metaRes.ok||!fastaRes.ok)return NextResponse.json({error:"UniProtKB is temporarily unavailable."},{status:502});
    const meta=await metaRes.json();const fasta=await fastaRes.text();
    const gene=meta.genes?.[0]?.geneName?.value??meta.genes?.[0]?.orfNames?.[0]?.value??"";
+   const ref=Array.isArray(meta.uniProtKBCrossReferences)?null:null;
+   const references=Array.isArray(meta.references)?meta.references:[];
+   const primary=references.find((item:any)=>item?.citation?.doi||item?.citation?.citationCrossReferences?.some((x:any)=>x?.database==="PubMed"&&x?.id))??references[0];
+   const citation=primary?.citation?{
+    title:primary.citation.title??null,
+    authors:Array.isArray(primary.citation.authors)?primary.citation.authors.map((x:any)=>typeof x==="string"?x:x?.name).filter(Boolean).join(", "):null,
+    journal:primary.citation.journal??null,
+    publicationYear:Number.parseInt(String(primary.citation.publicationDate??"").slice(0,4),10)||null,
+    doi:primary.citation.doi??null,
+    pmid:primary.citation.citationCrossReferences?.find((x:any)=>x?.database==="PubMed")?.id??null,
+    sourceUrl:primary.citation.doi?"https://doi.org/"+primary.citation.doi:primary.citation.citationCrossReferences?.find((x:any)=>x?.database==="PubMed")?.id?"https://pubmed.ncbi.nlm.nih.gov/"+primary.citation.citationCrossReferences.find((x:any)=>x?.database==="PubMed").id+"/":null
+   }:null;
    const organism=meta.organism?.scientificName??"";
    const taxonId=meta.organism?.taxonId?String(meta.organism.taxonId):"";
    const proteinName=meta.proteinDescription?.recommendedName?.fullName?.value??meta.proteinDescription?.submissionNames?.[0]?.fullName?.value??meta.uniProtkbId??id;
-   return NextResponse.json({source:"UniProtKB",sourceUrl:"https://www.uniprot.org/uniprotkb/"+encodeURIComponent(id),uniprot:id,name:proteinName,gene,organism,taxonId,targetClass:"protein",sequence:fasta,message:"UniProtKB metadata and FASTA sequence retrieved. Validate the sequence before saving."});
+   return NextResponse.json({source:"UniProtKB",sourceUrl:"https://www.uniprot.org/uniprotkb/"+encodeURIComponent(id),uniprot:id,name:proteinName,gene,organism,taxonId,targetClass:"protein",sequence:fasta,citation,message:"UniProtKB metadata and FASTA sequence retrieved. Sequence format validation is run automatically; confirm the biological identity before saving."});
   }catch{return NextResponse.json({error:"Could not reach UniProtKB. Retry later or paste a FASTA sequence manually."},{status:502})}
  }
  if(PDB.test(id)){
@@ -37,6 +49,16 @@ export async function POST(request:Request){
    const pdbRes=await fetch("https://files.rcsb.org/download/"+pdbId+".pdb",{cache:"no-store",signal:AbortSignal.timeout(20000)});
    if(!pdbRes.ok)return NextResponse.json({error:"RCSB entry metadata was found, but PDB coordinate download failed."},{status:502});
    const pdb=await pdbRes.text();const entity=selected;
+   const primaryCitation=entry.rcsb_primary_citation??{};
+   const citation=(primaryCitation.pdbx_database_id_doi||primaryCitation.pdbx_database_id_pub_med)?{
+    title:primaryCitation.title??null,
+    authors:Array.isArray(primaryCitation.rcsb_authors)?primaryCitation.rcsb_authors.join(", "):null,
+    journal:primaryCitation.pdbx_database_journal_abbrev??null,
+    publicationYear:Number(primaryCitation.year)||null,
+    doi:primaryCitation.pdbx_database_id_doi??null,
+    pmid:primaryCitation.pdbx_database_id_pub_med?String(primaryCitation.pdbx_database_id_pub_med):null,
+    sourceUrl:primaryCitation.pdbx_database_id_doi?"https://doi.org/"+primaryCitation.pdbx_database_id_doi:primaryCitation.pdbx_database_id_pub_med?"https://pubmed.ncbi.nlm.nih.gov/"+primaryCitation.pdbx_database_id_pub_med+"/":null
+   }:null;
    const organism=entity?.rcsb_entity_source_organism?.[0]?.ncbi_scientific_name??"";
    const taxonId=entity?.rcsb_entity_source_organism?.[0]?.ncbi_taxonomy_id?String(entity.rcsb_entity_source_organism[0].ncbi_taxonomy_id):"";
    const sequence=entity?.entity_poly?.pdbx_seq_one_letter_code_can??"";
