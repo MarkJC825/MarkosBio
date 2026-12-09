@@ -41,10 +41,43 @@ async function context() {
 export async function listAssayExperiments() {
   const ctx = await context();
   if ("error" in ctx) return { ok: false as const, message: ctx.error, records: [] };
-  const { data, error } = await ctx.supabase.from("experiments").select("id,programme_id,name,compound_id,target_id,sample_manifest")
+  const { data, error } = await ctx.supabase.from("experiments").select("id,programme_id,name,compound_id,target_id,sample_manifest,created_at")
     .eq("organisation_id", ctx.organisationId).order("created_at", { ascending: false });
   if (error) return { ok: false as const, message: "Could not load experiments across this workspace.", records: [] };
-  return { ok: true as const, records: (data ?? []) as unknown as Record<string, unknown>[] };
+
+  // Show only one linked sandbox twin per original live experiment. Older
+  // releases could create nested/duplicate twins; resolve each twin to its
+  // root live experiment and keep the oldest twin as the canonical record.
+  const rows = (data ?? []) as unknown as Array<Record<string, unknown>>;
+  const byId = new Map(rows.map(row => [String(row.id), row]));
+  const oldestFirst = [...rows].sort((a, b) =>
+    Date.parse(String(a.created_at ?? "")) - Date.parse(String(b.created_at ?? ""))
+  );
+  const seenTwinRoots = new Set<string>();
+  const visible = oldestFirst.filter(row => {
+    const manifest = row.sample_manifest && typeof row.sample_manifest === "object"
+      ? row.sample_manifest as Record<string, unknown> : {};
+    if (manifest.simulationTwin !== true || !manifest.simulationTwinOf) return true;
+
+    let rootId = String(manifest.simulationTwinOf);
+    const visited = new Set<string>([String(row.id)]);
+    let ancestor = byId.get(rootId);
+    while (ancestor && !visited.has(rootId)) {
+      visited.add(rootId);
+      const ancestorManifest = ancestor.sample_manifest && typeof ancestor.sample_manifest === "object"
+        ? ancestor.sample_manifest as Record<string, unknown> : {};
+      if (ancestorManifest.simulationTwin !== true || !ancestorManifest.simulationTwinOf) break;
+      rootId = String(ancestorManifest.simulationTwinOf);
+      ancestor = byId.get(rootId);
+    }
+    if (seenTwinRoots.has(rootId)) return false;
+    seenTwinRoots.add(rootId);
+    return true;
+  });
+  visible.sort((a, b) =>
+    Date.parse(String(b.created_at ?? "")) - Date.parse(String(a.created_at ?? ""))
+  );
+  return { ok: true as const, records: visible };
 }
 
 export async function listAssayObservations() {
@@ -288,7 +321,8 @@ export async function generateComputationalAssayObservations(input: {
     const { data: existingTwin } = await db.from("experiments")
       .select("id,organisation_id,programme_id,name,compound_id,target_id,sample_manifest,assay_method_version_id,workspace_mode")
       .eq("organisation_id", ctx.organisationId).eq("workspace_mode", "sandbox")
-      .contains("sample_manifest", { simulationTwinOf: source.id }).maybeSingle();
+      .contains("sample_manifest", { simulationTwinOf: source.id })
+      .order("created_at", { ascending: true }).limit(1).maybeSingle();
     if (existingTwin) {
       simulationExperiment = existingTwin;
       simulationManifest = existingTwin.sample_manifest ?? {};
