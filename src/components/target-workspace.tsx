@@ -6,7 +6,7 @@ import Link from "next/link";
 import { ArrowRight, CheckCircle2, Circle, Database, Dna, FileCheck2, FlaskConical, FolderOpen, LoaderCircle, Search, ShieldAlert, UploadCloud } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-modules";
 import "./target-workspace.css";
-import { createResearchRecord, listResearchRecords, updateResearchRecord, deleteResearchRecord } from "@/app/actions/research-records";
+import { createResearchRecord, listResearchRecords, updateResearchRecord, deleteResearchRecord, attachTargetPrimaryCitation } from "@/app/actions/research-records";
 import { listDiseaseInvestigations } from "@/app/actions/disease-investigations";
 import { getActiveProgrammePreference } from "@/app/actions/workspace-preferences";
 import { createBiologicalRecord, updateBiologicalRecord, listBiologicalRecords, deleteBiologicalRecord } from "@/app/actions/biological-records";
@@ -168,10 +168,19 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
       ? await updateBiologicalRecord(sequenceRecord.id, sequenceInput)
       : await createBiologicalRecord(sequenceInput);
     if(!saved.ok){setNotice("Target saved, but the sequence evidence record could not be attached: "+(saved.message??"retry from the record"));await refresh();setBusy(false);return;}
-    const wasEditing = Boolean(editingTargetId);
-    setNotice(wasEditing ? "Target metadata and sequence updated." : "New target saved separately and linked to the disease investigation. You can now add another target.");
+    if(primaryCitation?.title&&(primaryCitation.doi||primaryCitation.pmid)){
+      const citationSaved=await attachTargetPrimaryCitation({
+        targetId:target.id,title:primaryCitation.title,authors:primaryCitation.authors,
+        journal:primaryCitation.journal,publicationYear:primaryCitation.publicationYear,
+        doi:primaryCitation.doi,pmid:primaryCitation.pmid,sourceUrl:primaryCitation.sourceUrl??undefined,
+        metadata:{source:form.uniprot?"UniProtKB":"RCSB PDB",accession:form.uniprot||structureId||identifier}
+      });
+      if(!citationSaved.ok){setNotice("Target and sequence saved. Primary citation linking needs retry: "+citationSaved.message);await refresh();setBusy(false);return;}
+    }
+    const wasEditing = Boolean(editingTargetId);\n    const citationLinked=Boolean(primaryCitation?.title&&(primaryCitation.doi||primaryCitation.pmid));
+    setNotice((wasEditing ? "Target metadata and sequence updated." : "New target saved separately and linked to the disease investigation.")+(citationLinked?" Primary database citation was linked to the target.":""));
     setEditingTargetId(null);
-    setForm(emptyForm);setSequence("");setSequenceResult(null);
+    setForm(emptyForm);setSequence("");setSequenceResult(null);setPrimaryCitation(null);
     await refresh();setBusy(false);
   }
 
