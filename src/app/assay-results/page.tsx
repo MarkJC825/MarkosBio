@@ -117,7 +117,7 @@ export default function AssayResults(){
    <label>Or paste CSV data<textarea rows={7} value={csvImport} onChange={e=>parseAndValidateCsv(e.target.value)} placeholder="experiment,endpoint,value,unit,replicate,control_role,concentration,concentration_unit,compound,target,sample_id,conditions,raw_data_reference,interpretation,well,replicate_type"/></label>
    <div className="assay-csv-status"><b>{csvIsIllustrative?"Illustrative sample · not importable":csvPreview.length+" validated observations"}</b><span>No observation-count limit is imposed. Synthetic example data cannot be saved as experimental observations.</span></div>
    <button className="assay-submit" type="button" onClick={()=>void importCsv()} disabled={busy||!csvPreview.length||csvIsIllustrative}>{busy?"Importing…":"Import validated observations"}</button>
-  </div>:null}
+  </div>}
   {error&&<p className="assay-error"><AlertTriangle size={14}/>{error}</p>}{notice&&<p className="assay-notice"><CheckCircle2 size={14}/>{notice}</p>}
  </section>
  <section className="assay-panel"><div className="assay-panel-title"><FileSpreadsheet size={18}/><div><h2>Observation register</h2><p>{records.length} observations saved in the MARKOS BIO database</p></div></div>
