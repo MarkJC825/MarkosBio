@@ -103,7 +103,9 @@ export async function createAssayObservation(input: AssayObservationInput) {
     raw_data_reference: input.rawDataReference?.trim() || null,
     interpretation: input.interpretation?.trim() || null,
     quality_flag: "unreviewed",
-    evidence_class: "observed"
+    evidence_class: "observed",
+    provenance_type: "measured_wet_lab",
+    provenance_metadata: { source: "manual_entry", recordedAt: new Date().toISOString() }
   };
   const assayTable = ctx.supabase.from("assay_results") as unknown as { insert: (values: Record<string, unknown>) => { select: (columns: string) => { single: () => Promise<{ data: unknown; error: unknown }> } } };
   const { data, error } = await assayTable.insert(row).select("*").single();
@@ -194,7 +196,7 @@ export async function createAssayObservationsBatch(inputs: AssayObservationInput
       well_id: input.wellId?.trim() || null,
       import_batch_id: input.importBatchId || null,
       is_synthetic: !!input.isSynthetic, interpretation: input.interpretation?.trim() || null,
-      quality_flag: "unreviewed", evidence_class: "observed"
+      quality_flag: "unreviewed", evidence_class: "observed", provenance_type: "measured_wet_lab", provenance_metadata: { source: input.isSynthetic ? "sandbox_demo_import" : "measured_import" }
     };
   });
   const assayTable = ctx.supabase.from("assay_results") as unknown as { insert: (values: Record<string, unknown>[]) => { select: (columns: string) => Promise<{data: unknown[] | null; error: unknown}> } };
@@ -240,7 +242,7 @@ export async function generateComputationalAssayObservations(input: {
     raw_data_reference: w.provenance.evidence && Array.isArray(w.provenance.evidence) ? "Public evidence sources listed in provenance metadata" : "Parametric what-if model",
     interpretation: "Computational prediction only. Not a wet-lab measurement.",
     quality_flag: "unreviewed", evidence_class: "derived", provenance_type: input.provenanceType,
-    provenance_metadata: w.provenance, is_synthetic: true, well_id: w.wellId
+    provenance_metadata: w.provenance, is_synthetic: false, well_id: w.wellId
   }));
   const table = ctx.supabase.from("assay_results") as unknown as { insert: (values: Record<string, unknown>[]) => { select: (columns: string) => Promise<{ data: unknown[] | null; error: unknown }> } };
   const saved = await table.insert(rows).select("*");
