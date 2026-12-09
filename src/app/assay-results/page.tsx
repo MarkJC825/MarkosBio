@@ -99,7 +99,7 @@ export default function AssayResults(){
   </form>:<div className="assay-csv-entry">
    <p className="assay-csv-intro">Upload a plate export or paste CSV data. The file is validated immediately; manual entry is not required.</p>
    <div className="assay-file-label"><label>Choose CSV file<input type="file" accept=".csv,text/csv" onChange={async e=>{const file=e.target.files?.[0];if(file)parseAndValidateCsv(await file.text());}}/></label><button type="button" className="assay-sample-button" onClick={loadSamplePlateDataset} disabled={!experiments.length}>Preview illustrative sample</button></div>
-   <label>Or paste CSV data<textarea rows={7} value={csvImport} onChange={e=>parseAndValidateCsv(e.target.value)} placeholder="experiment,endpoint,value,unit,replicate,control_role,concentration,concentration_unit,compound,target,sample_id,conditions,raw_data_reference,interpretation"/></label>
+   <label>Or paste CSV data<textarea rows={7} value={csvImport} onChange={e=>parseAndValidateCsv(e.target.value)} placeholder="experiment,endpoint,value,unit,replicate,control_role,concentration,concentration_unit,compound,target,sample_id,conditions,raw_data_reference,interpretation,well,replicate_type"/></label>
    <div className="assay-csv-status"><b>{csvIsIllustrative?"Illustrative sample · not importable":csvPreview.length+" validated observations"}</b><span>No observation-count limit is imposed. Synthetic example data cannot be saved as experimental observations.</span></div>
    <button className="assay-submit" type="button" onClick={()=>void importCsv()} disabled={busy||!csvPreview.length||csvIsIllustrative}>{busy?"Importing…":"Import validated observations"}</button>
   </div>}
