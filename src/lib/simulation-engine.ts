@@ -104,7 +104,8 @@ function normalizedResponse(x: number, config: GeneralizedSimulationConfig): num
   const ratio = x / config.potency;
   if (config.model === "one_site_binding") {
     const occupancy = x / (config.potency + x);
-    return config.bottom + (config.top - config.bottom) * occupancy;
+    const fraction = config.direction === "stimulatory" ? occupancy : 1 - occupancy;
+    return config.bottom + (config.top - config.bottom) * fraction;
   }
 
   const midpoint = config.model === "michaelis_menten_ki"
