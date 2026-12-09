@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {fitFourPL} from "../dose-response.ts";
+import {fitFourPL} from "./dose-response.ts";
 const concentrations=[0.001,0.003,0.01,0.03,0.1,0.3,1,3,10];
 const expected=(x)=>5+90/(1+Math.pow(0.02/x,1.25));
 const points=concentrations.flatMap(x=>[0,1,2].map(rep=>({concentration:x,response:expected(x)+[0.08,-0.06,-0.02][rep]})));
