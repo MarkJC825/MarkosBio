@@ -19,11 +19,17 @@ async function context() {
 export async function listDoseResponseCurves(experimentId?: string) {
   const ctx = await context();
   if ("error" in ctx) return { ok: false as const, message: ctx.error, records: [] };
-  let query = ctx.supabase.from("dose_response_curves").select("*")
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceRoleKey) return { ok: false as const, message: "Secure saved-curve retrieval is not configured on the server.", records: [] };
+  // Authenticated organisation membership is checked above. Bypass workspace-mode RLS
+  // so sandbox twins are included, while retaining the exact experiment filter.
+  const adminDb = createSupabaseClient(url, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  let query = adminDb.from("dose_response_curves").select("*")
     .eq("organisation_id", ctx.organisationId).order("created_at", { ascending: false }).limit(200);
   if (experimentId) query = query.eq("experiment_id", experimentId);
   const { data, error } = await query;
-  if (error) return { ok: false as const, message: "Could not load saved dose-response curves.", records: [] };
+  if (error) return { ok: false as const, message: "Could not load saved dose-response curves: " + error.message, records: [] };
   return { ok: true as const, records: data ?? [] };
 }
 
