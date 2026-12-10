@@ -95,15 +95,35 @@ export default function CandidateDossier() {
     if (["target", "biological_target", "biological_targets"].includes(String(r.source_type).toLowerCase())) targetIds.add(r.source_id);
     if (["target", "biological_target", "biological_targets"].includes(String(r.target_type).toLowerCase())) targetIds.add(r.target_id);
   });
+  const scientificCandidates: Row[] = scoped("scientificCandidates").filter((candidate: Row) => candidate.source_compound_id === selected?.id);
+  scientificCandidates.forEach((candidate: Row) => { if (candidate.target_id) targetIds.add(candidate.target_id); });
   const targets: Row[] = scoped("targets").filter((t: Row) => targetIds.has(t.id));
+  const biologicalTargetLinks: Row[] = (data?.scientificEvidenceLinks ?? []).filter((link: Row) =>
+    (link.source_type === "compound" && link.source_id === selected?.id && link.target_type === "biological_target")
+    || (link.target_type === "compound" && link.target_id === selected?.id && link.source_type === "biological_target"));
+  const biologicalTargetIds = new Set<string>(biologicalTargetLinks.map((link: Row) =>
+    link.source_type === "biological_target" ? link.source_id : link.target_id));
+  const biologicalTargets: Row[] = scoped("biologicalTargets").filter((target: Row) => biologicalTargetIds.has(target.id));
+  biologicalTargets.forEach((target: Row) => { if (target.legacy_target_id) targetIds.add(target.legacy_target_id); });
+  const targetRegister: Row[] = [
+    ...targets,
+    ...biologicalTargets.filter((target: Row) => !targets.some((t: Row) => t.id === target.legacy_target_id))
+      .map((target: Row) => ({ ...target, id: "biological:" + target.id,
+        preferred_name: target.target_classification ?? "Biological target hypothesis",
+        biological_rationale: target.therapeutic_rationale ?? target.genetic_evidence ?? target.functional_evidence ?? "Rationale not supplied",
+        gene_symbol: target.gene_id ?? "", organism: "", uniprot_accession: target.protein_id ?? "",
+        protein_sequence: null, variant_construct: null, biological_target_id: target.id })),
+  ];
   const protocols: Row[] = scoped("protocols").filter((p: Row) => dossierExperiments.some((e: Row) => e.protocol_record_id === p.id
     || (e.protocol_reference && e.protocol_reference === p.protocol_reference)));
   const literatureLinks: Row[] = (data?.literatureSourceLinks ?? []).filter((l: Row) =>
     (l.entity_type === "compound" && l.entity_id === selected?.id)
     || (l.entity_type === "target" && targets.some((t: Row) => t.id === l.entity_id))
     || (l.entity_type === "experiment" && experimentIds.has(l.entity_id))
+    || (l.entity_type === "biological_target" && biologicalTargetIds.has(l.entity_id))
     || (l.entity_type === "protocol" && protocols.some((p: Row) => p.id === l.entity_id)));
-  const linkedLiterature: Row[] = (data?.literatureSources ?? []).filter((l: Row) => literatureLinks.some((x: Row) => x.literature_source_id === l.id));
+  const protocolLiteratureIds = new Set<string>(protocols.flatMap((protocol: Row) => Array.isArray(protocol.literature_source_ids) ? protocol.literature_source_ids : []));
+  const linkedLiterature: Row[] = (data?.literatureSources ?? []).filter((l: Row) => literatureLinks.some((x: Row) => x.literature_source_id === l.id) || protocolLiteratureIds.has(l.id));
   const manifestEvidence = [
     ...observations.flatMap((o: Row) => Array.isArray(manifestOf(o).evidence) ? manifestOf(o).evidence : []),
     ...dossierExperiments.flatMap((e: Row) => Array.isArray(manifestOf(e).evidence) ? manifestOf(e).evidence : []),
@@ -116,12 +136,12 @@ export default function CandidateDossier() {
     new Date(b.decided_at ?? b.created_at ?? 0).getTime() - new Date(a.decided_at ?? a.created_at ?? 0).getTime());
   const latestGate = stageGates[0];
   const experimentFor = (id: string) => dossierExperiments.find((e: Row) => e.id === id);
-  const targetFor = (id?: string) => targets.find((t: Row) => t.id === id);
+  const targetFor = (id?: string) => targetRegister.find((t: Row) => t.id === id) ?? targets.find((t: Row) => t.id === id);
   const seedFor = (r: Row) => manifestOf(r).seed ?? r.diagnostics?.seed ?? r.fit_parameters?.seed ?? "—";
   const exportDossier = () => {
     if (!selected) return;
-    const payload = { generatedAt: new Date().toISOString(), compound: selected, programme, targets, experiments: dossierExperiments,
-      observations, curves, dockingRuns: screening, relationships, bibliography, latestStageGate: latestGate,
+    const payload = { generatedAt: new Date().toISOString(), compound: selected, programme, targets: targetRegister, experiments: dossierExperiments,
+      observations, curves, dockingRuns: screening, relationships: [...relationships, ...biologicalTargetLinks], bibliography, latestStageGate: latestGate,
       limitations: ["Simulated observations are not wet-lab measurements.", "Docking scores are model-dependent and do not establish binding affinity.",
         "Potency estimates require fit diagnostics and source-data review.", "This dossier does not establish clinical efficacy or regulatory validation."] };
     const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
@@ -146,14 +166,14 @@ export default function CandidateDossier() {
           <div className="dossier-tags"><span>{selected.molecular_formula ?? "Formula unavailable"}</span><span>{selected.molecular_weight != null ? Number(selected.molecular_weight).toFixed(2) + " g/mol" : "Molecular weight unavailable"}</span>
             <span>{selected.inchikey ?? "InChIKey unavailable"}</span><span>In Silico Validated · Awaiting Wet-Lab Confirmation</span></div>
           <p className="dossier-source">Source: {selected.source_type ?? "Compound registry"} · {selected.source_reference ?? "External identifier unavailable"} {sourceLink(selected) && <a href={sourceLink(selected)} target="_blank" rel="noreferrer">Open source record</a>}</p>
-          <div className="dossier-metrics">{[["Targets", targets.length], ["Literature citations", bibliography.length], ["Experiments", dossierExperiments.length],
-            ["Saved 4PL curves", curves.length], ["Docking runs", screening.length], ["Evidence links", relationships.length]].map(([label, value]) =>
+          <div className="dossier-metrics">{[["Targets", targetRegister.length], ["Literature citations", bibliography.length], ["Experiments", dossierExperiments.length],
+            ["Saved 4PL curves", curves.length], ["Docking runs", screening.length], ["Evidence links", relationships.length + biologicalTargetLinks.length]].map(([label, value]) =>
             <article key={String(label)}><small>{label}</small><b>{value}</b></article>)}</div>
         </section>
 
         <section className="dossier-section dossier-full"><small>SECTION 2 · TARGET & STRUCTURAL RATIONALE</small><h3>Target and construct register</h3>
-          {targets.length ? <div className="dossier-table-wrap"><table className="dossier-table"><thead><tr><th>Target name & construct</th><th>Gene / organism</th><th>Accession (PDB / UniProt)</th><th>Sequence status</th><th>Biological rationale</th></tr></thead>
-            <tbody>{targets.map((t: Row) => <tr key={t.id}><td>{t.preferred_name}{t.variant_construct ? " · " + t.variant_construct : ""}</td><td>{[t.gene_symbol, t.organism].filter(Boolean).join(" / ") || "Not supplied by target record"}</td>
+          {targetRegister.length ? <div className="dossier-table-wrap"><table className="dossier-table"><thead><tr><th>Target name & construct</th><th>Gene / organism</th><th>Accession (PDB / UniProt)</th><th>Sequence status</th><th>Biological rationale</th></tr></thead>
+            <tbody>{targetRegister.map((t: Row) => <tr key={t.id}><td>{t.preferred_name}{t.variant_construct ? " · " + t.variant_construct : ""}</td><td>{[t.gene_symbol, t.organism].filter(Boolean).join(" / ") || "Not supplied by target record"}</td>
               <td>{[t.structure_accession, t.uniprot_accession].filter(Boolean).join(" / ") || "Not supplied by target record"}</td><td>{t.protein_sequence ? "Sequence recorded" : "Sequence not supplied"}</td><td>{t.biological_rationale ?? "Rationale not supplied by target record"}</td></tr>)}</tbody></table></div>
             : <p>No target records are linked through this candidate’s experiments, curves, docking jobs or evidence relationships.</p>}
         </section>
