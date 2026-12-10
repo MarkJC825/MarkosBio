@@ -576,8 +576,8 @@ export async function generateComputationalAssayObservations(input: {
     const manifest = row.simulation_manifest ?? row.provenance_metadata?.simulationManifest ?? {};
     return Number(manifest.potency) === requestedPotency && Number(manifest.seed) === seed;
   });
-  while (legacyCollision(simulationConfig.seed)) simulationConfig.seed += 1;
   let reservation: any = null;
+  let reservationCreated = false;
   const { data: existingReservation, error: existingReservationError } = await db.from("simulation_seed_reservations")
     .select("id,seed").eq("organisation_id", ctx.organisationId)
     .eq("programme_id", simulationExperiment.programme_id)
@@ -587,13 +587,15 @@ export async function generateComputationalAssayObservations(input: {
   if (existingReservation) {
     reservation = existingReservation;
     simulationConfig.seed = Number(existingReservation.seed);
+  } else {
+    while (legacyCollision(simulationConfig.seed)) simulationConfig.seed += 1;
   }
   for (let attempt = 0; !reservation && attempt < 100; attempt += 1) {
     const { data, error: reservationError } = await db.from("simulation_seed_reservations")
       .insert({ organisation_id: ctx.organisationId, programme_id: simulationExperiment.programme_id,
         experiment_id: simulationExperiment.id, potency: requestedPotency, seed: simulationConfig.seed })
       .select("id,seed").single();
-    if (!reservationError && data) { reservation = data; break; }
+    if (!reservationError && data) { reservation = data; reservationCreated = true; break; }
     if (String(reservationError?.code ?? "") === "23505") {
       const { data: racedReservation } = await db.from("simulation_seed_reservations")
         .select("id,seed").eq("organisation_id", ctx.organisationId)
@@ -613,7 +615,7 @@ export async function generateComputationalAssayObservations(input: {
   try {
     simulated = generateGeneralizedObservations(assignments, simulationConfig, input.provenanceType, input.evidence);
   } catch (cause) {
-    if (reservation?.id) await db.from("simulation_seed_reservations").delete()
+    if (reservationCreated && reservation?.id) await db.from("simulation_seed_reservations").delete()
       .eq("id", reservation.id).eq("organisation_id", ctx.organisationId);
     return { ok: false as const, message: cause instanceof Error ? cause.message : "Simulation parameters are invalid." };
   }
@@ -673,7 +675,7 @@ export async function generateComputationalAssayObservations(input: {
   const assayTable = db.from("assay_results");
   const { data: saved, error: saveError } = await assayTable.insert(rows).select("*");
   if (saveError) {
-    await db.from("simulation_seed_reservations").delete().eq("id", reservation.id)
+    if (reservationCreated) await db.from("simulation_seed_reservations").delete().eq("id", reservation.id)
       .eq("organisation_id", ctx.organisationId);
     return { ok: false as const, message: "Virtual observations could not be saved to the sandbox twin. " + String(saveError.message ?? "Check the sandbox layout and permissions.") };
   }
