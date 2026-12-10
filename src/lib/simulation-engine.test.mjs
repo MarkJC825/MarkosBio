@@ -8,7 +8,7 @@ import {
 
 test("experiment seeds are deterministic and derived from distinct UUIDs", () => {
   const a = "20261209-0000-4000-8000-000000000001";
-  const b = "2026120a-0000-4000-8000-000000000001";
+  const b = "20261309-0000-4000-8000-000000000001";
   assert.equal(deriveExperimentSeed(a), deriveExperimentSeed(a));
   assert.notEqual(deriveExperimentSeed(a), deriveExperimentSeed(b));
   assert.throws(() => deriveExperimentSeed("not-a-uuid"), /valid experiment UUID/);
