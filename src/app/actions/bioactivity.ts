@@ -21,11 +21,11 @@ async function chemblJson(url:string){
  return response.json();
 }
 function normalizeText(value:string){return value.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();}
-function scoreRecord(targetName:string,organism:string,record:{targetName:string;organism:string;citation:string;assayChemblId?:string}){
- const target=normalizeText(targetName),recordTarget=normalizeText(record.targetName),org=normalizeText(organism),recordOrg=normalizeText(record.organism);
+function scoreRecord(targetName:string,geneSymbol:string,organism:string,record:{targetName:string;organism:string;citation:string;assayChemblId?:string}){
+ const targets=[targetName,geneSymbol].map(normalizeText).filter(Boolean),recordTarget=normalizeText(record.targetName),org=normalizeText(organism),recordOrg=normalizeText(record.organism);
  let score=0;
  if(org&&recordOrg&&(recordOrg.includes(org)||org.includes(recordOrg)))score+=3;
- if(target&&recordTarget&&(recordTarget.includes(target)||target.includes(recordTarget)))score+=2;
+ if(targets.some(target=>recordTarget&&(recordTarget.includes(target)||target.includes(recordTarget))))score+=2;
  if(record.citation||record.assayChemblId)score+=1;
  return score;
 }
@@ -81,7 +81,7 @@ export async function searchBioactivity(input:BioactivitySearchInput|string){
   }catch(error){errors.push(error instanceof Error?error.message:"PubChem lookup failed.");}
  }
  // Step 3: soft relevance scoring and median-based representative record for the top group.
- const ranked=records.map(record=>({...record,matchScore:scoreRecord(String(params.targetName||params.geneSymbol||""),String(params.organism||""),record)}));
+ const ranked=records.map(record=>({...record,matchScore:scoreRecord(String(params.targetName||""),String(params.geneSymbol||""),String(params.organism||""),record)}));
  const exact=ranked.filter(r=>r.value!==null&&r.relation==="="&&["IC50","EC50","KI","KD"].includes(r.endpoint.toUpperCase()));
  const groups=new Map<string,typeof exact>();
  for(const record of exact){const key=normalizeText(record.targetName)+"|"+normalizeText(record.organism)+"|"+record.endpoint.toUpperCase();groups.set(key,[...(groups.get(key)||[]),record]);}
