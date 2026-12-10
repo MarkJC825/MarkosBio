@@ -594,7 +594,16 @@ export async function generateComputationalAssayObservations(input: {
         experiment_id: simulationExperiment.id, potency: requestedPotency, seed: simulationConfig.seed })
       .select("id,seed").single();
     if (!reservationError && data) { reservation = data; break; }
-    if (String(reservationError?.code ?? "") === "23505") { simulationConfig.seed += 1; continue; }
+    if (String(reservationError?.code ?? "") === "23505") {
+      const { data: racedReservation } = await db.from("simulation_seed_reservations")
+        .select("id,seed").eq("organisation_id", ctx.organisationId)
+        .eq("programme_id", simulationExperiment.programme_id)
+        .eq("experiment_id", simulationExperiment.id).eq("potency", requestedPotency)
+        .order("created_at", { ascending: true }).limit(1).maybeSingle();
+      if (racedReservation) { reservation = racedReservation; simulationConfig.seed = Number(racedReservation.seed); break; }
+      simulationConfig.seed += 1;
+      continue;
+    }
     return { ok: false as const, message: "Could not reserve a unique simulation seed. No observations were saved. " + String(reservationError?.message ?? "") };
   }
   if (!reservation) return { ok: false as const, message: "Could not allocate a unique simulation seed after 100 attempts. No observations were saved." };
@@ -692,8 +701,25 @@ export async function searchChEMBLAssayBenchmarks(input: {
     const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(15000) });
     if (!response.ok) return { ok: false as const, message: "ChEMBL returned HTTP " + response.status + ".", records: [] };
     const payload = await response.json() as { activities?: Array<Record<string, unknown>> };
+    const rawActivities = (payload.activities ?? []) as Array<Record<string, unknown>>;
+    const targetIds = [...new Set(rawActivities.map(row => String(row.target_chembl_id ?? "")).filter(Boolean))];
+    const targetTypes = new Map<string, string>();
+    await Promise.all(targetIds.map(async targetId => {
+      try {
+        const targetResponse = await fetch("https://www.ebi.ac.uk/chembl/api/data/target/" + encodeURIComponent(targetId) + ".json", {
+          headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10000),
+        });
+        if (targetResponse.ok) {
+          const targetPayload = await targetResponse.json() as { target_type?: string };
+          if (targetPayload.target_type) targetTypes.set(targetId, targetPayload.target_type);
+        }
+      } catch { /* retain the activity as general when target metadata is unavailable */ }
+    }));
+    const activities = rawActivities.map(row => ({
+      ...row, target_type: row.target_type ?? targetTypes.get(String(row.target_chembl_id ?? "")) ?? null,
+    }));
     const ranked = rankChEMBLBioactivityRecords(
-      (payload.activities ?? []) as any[],
+      activities as any[],
       String(experiment.experiment_type ?? ""),
     );
     return { ok: true as const, assayClass: experiment.experiment_type === "biochemical_assay" ? "Biochemical Target Assay" : experiment.experiment_type === "cell_based_assay" ? "Functional Cell/Organism Assay" : "General Bioactivity Assay",
