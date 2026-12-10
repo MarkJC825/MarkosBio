@@ -225,7 +225,7 @@ export function rankChEMBLBioactivityRecords(records: ChEMBLBioactivityRecord[],
   return records.filter(record => {
     const value = Number(record.standard_value), pchembl = Number(record.pchembl_value);
     return potencyTypes.has(String(record.standard_type || "").toUpperCase())
-      && ((Number.isFinite(value) && value > 0) || Number.isFinite(pchembl));
+      && ((Number.isFinite(value) && value > 0) || (record.pchembl_value !== null && record.pchembl_value !== undefined && String(record.pchembl_value).trim() !== "" && Number.isFinite(pchembl) && pchembl > 0));
   }).map(record => {
     const assay = String(record.assay_type || "").toUpperCase();
     const target = String(record.target_type || "").toUpperCase();
