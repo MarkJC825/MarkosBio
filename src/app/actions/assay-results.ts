@@ -535,6 +535,26 @@ export async function generateComputationalAssayObservations(input: {
     return { ok: false as const, message: cause instanceof Error ? cause.message : "Simulation parameters are invalid." };
   }
 
+  const evidenceTierLabel = ({
+    simulated_tier1_literature: "Tier 1 Literature",
+    simulated_tier2_qsar: "Tier 2 QSAR",
+    simulated_tier3_variant: "Tier 3 Variant",
+    simulated_tier4_parametric: "Tier 4 Parametric",
+  } as Record<string, string>)[input.provenanceType] ?? input.provenanceType;
+  const modelLabel = input.config.model === "4pl_hill" ? "4PL Hill"
+    : input.config.model === "michaelis_menten_ki" ? "Cheng-Prusoff Ki"
+    : "One-site binding";
+  const formatParameter = (value: number) => Number.isFinite(value) ? String(Number(value.toPrecision(6))) : "n/a";
+  const conditionsSummary = [
+    "Simulated",
+    evidenceTierLabel,
+    "Model: " + modelLabel,
+    input.config.potencyKind + "=" + formatParameter(input.config.potency) + " " + input.config.concentrationUnit,
+    "Hill=" + formatParameter(input.config.hillSlope),
+    "CV=" + formatParameter(input.config.cvPercent) + "%",
+    "Seed=" + String(input.config.seed),
+  ].join(" · ");
+
   const rows = simulated.map(w => ({
     organisation_id: ctx.organisationId,
     experiment_id: simulationExperiment.id,
@@ -553,7 +573,7 @@ export async function generateComputationalAssayObservations(input: {
     replicate_number: w.replicate,
     replicate_type: "technical",
     control_role: "test_sample",
-    assay_conditions: { computational: true, simulationTwinOf: source.id },
+    assay_conditions: { text: conditionsSummary, computational: true, simulationTwinOf: source.id },
     raw_data_reference: "Computational model; see simulation_manifest",
     interpretation: "Simulated response only. Not a wet-lab measurement.",
     quality_flag: "unreviewed",
