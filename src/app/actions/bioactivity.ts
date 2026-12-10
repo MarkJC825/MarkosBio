@@ -1,13 +1,15 @@
 "use server";
 
+import { rankChEMBLBioactivityRecords } from "@/lib/simulation-engine";
+
 export type BioactivityRecord = {
   source:"ChEMBL"|"PubChem BioAssay";
   sourceId:string; sourceUrl:string; compoundName:string; targetName:string; organism:string;
   endpoint:string; value:number|null; unit:string|null; relation:string; citation:string;
-  assayChemblId?:string; matchScore?:number; recommendationGroup?:string; recommended?:boolean; selected?:boolean;
+  assayChemblId?:string; assayType?:string; targetChemblId?:string; targetType?:string; assayClass?:string; assayClassLabel?:string; assayMatch?:boolean; assayRank?:number; matchScore?:number; recommendationGroup?:string; recommended?:boolean; selected?:boolean;
   evidence:{source:"ChEMBL"|"PubChem BioAssay";sourceId:string;sourceUrl:string;compoundName:string;targetName?:string;organism?:string;endpoint:string;value:number|null;unit:string|null;relation?:string;assayDescription?:string;citation?:string};
 };
-export type BioactivitySearchInput={query:string;inchiKey?:string;canonicalSmiles?:string;targetName?:string;geneSymbol?:string;organism?:string};
+export type BioactivitySearchInput={query:string;inchiKey?:string;canonicalSmiles?:string;targetName?:string;geneSymbol?:string;organism?:string;experimentType?:string};
 const timeout=()=>AbortSignal.timeout(15000);
 function micromolar(value:number,unit:string|null):number|null{
  if(!Number.isFinite(value)||!unit)return null;
@@ -70,7 +72,7 @@ export async function searchBioactivity(input:BioactivitySearchInput|string){
     const sourceId=String(row.activity_id||"");if(!sourceId||seen.has(sourceId))continue;seen.add(sourceId);
     const evidence={source:"ChEMBL" as const,sourceId,sourceUrl:"https://www.ebi.ac.uk/chembl/explore/activities/"+sourceId,compoundName:molecule.name,targetName:String(row.target_pref_name||""),organism:String(row.target_organism||""),endpoint,value,unit:"µM",relation,assayDescription:String(row.assay_description||""),citation:String(row.document_doi||row.document_chembl_id||"")};
     const assayChemblId=String(row.assay_chembl_id||"");
-    records.push({...evidence,assayChemblId,evidence});
+    records.push({...evidence,assayChemblId,assayType:String(row.assay_type||""),targetChemblId:String(row.target_chembl_id||""),evidence});
    }
   }
  }catch(error){errors.push(error instanceof Error?error.message:"ChEMBL molecule/activity resolution failed.");}
@@ -81,7 +83,19 @@ export async function searchBioactivity(input:BioactivitySearchInput|string){
   }catch(error){errors.push(error instanceof Error?error.message:"PubChem lookup failed.");}
  }
  // Step 3: soft relevance scoring and median-based representative record for the top group.
- const ranked=records.map(record=>({...record,matchScore:scoreRecord(String(params.targetName||""),String(params.geneSymbol||""),String(params.organism||""),record)}));
+ const targetIds=[...new Set(records.map(record=>record.targetChemblId).filter(Boolean))];
+ const targetTypes=new Map<string,string>();
+ await Promise.all(targetIds.map(async targetId=>{try{
+  const target=await chemblJson("https://www.ebi.ac.uk/chembl/api/data/target/"+encodeURIComponent(targetId)+".json");
+  if(target.target_type)targetTypes.set(targetId,String(target.target_type));
+ }catch(error){errors.push(error instanceof Error?error.message:"ChEMBL target metadata unavailable for "+targetId);}}));
+ const assayRanked=rankChEMBLBioactivityRecords(records.map(record=>({...record,target_type:targetTypes.get(record.targetChemblId||"")||null,assay_type:record.assayType,standard_type:record.endpoint,standard_value:record.value})),String(params.experimentType||""));
+ const assayById=new Map(assayRanked.map(item=>[String(item.record.sourceId),item]));
+ const ranked=records.map(record=>{const assay=assayById.get(record.sourceId);return {...record,
+  targetType:targetTypes.get(record.targetChemblId||"")||"",
+  assayClass:assay?.assayClass||"general",assayClassLabel:assay?.assayClassLabel||"General Bioactivity Assay",
+  assayMatch:assay?.assayMatch??true,assayRank:assay?.rank??1,defaultCvPercent:assay?.defaultCvPercent??(params.experimentType==="biochemical_assay"?3:params.experimentType==="cell_based_assay"?6:5),
+  matchScore:scoreRecord(String(params.targetName||""),String(params.geneSymbol||""),String(params.organism||""),record)});});
  const exact=ranked.filter(r=>r.value!==null&&r.relation==="="&&["IC50","EC50","KI","KD"].includes(r.endpoint.toUpperCase()));
  const groups=new Map<string,typeof exact>();
  for(const record of exact){const key=normalizeText(record.targetName)+"|"+normalizeText(record.organism)+"|"+record.endpoint.toUpperCase();groups.set(key,[...(groups.get(key)||[]),record]);}
@@ -93,5 +107,5 @@ export async function searchBioactivity(input:BioactivitySearchInput|string){
  }
  const finalRecords=ranked.map(record=>({...record,recommended:!!recommendedId&&record.sourceId===recommendedId,selected:!!recommendedId&&record.sourceId===recommendedId})).sort((a,b)=>Number(!!b.recommended)-Number(!!a.recommended)||(b.matchScore||0)-(a.matchScore||0)||a.targetName.localeCompare(b.targetName)||a.organism.localeCompare(b.organism));
  const selectableCount=exact.length;
- return {ok:true as const,records:finalRecords,selectableCount,recommendedGroup:top?{targetName:top.items[0].targetName,organism:top.items[0].organism,score:top.score,medianPotencyMicroM:top.median,recordCount:top.items.length}:null,errors,retrievedAt:new Date().toISOString()};
+ return {ok:true as const,records:finalRecords,assayClassLabel:params.experimentType==="biochemical_assay"?"Biochemical Target Assay":params.experimentType==="cell_based_assay"?"Functional Cell/Organism Assay":"General Bioactivity Assay",defaultCvPercent:params.experimentType==="biochemical_assay"?3:params.experimentType==="cell_based_assay"?6:5,selectableCount,recommendedGroup:top?{targetName:top.items[0].targetName,organism:top.items[0].organism,score:top.score,medianPotencyMicroM:top.median,recordCount:top.items.length}:null,errors,retrievedAt:new Date().toISOString()};
 }
