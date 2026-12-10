@@ -15,7 +15,7 @@ export async function getCandidateDossierData() {
   const organisationId = (memberships[0] as { organisation_id: string }).organisation_id;
 
   const tables = [
-    ["programmes", "programmes"], ["compounds", "compounds"], ["targets", "targets"],
+    ["programmes", "programmes"], ["programmeTracks", "programme_research_tracks"], ["compounds", "compounds"], ["targets", "targets"],
     ["evidence", "evidence_sources"], ["experiments", "experiments"],
     ["observations", "assay_results"], ["doseResponseCurves", "dose_response_curves"], ["protocols", "research_protocol_records"], ["screening", "screening_jobs"],
     ["assessments", "candidate_assessments"], ["relationships", "evidence_relationships"],
