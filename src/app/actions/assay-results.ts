@@ -568,7 +568,7 @@ export async function generateComputationalAssayObservations(input: {
 
   let simulated;
   try {
-    simulated = generateGeneralizedObservations(assignments, input.config, input.provenanceType, input.evidence);
+    simulated = generateGeneralizedObservations(assignments, simulationConfig, input.provenanceType, input.evidence);
   } catch (cause) {
     return { ok: false as const, message: cause instanceof Error ? cause.message : "Simulation parameters are invalid." };
   }
@@ -630,4 +630,42 @@ export async function generateComputationalAssayObservations(input: {
   if (saveError) return { ok: false as const, message: "Virtual observations could not be saved to the sandbox twin. " + String(saveError.message ?? "Check the sandbox layout and permissions.") };
   for (const route of ["/assay-results", "/assay-qc", "/assay-analysis", "/dose-response", "/experiments", "/plate-layout"]) revalidatePath(route);
   return { ok: true as const, count: rows.length, records: saved ?? [], experimentId: simulationExperiment.id, experimentName: simulationExperiment.name, sourceExperimentId: source.id, provenanceType: input.provenanceType };
+}
+
+
+/** Retrieve and rank ChEMBL potency records for the configured molecule/target/system. */
+export async function searchChEMBLAssayBenchmarks(input: {
+  experimentId: string;
+  moleculeChemblId?: string;
+  targetChemblId?: string;
+  targetOrganism?: string;
+}) {
+  const ctx = await context();
+  if ("error" in ctx) return { ok: false as const, message: ctx.error, records: [] };
+  if (!input.experimentId || !(input.moleculeChemblId || input.targetChemblId || input.targetOrganism)) {
+    return { ok: false as const, message: "Provide an experiment and at least one ChEMBL molecule, target or organism identifier.", records: [] };
+  }
+  const { data: experiment, error } = await (ctx.supabase as any).from("experiments")
+    .select("id,organisation_id,programme_id,experiment_type")
+    .eq("id", input.experimentId).eq("organisation_id", ctx.organisationId).maybeSingle();
+  if (error || !experiment) return { ok: false as const, message: "Experiment not found in this organisation.", records: [] };
+  const params = new URLSearchParams({ limit: "100", offset: "0" });
+  if (input.moleculeChemblId) params.set("molecule_chembl_id", input.moleculeChemblId.trim());
+  if (input.targetChemblId) params.set("target_chembl_id", input.targetChemblId.trim());
+  if (input.targetOrganism) params.set("target_organism", input.targetOrganism.trim());
+  const url = "https://www.ebi.ac.uk/chembl/api/data/activity.json?" + params.toString();
+  try {
+    const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(15000) });
+    if (!response.ok) return { ok: false as const, message: "ChEMBL returned HTTP " + response.status + ".", records: [] };
+    const payload = await response.json() as { activities?: Array<Record<string, unknown>> };
+    const ranked = rankChEMBLBioactivityRecords(
+      (payload.activities ?? []) as any[],
+      String(experiment.experiment_type ?? ""),
+    );
+    return { ok: true as const, assayClass: experiment.experiment_type === "biochemical_assay" ? "Biochemical Target Assay" : experiment.experiment_type === "cell_based_assay" ? "Functional Cell/Organism Assay" : "General Bioactivity Assay",
+      defaultCvPercent: experiment.experiment_type === "biochemical_assay" ? 3 : experiment.experiment_type === "cell_based_assay" ? 6 : 5,
+      records: ranked.slice(0, 50) };
+  } catch {
+    return { ok: false as const, message: "ChEMBL could not be reached. No benchmark records were changed or persisted.", records: [] };
+  }
 }
