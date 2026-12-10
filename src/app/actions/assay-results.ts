@@ -129,6 +129,66 @@ export async function createAssayObservation(input: AssayObservationInput) {
   return { ok: true as const, record: data };
 }
 
+/** Supervisor-controlled reset for synthetic observations in an experiment and its linked in-silico twin. */
+export async function clearSimulatedAssayObservations(experimentId: string) {
+  const ctx = await context();
+  if ("error" in ctx) return { ok: false as const, message: ctx.error, count: 0, deletedIds: [] as string[] };
+  if (!experimentId) return { ok: false as const, message: "Select an experiment before clearing observations.", count: 0, deletedIds: [] as string[] };
+
+  const { data: membership, error: membershipError } = await (ctx.supabase as any)
+    .from("organisation_memberships").select("role")
+    .eq("organisation_id", ctx.organisationId).eq("user_id", ctx.user.id).maybeSingle();
+  if (membershipError || !membership || !["owner", "admin", "principal_investigator"].includes(String(membership.role))) {
+    return { ok: false as const, message: "Only an organisation owner, admin or principal investigator can clear simulated observations.", count: 0, deletedIds: [] as string[] };
+  }
+
+  const { data: selected, error: selectedError } = await (ctx.supabase as any)
+    .from("experiments").select("id,programme_id,sample_manifest")
+    .eq("id", experimentId).eq("organisation_id", ctx.organisationId).maybeSingle();
+  if (selectedError || !selected) return { ok: false as const, message: "The selected experiment is not available in this workspace.", count: 0, deletedIds: [] as string[] };
+
+  const manifest = (selected.sample_manifest ?? {}) as Record<string, unknown>;
+  const rootId = typeof manifest.simulationTwinOf === "string" ? manifest.simulationTwinOf : String(selected.id);
+  const { data: workspaceExperiments, error: experimentsError } = await (ctx.supabase as any)
+    .from("experiments").select("id,sample_manifest")
+    .eq("organisation_id", ctx.organisationId).eq("programme_id", selected.programme_id);
+  if (experimentsError) return { ok: false as const, message: "Could not resolve the linked sandbox twin. Nothing was deleted.", count: 0, deletedIds: [] as string[] };
+
+  const relatedIds = (workspaceExperiments ?? []).filter((row: any) => {
+    const twinManifest = (row.sample_manifest ?? {}) as Record<string, unknown>;
+    return String(row.id) === rootId || twinManifest.simulationTwinOf === rootId;
+  }).map((row: any) => String(row.id));
+  if (!relatedIds.includes(String(selected.id))) relatedIds.push(String(selected.id));
+
+  const { data: candidates, error: candidatesError } = await (ctx.supabase as any)
+    .from("assay_results").select("id")
+    .eq("organisation_id", ctx.organisationId).in("experiment_id", relatedIds)
+    .eq("is_synthetic", true).like("provenance_type", "simulated_%");
+  if (candidatesError) return { ok: false as const, message: "Could not identify simulated observations. Nothing was deleted.", count: 0, deletedIds: [] as string[] };
+  const ids = (candidates ?? []).map((row: any) => String(row.id));
+  if (!ids.length) return { ok: true as const, count: 0, deletedIds: [] as string[] };
+
+  const { data: linked, error: linkError } = await (ctx.supabase as any)
+    .from("research_project_record_links").select("assay_result_id")
+    .eq("organisation_id", ctx.organisationId).in("assay_result_id", ids).limit(1);
+  if (linkError || linked?.length) return { ok: false as const, message: "Some simulated observations are linked to research project records. Resolve those links before clearing; no observations were deleted.", count: 0, deletedIds: [] as string[] };
+
+  const { data: reviewed, error: reviewError } = await (ctx.supabase as any)
+    .from("assay_observation_reviews").select("observation_id")
+    .eq("organisation_id", ctx.organisationId).in("observation_id", ids).limit(1);
+  if (reviewError || reviewed?.length) return { ok: false as const, message: "Some simulated observations have review decisions attached. Resolve those review records before clearing; no observations were deleted.", count: 0, deletedIds: [] as string[] };
+
+  const { data: deleted, error: deleteError } = await (ctx.supabase as any)
+    .from("assay_results").delete().eq("organisation_id", ctx.organisationId)
+    .in("experiment_id", relatedIds).in("id", ids).eq("is_synthetic", true)
+    .like("provenance_type", "simulated_%").select("id");
+  if (deleteError) return { ok: false as const, message: "Supabase could not clear the simulated observations. " + String(deleteError.message ?? ""), count: 0, deletedIds: [] as string[] };
+
+  for (const route of ["/assay-results", "/assay-qc", "/assay-analysis", "/dose-response", "/experiments", "/candidate-dossier"]) revalidatePath(route);
+  const deletedIds = (deleted ?? []).map((row: any) => String(row.id));
+  return { ok: true as const, count: deletedIds.length, deletedIds };
+}
+
 export async function deleteAssayObservation(id: string) {
   const ctx = await context();
   if ("error" in ctx) return { ok: false as const, message: ctx.error };
