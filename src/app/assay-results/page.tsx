@@ -124,11 +124,9 @@ export default function AssayResults(){
   const experiment=selectedExperiment??experiments[0];if(!experiment){setError("Select or create an experiment before loading the sample plate dataset.");return;}
   const compound=compounds.find(item=>!experiment.programmeId||item.programmeId===experiment.programmeId);const target=targets.find(item=>!experiment.programmeId||item.programmeId===experiment.programmeId);
   const headers=["experiment","endpoint","value","unit","replicate","control_role","concentration","concentration_unit","compound","target","sample_id","conditions","raw_data_reference","interpretation"];
-  const quote=(value:unknown)=>{const valueText=String(value??"");return /[",
-]/.test(valueText)?String.fromCharCode(34)+valueText.replaceAll(String.fromCharCode(34),String.fromCharCode(34)+String.fromCharCode(34))+String.fromCharCode(34):valueText;};
+  const quote=(value:unknown)=>{const valueText=String(value??"");const escaped=valueText.replaceAll(String.fromCharCode(34),String.fromCharCode(34)+String.fromCharCode(34));return valueText.includes(",")||valueText.includes(String.fromCharCode(34))||valueText.includes("\n")?String.fromCharCode(34)+escaped+String.fromCharCode(34):valueText;};
   const demoRows=[[experiment.name,"Fluorescence signal","0.82","RFU","1","test_sample","10","µM",compound?.name??"","", "DEMO-A01","Illustrative demo plate; 30 min incubation","DEMO-PLATE-001.csv","Illustrative sample only; not experimental evidence."],[experiment.name,"Fluorescence signal","0.79","RFU","2","test_sample","10","µM",compound?.name??"","", "DEMO-A02","Illustrative demo plate; 30 min incubation","DEMO-PLATE-001.csv","Illustrative sample only; not experimental evidence."],[experiment.name,"Fluorescence signal","0.06","RFU","1","negative_control","","","",target?.name??"", "DEMO-NEG-01","Illustrative negative control","DEMO-PLATE-001.csv","Illustrative sample only; not experimental evidence."],[experiment.name,"Fluorescence signal","0.95","RFU","1","positive_control","","","",target?.name??"", "DEMO-POS-01","Illustrative positive control","DEMO-PLATE-001.csv","Illustrative sample only; not experimental evidence."]];
-  setCsvImport([headers,...demoRows].map(line=>line.map(quote).join(",")).join("
-"));setCsvPreview([]);setCsvIsIllustrative(true);setError("");setNotice("Illustrative preview only. Synthetic values are blocked from import into real experiment records.");
+  setCsvImport([headers,...demoRows].map(line=>line.map(quote).join(",")).join("\n"));setCsvPreview([]);setCsvIsIllustrative(true);setError("");setNotice("Illustrative preview only. Synthetic values are blocked from import into real experiment records.");
  }
  async function importCsv(){
   if(busy||!csvPreview.length||csvIsIllustrative)return;
