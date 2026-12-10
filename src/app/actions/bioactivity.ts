@@ -83,7 +83,7 @@ export async function searchBioactivity(input:BioactivitySearchInput|string){
   }catch(error){errors.push(error instanceof Error?error.message:"PubChem lookup failed.");}
  }
  // Step 3: soft relevance scoring and median-based representative record for the top group.
- const targetIds=[...new Set(records.map(record=>record.targetChemblId).filter(Boolean))];
+ const targetIds=[...new Set(records.map(record=>record.targetChemblId).filter(Boolean))].slice(0,30);
  const targetTypes=new Map<string,string>();
  await Promise.all(targetIds.map(async targetId=>{try{
   const target=await chemblJson("https://www.ebi.ac.uk/chembl/api/data/target/"+encodeURIComponent(targetId)+".json");
