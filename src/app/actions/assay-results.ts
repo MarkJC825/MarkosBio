@@ -192,8 +192,8 @@ export async function clearSimulatedAssayObservations(experimentId: string) {
 async function observationAdminContext() {
   const ctx = await context();
   if ("error" in ctx) return { error: ctx.error as string };
-  const { data: membership, error } = await ctx.supabase.from("organisation_memberships")
-    .select("role").eq("organisation_id", ctx.organisationId).eq("user_id", ctx.user.id).maybeSingle();
+  const { data: membership, error } = await (ctx.supabase as any).from("organisation_memberships")
+    .select("role").eq("organisation_id", ctx.organisationId).eq("user_id", ctx.user.id).maybeSingle() as { data: { role: string } | null; error: unknown };
   if (error || !membership || !["owner", "admin", "principal_investigator"].includes(String(membership.role))) {
     return { error: "Only an organisation owner, admin or principal investigator can delete assay observations." };
   }
