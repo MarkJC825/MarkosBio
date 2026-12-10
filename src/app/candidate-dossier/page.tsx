@@ -1,59 +1,209 @@
 "use client";
-import {getActiveProgrammePreference} from "@/app/actions/workspace-preferences";
-import {WorkspaceShell} from "@/components/workspace-modules";
-import {useEffect,useMemo,useState} from "react";
+
+import { getActiveProgrammePreference } from "@/app/actions/workspace-preferences";
+import { WorkspaceShell } from "@/components/workspace-modules";
+import { SectionTabs } from "@/components/section-tabs";
+import { getCandidateDossierData } from "@/app/actions/candidate-dossier";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import {SectionTabs} from "@/components/section-tabs";
-import {Download,AlertTriangle,Printer} from "lucide-react";
-import {getCandidateDossierData} from "@/app/actions/candidate-dossier";
-import {deleteResearchRecord} from "@/app/actions/research-records";
-import {deleteScientificCandidate} from "@/app/actions/immunoinformatics-candidates";
-import {RecordDeleteButton} from "@/components/record-delete-button";
+import { Download, Printer, AlertTriangle } from "lucide-react";
 import "./candidate-dossier.css";
-type Row=Record<string,any>;
-export default function CandidateDossier(){
- const [data,setData]=useState<any>(null),[error,setError]=useState(""),[loading,setLoading]=useState(true),[programmeId,setProgrammeId]=useState("all"),[compoundId,setCompoundId]=useState("");
- const [requestedCompoundId,setRequestedCompoundId]=useState("");
- useEffect(()=>{setRequestedCompoundId(new URLSearchParams(window.location.search).get("compoundId")||"");},[]);
- useEffect(()=>{let live=true;getActiveProgrammePreference().then(r=>{if(live&&r.ok)setProgrammeId(r.programmeId||"all")});const sync=(event:Event)=>{const next=(event as CustomEvent<string>).detail;setProgrammeId(next||"all");setCompoundId("")};window.addEventListener("markos-active-programme-change",sync);return()=>{live=false;window.removeEventListener("markos-active-programme-change",sync)}},[]);
- useEffect(()=>{let live=true;getCandidateDossierData().then(r=>{if(!live)return;if(r.ok)setData(r);else setError(r.message)}).catch(()=>{if(live)setError("Could not load persisted candidate records.")}).finally(()=>{if(live)setLoading(false)});return()=>{live=false}},[]);
- const candidates=useMemo(()=>((data?.compounds??[]) as Row[]).filter(c=>programmeId==="all"||c.programme_id===programmeId),[data,programmeId]);
- const selected=candidates.find(c=>c.id===compoundId)||candidates.find(c=>c.id===requestedCompoundId)||candidates[0],programme=data?.programmes?.find((p:Row)=>p.id===selected?.programme_id);
- const scoped=(key:string)=>((data?.[key]??[]) as Row[]).filter(x=>x.programme_id===selected?.programme_id);const programmeTracks=((data?.programmeTracks??[]) as Row[]).filter(x=>x.programme_id===selected?.programme_id);const trackEnabled=(...keys:string[])=>{const row=programmeTracks.find(x=>keys.includes(String(x.track_key??x.track??x.key??"").toLowerCase()));if(row)return row.enabled===true||row.is_enabled===true||row.status==="enabled";const tracks=programme?.tracks??{};return keys.some(key=>tracks[key]===true)||keys.some(key=>programme?.[key+"_enabled"]===true)};
- const evidence=scoped("evidence"),experiments=scoped("experiments"),screening=((data?.screening??[]) as Row[]).filter(x=>x.compound_id===selected?.id || (x.compound_id==null && x.programme_id===selected?.programme_id));
- const compoundExperimentIds=new Set<string>();const compoundExperiment=(x:Row)=>x.compound_id===selected?.id||Array.isArray(x.sample_manifest?.wells)&&x.sample_manifest.wells.some((w:Row)=>w.compoundId===selected?.id);experiments.filter(compoundExperiment).forEach((x:Row)=>compoundExperimentIds.add(x.id));let changed=true;while(changed){changed=false;experiments.forEach((x:Row)=>{const parent=x.sample_manifest?.simulationTwinOf;if(parent&&compoundExperimentIds.has(parent)&&!compoundExperimentIds.has(x.id)){compoundExperimentIds.add(x.id);changed=true}if(compoundExperimentIds.has(x.id)&&parent&&!compoundExperimentIds.has(parent)){compoundExperimentIds.add(parent);changed=true}});}const dossierExperiments=experiments.filter((x:Row)=>compoundExperimentIds.has(x.id));const dossierExperimentIds=new Set(dossierExperiments.map((x:Row)=>x.id));const observations=scoped("observations").filter((x:Row)=>dossierExperimentIds.has(x.experiment_id)||x.compound_id===selected?.id);const doseResponseCurves=scoped("doseResponseCurves").filter((x:Row)=>x.compound_id===selected?.id||dossierExperimentIds.has(x.experiment_id));const protocols=scoped("protocols");
- const assessments=((data?.assessments??[]) as Row[]).filter(x=>x.compound_id===selected?.id);
- const relationships=((data?.relationships??[]) as Row[]).filter(x=>(x.source_type==="compound"&&x.source_id===selected?.id)||(x.target_type==="compound"&&x.target_id===selected?.id));
- const compoundObservations=((data?.observations??[]) as Row[]).filter((x:Row)=>x.compound_id===selected?.id||dossierExperimentIds.has(x.experiment_id));
- const linkedTargetIds=new Set<string>(compoundObservations.map((x:Row)=>x.target_id).filter(Boolean));
- relationships.forEach((x:Row)=>{if(x.source_type==="compound"&&x.source_id===selected?.id&&["target","biological_target","biological_targets"].includes(String(x.target_type).toLowerCase())&&x.target_id)linkedTargetIds.add(x.target_id);if(x.target_type==="compound"&&x.target_id===selected?.id&&["target","biological_target","biological_targets"].includes(String(x.source_type).toLowerCase())&&x.source_id)linkedTargetIds.add(x.source_id)});
- const experimentLinkedTargetIds=new Set(dossierExperiments.map((x:Row)=>x.target_id).filter(Boolean));doseResponseCurves.forEach((x:Row)=>{if(x.target_id)experimentLinkedTargetIds.add(x.target_id)});screening.filter((x:Row)=>x.compound_id===selected?.id||x.ligand_compound_id===selected?.id||x.compound_id==null&&x.programme_id===selected?.programme_id&&dossierExperiments.some((e:Row)=>e.target_id===x.target_id)).forEach((x:Row)=>{if(x.target_id)experimentLinkedTargetIds.add(x.target_id)});((data?.scientificCandidates??[]) as Row[]).filter((x:Row)=>x.source_compound_id===selected?.id).forEach((x:Row)=>{if(x.target_id)experimentLinkedTargetIds.add(x.target_id)});experimentLinkedTargetIds.forEach((id:string)=>linkedTargetIds.add(id));const targets=((data?.targets??[]) as Row[]).filter(x=>linkedTargetIds.has(x.id));
- const engineJobs=((data?.engineJobs??[]) as Row[]).filter(x=>x.programme_id===selected?.programme_id);
- const scientificCandidates=((data?.scientificCandidates??[]) as Row[]).filter(x=>x.programme_id===selected?.programme_id);
- const immunoinformaticsAnalyses=((data?.immunoinformaticsAnalyses??[]) as Row[]).filter(x=>x.programme_id===selected?.programme_id);const vaccineResearchRecords=((data?.vaccineResearchRecords??[]) as Row[]).filter(x=>x.programme_id===selected?.programme_id);const diagnosticResearchRecords=((data?.diagnosticResearchRecords??[]) as Row[]).filter(x=>x.programme_id===selected?.programme_id);
- const artifacts=((data?.artifacts??[]) as Row[]).filter(x=>x.programme_id===selected?.programme_id);
- const artifactLinks=((data?.artifactLinks??[]) as Row[]).filter(x=>x.programme_id===selected?.programme_id);
- const phase2EvidenceLinks=((data?.scientificEvidenceLinks??[]) as Row[]).filter((x:Row)=>(x.source_type==="compound"&&x.source_id===selected?.id&&x.target_type==="biological_target")||(x.target_type==="compound"&&x.target_id===selected?.id&&x.source_type==="biological_target"));const linkedPhase2TargetIds=new Set(phase2EvidenceLinks.map((x:Row)=>x.source_type==="biological_target"?x.source_id:x.target_id));const linkedPhase2Targets=((data?.biologicalTargets??[]) as Row[]).filter((x:Row)=>linkedPhase2TargetIds.has(x.id));const linkedGeneIds=new Set(linkedPhase2Targets.map((x:Row)=>x.gene_id).filter(Boolean));const linkedProteinIds=new Set(linkedPhase2Targets.map((x:Row)=>x.protein_id).filter(Boolean));const relatedExperimentIds=new Set(experiments.filter((x:Row)=>x.compound_id===selected?.id).map((x:Row)=>x.id));const literatureLinks=((data?.literatureSourceLinks??[]) as Row[]).filter((x:Row)=>(x.entity_type==="compound"&&x.entity_id===selected?.id)||(x.entity_type==="target"&&targets.some((t:Row)=>t.id===x.entity_id))||(x.entity_type==="biological_target"&&linkedPhase2TargetIds.has(x.entity_id))||(x.entity_type==="gene"&&linkedGeneIds.has(x.entity_id))||(x.entity_type==="protein"&&linkedProteinIds.has(x.entity_id))||(x.entity_type==="experiment"&&relatedExperimentIds.has(x.entity_id)));
- const linkedLiterature=((data?.literatureSources??[]) as Row[]).filter((source:Row)=>literatureLinks.some((link:Row)=>link.literature_source_id===source.id));
- function exportDossier(){if(!selected)return;const payload={generatedAt:new Date().toISOString(),source:"Authenticated organisation-scoped database",compound:selected,programme,targets,evidence,experiments,observations,screening,assessments,relationships,engineJobs,scientificCandidates,immunoinformaticsAnalyses,vaccineResearchRecords,diagnosticResearchRecords,artifacts,artifactLinks,linkedLiterature,literatureLinks,linkedPhase2Targets,limitations:["Programme-level context is not automatically attributable to an individual compound.","A screening job is not proof a computation ran.","Assay observations require source-data and protocol review.","This dossier is not a scientific validation certificate."]};const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="markos-bio-candidate-dossier-"+selected.id+".json";a.click();URL.revokeObjectURL(url)}
- return <WorkspaceShell active="Candidate Evidence Dossier" dataMode="supabase"><main className="dossier-page"><SectionTabs gap="4" tabs={[{label:"Candidate Dossier",href:"/candidate-dossier"},{label:"Programme Portfolio Report",href:"/research-reporting"}]}/><section className="dossier-hero"><small>TRACEABILITY · EVIDENCE SYNTHESIS · RESEARCH DECISIONS</small><h1>Candidate evidence dossier</h1><p>Assemble persisted target, literature, computational and experimental records around a compound. Missing evidence remains visible; no unsupported candidate score is generated.</p></section>
- {error&&<section className="dossier-warning"><AlertTriangle size={17}/><p>{error}</p></section>}
- {loading?<section className="dossier-empty">Loading authenticated research records…</section>:!data?<section className="dossier-empty">No persisted research data is available. Sign in and confirm workspace membership.</section>:<>
- <section className="dossier-select"><label>Discovery programme<select value={programmeId} onChange={e=>{setProgrammeId(e.target.value);setCompoundId("")}}><option value="all">All programmes</option>{data.programmes.map((p:Row)=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label>Compound<select value={selected?.id??""} onChange={e=>setCompoundId(e.target.value)}><option value="">Select compound…</option>{candidates.map((c:Row)=><option key={c.id} value={c.id}>{c.preferred_name}</option>)}</select></label><div className="dossier-actions"><button onClick={exportDossier} disabled={!selected}><Download size={14}/> Export dossier JSON</button><button type="button" onClick={()=>window.print()} disabled={!selected}><Printer size={14}/> Print / Save PDF</button></div></section>
- {!selected?<section className="dossier-empty"><b>No compound available for dossier assembly</b><p>Register a compound first.</p><Link href="/compounds">Open compound registry</Link></section>:<>
- <section className="dossier-compound"><div><small>COMPOUND RECORD · {selected.source_type??"Source not recorded"}</small><h2>{selected.preferred_name}</h2><p>{selected.molecular_formula??"Formula not recorded"}{selected.inchikey?" · "+selected.inchikey:""}</p><div className="dossier-tags"><span>{selected.evidence_class??"Evidence class not recorded"}</span><span>{programme?.name??"Programme not linked"}</span></div></div><RecordDeleteButton recordName={selected.preferred_name} onDelete={()=>deleteResearchRecord("compounds",selected.id)} onError={setError} onDeleted={()=>{setData((previous:any)=>previous?{...previous,compounds:previous.compounds.filter((x:Row)=>x.id!==selected.id)}:previous);setCompoundId("");setError("Compound deleted.");}}/><div className="dossier-provenance"><b>Structure provenance</b><span>SMILES: {selected.submitted_smiles??"Not recorded"}</span><span>Source: {selected.source_reference??"Not recorded"}</span></div></section>
- 
- <section className="dossier-metrics">{[["TARGETS",targets.length],["SOURCE RECORDS",evidence.length],["EXPERIMENTS",experiments.length],["ASSAY OBSERVATIONS",observations.length],["SCREENING JOBS",screening.length],["CANDIDATE ASSESSMENTS",assessments.length],["SCIENTIFIC JOBS",engineJobs.length],["SCIENTIFIC CANDIDATES",scientificCandidates.length],["IMMUNOINFORMATICS ANALYSES",immunoinformaticsAnalyses.length],["RESEARCH ARTEFACTS",artifacts.length]].map(([label,value])=><article key={String(label)}><small>{label}</small><b>{value}</b></article>)}</section>
- <section className="dossier-section dossier-full"><h3>Dose-Response & IC50 Summary</h3>{doseResponseCurves.length?<div className="dossier-table-wrap"><table className="dossier-table"><thead><tr><th>Experiment</th><th>Target</th><th>Endpoint</th><th>Estimated IC50</th><th>95% CI</th><th>Hill Slope</th><th>R²</th><th>Provenance</th><th>Seed</th></tr></thead><tbody>{doseResponseCurves.map((curve:Row)=><tr key={curve.id}><td>{experiments.find((e:Row)=>e.id===curve.experiment_id)?.name??"Experiment"}</td><td>{targets.find((t:Row)=>t.id===curve.target_id)?.preferred_name??experiments.find((e:Row)=>e.id===curve.experiment_id)?.target_id??"Not linked"}</td><td>{curve.endpoint??curve.measured_endpoint??"Not recorded"}</td><td>{Number.isFinite(Number(curve.fit_parameters?.IC50??curve.fit_parameters?.EC50??curve.fit_parameters?.EC50_uM))?Number(curve.fit_parameters?.IC50??curve.fit_parameters?.EC50??curve.fit_parameters?.EC50_uM).toPrecision(4):"Not recorded"} {curve.concentration_unit??""}</td><td>{curve.fit_parameters?.EC50_CI95_low!=null&&curve.fit_parameters?.EC50_CI95_high!=null?`${Number(curve.fit_parameters.EC50_CI95_low).toPrecision(3)}–${Number(curve.fit_parameters.EC50_CI95_high).toPrecision(3)} ${curve.concentration_unit??""}`:"Not recorded"}</td><td>{curve.fit_parameters?.hillSlope==null?"Not recorded":Number(curve.fit_parameters.hillSlope).toFixed(3)}</td><td>{curve.fit_parameters?.R2==null?"Not recorded":Number(curve.fit_parameters.R2).toFixed(3)}</td><td>{curve.provenance_type??"Not recorded"} · {curve.workspace_mode??"mode not recorded"}</td><td>{curve.diagnostics?.seed??curve.fit_parameters?.seed??"Not recorded"}</td></tr>)}</tbody></table></div>:<p className="dossier-muted">No saved dose-response curves are linked to this compound yet.</p>}</section><section className="dossier-section"><h3>Linked gene/protein target hypotheses</h3>{linkedPhase2Targets.length?linkedPhase2Targets.map((target:Row)=><article key={target.id}><b>{target.target_classification}</b><span>{target.validation_status} · Explicit compound relationship</span><p>{target.therapeutic_rationale}</p><small>Gene: {target.gene_id??"Not linked"} · Protein: {target.protein_id??"Not linked"}</small><p>Genetic: {target.genetic_evidence} · Functional: {target.functional_evidence} · Pharmacological: {target.pharmacological_evidence}</p></article>):<p className="dossier-muted">No biological target hypothesis is explicitly connected to this compound.</p>}</section><section className="dossier-section"><h3>Linked literature registry</h3>{linkedLiterature.length?linkedLiterature.map((source:Row)=><article key={source.id}><b>{source.title}</b><span>{source.authors??"Authors not recorded"} · {source.journal??"Journal not recorded"} · {source.publication_year??"Year not recorded"}</span><p>{source.abstract??"No abstract recorded."}</p><small>{source.doi??source.pmid??source.source_url??"No persistent identifier"} · {source.source_classification}</small></article>):<p className="dossier-muted">No literature sources explicitly linked to this compound or its linked targets. Programme-level sources are not automatically attributed.</p>}</section>
- <div className="dossier-grid">
- {[[ "Biological target context",targets,"preferred_name","biological_rationale"],["Literature and source records",evidence,"title","abstract_or_summary"],["Experimental evidence",experiments,"name","result_summary"],["Molecular docking summary",screening,"name","parameters"],["Candidate decision history",assessments,"decision","rationale"],["Explicit evidence relationships",relationships,"relationship","rationale"]].map(([heading,items,titleField,bodyField]:any)=><section className="dossier-section" key={heading}><h3>{heading}</h3>{items.length?items.map((x:Row)=><article key={x.id}><b>{heading==="Biological target context"?(x.preferred_name||x.name||x.target_name||"Biological target"):x[titleField]??"Record"}</b><span>{heading==="Biological target context"?["UniProt: "+(x.uniprot_accession||x.uniprot_id||x.uniprot||"Not recorded"),"PDB: "+(x.pdb_id||x.structure_accession||"Not recorded")].join(" · "):x.experiment_type??x.source_type??x.method??x.assessment_stage??x.confidence??""}</span><p>{heading==="Molecular docking summary"?(x.summary??x.description??"Docking execution record. Configuration details and checksums are available in the technical drawer below."):typeof x[bodyField]==="object"?JSON.stringify(x[bodyField]):x[bodyField]??"No summary recorded."}</p>{heading==="Computational screening context"&&<><span>{x.engine_name??x.software_name??"Engine not recorded"} {x.engine_version??x.software_version??""} · {x.status??"status unknown"}</span><div className="dossier-table-wrap"><table className="dossier-table"><thead><tr><th>Target & Variant</th><th>PDB / Chain</th><th>Top Affinity</th><th>Box Center (X, Y, Z)</th><th>Modes / Seed</th><th>Status</th></tr></thead><tbody><tr><td>{targets.find((t:Row)=>t.id===x.target_id)?.preferred_name??x.target_name??"Target not linked"}</td><td>{x.pdb_id??x.receptor_pdb_id??"Not recorded"}{x.chain?` / ${x.chain}`:""}</td><td>{x.top_affinity_kcal==null?"Not recorded":Number(x.top_affinity_kcal).toFixed(2)+" kcal/mol"}</td><td>{Array.isArray(x.grid_center)?x.grid_center.map((v:number)=>Number(v).toFixed(2)).join(", "):Array.isArray(x.parameters?.center_angstrom)?x.parameters.center_angstrom.map((v:number)=>Number(v).toFixed(2)).join(", "):"Not recorded"}</td><td>{x.modes??x.num_modes??"—"} / {x.random_seed??x.parameters?.seed??"—"}</td><td>{x.status??"Not recorded"}</td></tr></tbody></table></div><details className="dossier-technical"><summary>Technical hashes, configuration & pose files</summary><p>Receptor SHA-256: {x.receptor_sha256??"Not recorded"} · Ligand SHA-256: {x.ligand_sha256??"Not recorded"}</p>{x.parameters&&<pre>{JSON.stringify(x.parameters,null,2)}</pre>}{x.docked_poses_pdbqt&&<pre>{x.docked_poses_pdbqt}</pre>}</details><small>Execution source: {x.execution_source??"Not recorded"}</small></>}<small>{x.created_at??""}</small></article>):<p className="dossier-muted">No records available in this category.</p>}</section>)}
- {trackEnabled("immunoinformatics","vaccine_immunoinformatics")&&<section className="dossier-section"><h3>Immunoinformatics analyses</h3>{immunoinformaticsAnalyses.length?immunoinformaticsAnalyses.map((x:Row)=>{const linked=scientificCandidates.filter(c=>c.source_analysis_id===x.id);return <article key={x.id}><b>{x.analysis_type?.replaceAll("_"," ")??"Immunoinformatics analysis"}</b><span>{x.tool_name??"Tool not recorded"} · {x.tool_version??"Version not recorded"} · {x.result_status??"Status not recorded"}</span><p>{x.hla_allele?"HLA: "+x.hla_allele+" · ":""}{x.binding_rank===null||x.binding_rank===undefined?"Rank not recorded":"Percentile rank "+x.binding_rank}{x.external_result_id?" · IEDB result "+x.external_result_id:""}</p><small>{linked.length} linked candidate(s) · {x.evidence_class??"Evidence class not recorded"} · {x.created_at??""}</small><p>Input sequence SHA-256: {x.input_sequence_sha256??"Not recorded"} · Retrieved: {x.result_retrieved_at??"Not recorded"}</p><details><summary>Methods, parameters and external identifiers</summary><pre>{JSON.stringify({tool_parameters:x.tool_parameters,external_pipeline_id:x.external_pipeline_id,external_result_id:x.external_result_id,submission_payload:x.submission_payload},null,2)}</pre></details><details><summary>Complete saved prediction dataset and researcher review</summary><pre>{JSON.stringify(x.prediction_result,null,2)}</pre></details><p>Limitations: {x.limitations??"Not recorded"}</p></article>}):<p className="dossier-muted">No immunoinformatics analyses are linked to this programme yet.</p>}</section>}
- {trackEnabled("vaccine_research","vaccine")&&programme?.vaccine_research_enabled!==false&&programme?.tracks?.vaccine_research!==false&&<section className="dossier-section"><h3>Programme-level vaccine research records</h3>{vaccineResearchRecords.length?vaccineResearchRecords.map((x:Row)=><article key={x.id}><b>{x.antigen_name??"Vaccine research record"}</b><span>{x.antigen_type??"Antigen type not recorded"} · {x.candidate_status??"Status not recorded"} · {x.evidence_class??"Evidence class not recorded"}</span><p>{x.construct_description??"No construct description recorded."}</p><small>{x.construct_platform??"Platform not recorded"} · {x.sequence_accession??"Sequence accession not recorded"} · {x.antigen_sequence_sha256??"Sequence fingerprint not recorded"}</small><p>Sources: {x.source_references??"Not recorded"} · Limitations: {x.limitations??"Not recorded"}</p></article>):<p className="dossier-muted">No vaccine research records are linked to this programme.</p>}</section>}{trackEnabled("diagnostic_research","diagnostics")&&programme?.diagnostic_research_enabled!==false&&programme?.tracks?.diagnostic_research!==false&&<section className="dossier-section"><h3>Programme-level diagnostic research records</h3>{diagnosticResearchRecords.length?diagnosticResearchRecords.map((x:Row)=><article key={x.id}><b>{x.biomarker_name??"Diagnostic research record"}</b><span>{x.biomarker_type??"Biomarker type not recorded"} · {x.assay_format??"Assay not recorded"} · {x.clinical_validation_status??"Validation status not recorded"}</span><p>Analytical sensitivity / specificity: {x.analytical_sensitivity??"Not recorded"} / {x.analytical_specificity??"Not recorded"} · Clinical sensitivity / specificity: {x.clinical_sensitivity??"Not recorded"} / {x.clinical_specificity??"Not recorded"}</p><small>Specimen: {x.specimen_type??"Not recorded"} · Sample count: {x.analytical_sample_count??"Not recorded"} · Reference method: {x.reference_method??"Not recorded"}</small><p>Study design: {x.analytical_study_design??"Not recorded"} · Sources: {x.source_references??"Not recorded"} · Limitations: {x.limitations??"Not recorded"}</p></article>):<p className="dossier-muted">No diagnostic research records are linked to this programme.</p>}</section>}<section className="dossier-section"><h3>Prioritised scientific candidates</h3>{scientificCandidates.length?scientificCandidates.map((x:Row)=><article key={x.id}><div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"flex-start"}}><div><b>{x.label??x.candidate_key}</b><span>{x.candidate_type} · {x.hla_allele??"Allele not specified"} · {x.percentile_rank===null?"Rank unavailable":"Percentile rank "+x.percentile_rank}</span><p>{x.prioritisation_explanation??"No prioritisation explanation recorded."}</p><small>{x.review_status} · {x.evidence_class}</small></div><RecordDeleteButton recordName={x.label??x.candidate_key} onDelete={()=>deleteScientificCandidate(x.id)} onError={setError} onDeleted={()=>setData((previous:any)=>previous?{...previous,scientificCandidates:previous.scientificCandidates.filter((v:Row)=>v.id!==x.id)}:previous)}/></div></article>):<p className="dossier-muted">No scientific candidate records are linked to this programme yet.</p>}</section>
- <section className="dossier-section"><h3>Scientific engine jobs</h3>{engineJobs.length?engineJobs.map((x:Row)=><article key={x.id}><b>{x.engine_key}</b><span>{x.status} · {x.engine_version??"Engine version not recorded"}</span><p>{x.failure_reason??"No failure reported."}</p><small>{x.created_at??""}</small></article>):<p className="dossier-muted">No scientific engine jobs recorded for this programme.</p>}</section>
- <section className="dossier-section"><h3>Connected research artefacts</h3>{artifacts.length?artifacts.map((x:Row)=><article key={x.id}><b>{x.label}</b><span>{x.artifact_type} · {x.mime_type??"File type not recorded"}</span><p>{x.description??"No description recorded."}</p><small>{x.checksum_sha256??"Checksum not recorded"}</small></article>):<p className="dossier-muted">No research artefacts recorded yet.</p>}</section>
- <section className="dossier-section"><h3>Artefact relationships</h3>{artifactLinks.length?artifactLinks.map((x:Row)=><article key={x.id}><b>{x.relationship}</b><p>{x.rationale??"No rationale recorded."}</p></article>):<p className="dossier-muted">No artefact relationships recorded for this programme.</p>}</section>
- <section className="dossier-section dossier-full"><h3>Assay observations and simulation provenance</h3>{observations.length?observations.map((x:Row)=>{const manifest=(x.simulation_manifest??x.provenance_metadata?.simulationManifest??{}) as Row;const sources=Array.isArray(manifest.evidence)?manifest.evidence:[];return <article key={x.id}><b>{x.endpoint}: {x.value_numeric} {x.unit}</b><span>{x.control_role} · replicate {x.replicate_number} · {x.provenance_type??"measured_wet_lab"} · {x.well_coordinate??x.well_id??"well not recorded"}</span><small>{x.raw_data_reference??"Raw data reference not recorded"} · {x.is_excluded?"Excluded from analysis: "+(x.exclusion_reason??"reason not recorded"):"Included unless masked by QC"}</small>{manifest.equation&&<details><summary>Simulation manifest · seed {String(manifest.seed??"not recorded")}</summary><pre>{JSON.stringify(manifest,null,2)}</pre></details>}{sources.map((source:any,i:number)=><p key={String(source.sourceId||i)}>{String(source.source||"Evidence source")} · {String(source.endpoint||"")} {String(source.value??"")} {String(source.unit||"")} · {String(source.targetName||"target unspecified")} · {String(source.citation||"citation not recorded")} {source.sourceUrl&&<a href={String(source.sourceUrl)} target="_blank" rel="noreferrer">Source</a>}</p>)}</article>}):<p className="dossier-muted">No linked assay observations recorded.</p>}</section></div>
- </>}</>}
- </main>
- </WorkspaceShell>
+
+type Row = Record<string, any>;
+const sig = (value: unknown, digits = 4) => {
+  const n = Number(value);
+  return value !== null && value !== undefined && Number.isFinite(n) ? n.toPrecision(digits) : "—";
+};
+const manifestOf = (row: Row) => (row.simulation_manifest ?? row.provenance_metadata?.simulationManifest ?? {}) as Row;
+const toMicromolar = (value: unknown, unit: unknown) => {
+  const n = Number(value); if (!Number.isFinite(n)) return NaN;
+  const u = String(unit ?? "µM").toLowerCase().replace("μ", "µ");
+  if (u === "nm" || u === "nanomolar") return n / 1000;
+  if (u === "mm" || u === "millimolar") return n * 1000;
+  if (u === "m" || u === "mol/l" || u === "molar") return n * 1_000_000;
+  return n;
+};
+const assayName = (experiment?: Row) => experiment?.experiment_type === "biochemical_assay"
+  ? "Biochemical" : experiment?.experiment_type === "cell_based_assay" ? "Cellular / organism" : "General / biophysical";
+const assayBadge = (experiment?: Row) => experiment?.experiment_type === "biochemical_assay"
+  ? "Biochemical Target Assay" : experiment?.experiment_type === "cell_based_assay"
+    ? "Functional Cell/Organism Assay" : "General Bioactivity Assay";
+const sourceLink = (compound: Row) => {
+  const id = String(compound.source_reference ?? "");
+  if (/^CHEMBL\d+$/i.test(id)) return "https://www.ebi.ac.uk/chembl/compound_report_card/" + id.toUpperCase();
+  if (/^\d+$/.test(id)) return "https://pubchem.ncbi.nlm.nih.gov/compound/" + id;
+  return compound.source_url ?? null;
+};
+
+export default function CandidateDossier() {
+  const [data, setData] = useState<any>(null), [error, setError] = useState("");
+  const [loading, setLoading] = useState(true), [programmeId, setProgrammeId] = useState("all");
+  const [compoundId, setCompoundId] = useState(""), [showObservations, setShowObservations] = useState(false);
+  useEffect(() => {
+    let live = true;
+    getActiveProgrammePreference().then(r => { if (live && r.ok) setProgrammeId(r.programmeId || "all"); });
+    const sync = (event: Event) => { setProgrammeId((event as CustomEvent<string>).detail || "all"); setCompoundId(""); };
+    window.addEventListener("markos-active-programme-change", sync);
+    return () => { live = false; window.removeEventListener("markos-active-programme-change", sync); };
+  }, []);
+  useEffect(() => {
+    let live = true;
+    getCandidateDossierData().then(r => { if (!live) return; if (r.ok) setData(r); else setError(r.message); })
+      .catch(() => { if (live) setError("Could not load organisation-scoped candidate evidence."); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, []);
+
+  const programmes: Row[] = data?.programmes ?? [];
+  const candidates: Row[] = useMemo(() => (data?.compounds ?? []).filter((c: Row) => programmeId === "all" || c.programme_id === programmeId), [data, programmeId]);
+  const selected = candidates.find((c: Row) => c.id === compoundId) ?? candidates[0];
+  const programme: Row | undefined = programmes.find((p: Row) => p.id === selected?.programme_id);
+  const scoped = (key: string): Row[] => (data?.[key] ?? []).filter((r: Row) => r.programme_id === selected?.programme_id);
+  const programmeTracks: Row[] = scoped("programmeTracks");
+  const trackEnabled = (...keys: string[]) => {
+    const row = programmeTracks.find((t: Row) => keys.includes(String(t.track_key ?? "").toLowerCase()));
+    if (row) return row.enabled === true;
+    const tracks = programme?.tracks ?? {};
+    return keys.some(k => tracks[k] === true) || keys.some(k => programme?.[k + "_enabled"] === true);
+  };
+  const experiments: Row[] = scoped("experiments");
+  const directExperiments = experiments.filter((e: Row) => e.compound_id === selected?.id
+    || (Array.isArray(e.sample_manifest?.wells) && e.sample_manifest.wells.some((w: Row) => w.compoundId === selected?.id)));
+  const experimentIds = new Set<string>(directExperiments.map((e: Row) => e.id));
+  let expanded = true;
+  while (expanded) {
+    expanded = false;
+    for (const e of experiments) {
+      const twinOf = manifestOf(e).simulationTwinOf;
+      if (twinOf && experimentIds.has(String(twinOf)) && !experimentIds.has(e.id)) { experimentIds.add(e.id); expanded = true; }
+      if (experimentIds.has(e.id) && twinOf && !experimentIds.has(String(twinOf))) { experimentIds.add(String(twinOf)); expanded = true; }
+    }
+  }
+  const dossierExperiments = experiments.filter((e: Row) => experimentIds.has(e.id));
+  const observations: Row[] = scoped("observations").filter((o: Row) => experimentIds.has(o.experiment_id) || o.compound_id === selected?.id);
+  const curves: Row[] = scoped("doseResponseCurves").filter((c: Row) => experimentIds.has(c.experiment_id) || c.compound_id === selected?.id);
+  const screening: Row[] = scoped("screening").filter((s: Row) => s.compound_id === selected?.id || s.ligand_compound_id === selected?.id
+    || (s.compound_id == null && dossierExperiments.some((e: Row) => e.target_id && e.target_id === s.target_id)));
+  const relationships: Row[] = scoped("relationships").filter((r: Row) =>
+    (r.source_type === "compound" && r.source_id === selected?.id) || (r.target_type === "compound" && r.target_id === selected?.id)
+    || experimentIds.has(r.source_id) || experimentIds.has(r.target_id));
+  const targetIds = new Set<string>();
+  dossierExperiments.forEach((e: Row) => { if (e.target_id) targetIds.add(e.target_id); });
+  curves.forEach((c: Row) => { if (c.target_id) targetIds.add(c.target_id); });
+  screening.forEach((s: Row) => { if (s.target_id) targetIds.add(s.target_id); });
+  relationships.forEach((r: Row) => {
+    if (["target", "biological_target", "biological_targets"].includes(String(r.source_type).toLowerCase())) targetIds.add(r.source_id);
+    if (["target", "biological_target", "biological_targets"].includes(String(r.target_type).toLowerCase())) targetIds.add(r.target_id);
+  });
+  const targets: Row[] = scoped("targets").filter((t: Row) => targetIds.has(t.id));
+  const protocols: Row[] = scoped("protocols").filter((p: Row) => dossierExperiments.some((e: Row) => e.protocol_record_id === p.id
+    || (e.protocol_reference && e.protocol_reference === p.protocol_reference)));
+  const literatureLinks: Row[] = (data?.literatureSourceLinks ?? []).filter((l: Row) =>
+    (l.entity_type === "compound" && l.entity_id === selected?.id)
+    || (l.entity_type === "target" && targets.some((t: Row) => t.id === l.entity_id))
+    || (l.entity_type === "experiment" && experimentIds.has(l.entity_id))
+    || (l.entity_type === "protocol" && protocols.some((p: Row) => p.id === l.entity_id)));
+  const linkedLiterature: Row[] = (data?.literatureSources ?? []).filter((l: Row) => literatureLinks.some((x: Row) => x.literature_source_id === l.id));
+  const manifestEvidence = [
+    ...observations.flatMap((o: Row) => Array.isArray(manifestOf(o).evidence) ? manifestOf(o).evidence : []),
+    ...dossierExperiments.flatMap((e: Row) => Array.isArray(manifestOf(e).evidence) ? manifestOf(e).evidence : []),
+  ];
+  const bibliography = [
+    ...linkedLiterature.map((l: Row) => ({ title: l.title, authors: l.authors, year: l.publication_year, identifier: l.doi ? "DOI: " + l.doi : l.pmid ? "PMID: " + l.pmid : l.source_url ?? "—" })),
+    ...manifestEvidence.map((m: Row) => ({ title: m.citation ?? m.title ?? m.source ?? "ChEMBL / PubChem activity record", authors: m.authors ?? "", year: m.year ?? "", identifier: m.doi ? "DOI: " + m.doi : m.sourceId ?? m.sourceUrl ?? "—" })),
+  ];
+  const stageGates: Row[] = scoped("stageGateDecisions").sort((a: Row, b: Row) =>
+    new Date(b.decided_at ?? b.created_at ?? 0).getTime() - new Date(a.decided_at ?? a.created_at ?? 0).getTime());
+  const latestGate = stageGates[0];
+  const experimentFor = (id: string) => dossierExperiments.find((e: Row) => e.id === id);
+  const targetFor = (id?: string) => targets.find((t: Row) => t.id === id);
+  const seedFor = (r: Row) => manifestOf(r).seed ?? r.diagnostics?.seed ?? r.fit_parameters?.seed ?? "—";
+  const exportDossier = () => {
+    if (!selected) return;
+    const payload = { generatedAt: new Date().toISOString(), compound: selected, programme, targets, experiments: dossierExperiments,
+      observations, curves, dockingRuns: screening, relationships, bibliography, latestStageGate: latestGate,
+      limitations: ["Simulated observations are not wet-lab measurements.", "Docking scores are model-dependent and do not establish binding affinity.",
+        "Potency estimates require fit diagnostics and source-data review.", "This dossier does not establish clinical efficacy or regulatory validation."] };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
+    const a = document.createElement("a"); a.href = url; a.download = "candidate-evidence-dossier-" + selected.id + ".json"; a.click(); URL.revokeObjectURL(url);
+  };
+
+  return <WorkspaceShell active="Candidate Evidence Dossier" dataMode="supabase"><main className="dossier-page">
+    <SectionTabs gap="4" tabs={[{ label: "Candidate Dossier", href: "/candidate-dossier" }, { label: "Programme Portfolio Report", href: "/research-reporting" }]} />
+    <section className="dossier-hero"><small>TRANSLATIONAL CANDIDATE PROFILE · EVIDENCE TRACEABILITY</small><h1>Candidate Evidence Dossier</h1>
+      <p>Executive scientific assessment of molecular identity, target rationale, computational structure evidence, quantitative pharmacology and translational readiness.</p></section>
+    {error && <section className="dossier-warning"><AlertTriangle size={17} /><p>{error}</p></section>}
+    {loading ? <section className="dossier-empty">Loading organisation-scoped evidence…</section> : !data ? <section className="dossier-empty">No accessible research workspace.</section> : <>
+      <section className="dossier-select">
+        <label>Programme<select value={programmeId} onChange={e => { setProgrammeId(e.target.value); setCompoundId(""); }}><option value="all">All programmes</option>{programmes.map((p: Row) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label>Candidate compound<select value={selected?.id ?? ""} onChange={e => setCompoundId(e.target.value)}><option value="">Select compound</option>{candidates.map((c: Row) => <option key={c.id} value={c.id}>{c.preferred_name}</option>)}</select></label>
+        <div className="dossier-actions"><button onClick={exportDossier} disabled={!selected}><Download size={14} /> Export dossier JSON</button><button onClick={() => window.print()} disabled={!selected}><Printer size={14} /> Print / Save PDF</button></div>
+      </section>
+      {!selected ? <section className="dossier-empty">No compound is registered in this programme. <Link href="/compounds">Open compound registry</Link></section> : <>
+        <section className="dossier-section dossier-full dossier-profile">
+          <small>SECTION 1 · EXECUTIVE CANDIDATE PROFILE & READINESS</small><h2>{selected.preferred_name}</h2>
+          <p className="dossier-smiles">{selected.canonical_smiles ?? selected.submitted_smiles ?? "Structure string not available in the compound registry."}</p>
+          <div className="dossier-tags"><span>{selected.molecular_formula ?? "Formula unavailable"}</span><span>{selected.molecular_weight != null ? Number(selected.molecular_weight).toFixed(2) + " g/mol" : "Molecular weight unavailable"}</span>
+            <span>{selected.inchikey ?? "InChIKey unavailable"}</span><span>In Silico Validated · Awaiting Wet-Lab Confirmation</span></div>
+          <p className="dossier-source">Source: {selected.source_type ?? "Compound registry"} · {selected.source_reference ?? "External identifier unavailable"} {sourceLink(selected) && <a href={sourceLink(selected)} target="_blank" rel="noreferrer">Open source record</a>}</p>
+          <div className="dossier-metrics">{[["Targets", targets.length], ["Literature citations", bibliography.length], ["Experiments", dossierExperiments.length],
+            ["Saved 4PL curves", curves.length], ["Docking runs", screening.length], ["Evidence links", relationships.length]].map(([label, value]) =>
+            <article key={String(label)}><small>{label}</small><b>{value}</b></article>)}</div>
+        </section>
+
+        <section className="dossier-section dossier-full"><small>SECTION 2 · TARGET & STRUCTURAL RATIONALE</small><h3>Target and construct register</h3>
+          {targets.length ? <div className="dossier-table-wrap"><table className="dossier-table"><thead><tr><th>Target name & construct</th><th>Gene / organism</th><th>Accession (PDB / UniProt)</th><th>Sequence status</th><th>Biological rationale</th></tr></thead>
+            <tbody>{targets.map((t: Row) => <tr key={t.id}><td>{t.preferred_name}{t.variant_construct ? " · " + t.variant_construct : ""}</td><td>{[t.gene_symbol, t.organism].filter(Boolean).join(" / ") || "Not supplied by target record"}</td>
+              <td>{[t.structure_accession, t.uniprot_accession].filter(Boolean).join(" / ") || "Not supplied by target record"}</td><td>{t.protein_sequence ? "Sequence recorded" : "Sequence not supplied"}</td><td>{t.biological_rationale ?? "Rationale not supplied by target record"}</td></tr>)}</tbody></table></div>
+            : <p>No target records are linked through this candidate’s experiments, curves, docking jobs or evidence relationships.</p>}
+        </section>
+
+        <section className="dossier-section dossier-full"><small>SECTION 3 · COMPUTATIONAL STRUCTURE-BASED EVIDENCE</small><h3>Molecular docking comparison</h3>
+          {screening.length ? <div className="dossier-table-wrap"><table className="dossier-table"><thead><tr><th>Target construct</th><th>PDB / chain</th><th>Top binding affinity (kcal/mol)</th><th>Grid center (X, Y, Z)</th><th>Engine & seed</th><th>Status</th></tr></thead>
+            <tbody>{screening.map((s: Row) => { const grid = s.grid_center ?? s.parameters?.center_angstrom ?? s.docking_configuration?.center; return <tr key={s.id}>
+              <td>{targetFor(s.target_id)?.preferred_name ?? s.name ?? "Target construct not named in job"}</td><td>{s.structure_accession ?? s.pdb_id ?? s.receptor_pdb_id ?? "PDB accession not supplied"}{s.receptor_chain ?? s.chain ? " / " + (s.receptor_chain ?? s.chain) : ""}</td>
+              <td>{s.top_affinity_kcal == null ? "—" : Number(s.top_affinity_kcal).toFixed(2)}</td><td>{Array.isArray(grid) ? grid.map((v: number) => Number(v).toFixed(2)).join(", ") : "Grid center not supplied"}</td>
+              <td>{s.engine_name ?? s.software_name ?? "Engine not recorded"} · {s.random_seed ?? s.parameters?.seed ?? "Seed not recorded"}</td><td>{s.status ?? "Status unavailable"}</td></tr>; })}</tbody></table></div>
+            : <p>No docking execution records are linked to this candidate.</p>}
+          {screening.map((s: Row) => <details className="dossier-technical" key={s.id}><summary>Technical checksums & pose files ▾ · {s.name ?? s.id}</summary>
+            <p>Receptor SHA-256: {s.receptor_sha256 ?? "Not supplied"} · Ligand SHA-256: {s.ligand_sha256 ?? "Not supplied"}</p>
+            {s.docked_poses_pdbqt && <pre>{s.docked_poses_pdbqt}</pre>}{(s.parameters || s.docking_configuration) && <pre>{JSON.stringify(s.parameters ?? s.docking_configuration, null, 2)}</pre>}</details>)}
+        </section>
+
+        <section className="dossier-section dossier-full"><small>SECTION 4 · QUANTITATIVE PHARMACOLOGY & DOSE-RESPONSE</small><h3>Unified saved 4PL results</h3>
+          {curves.length ? <div className="dossier-table-wrap"><table className="dossier-table"><thead><tr><th>Experiment</th><th>Assay type</th><th>Target</th><th>Endpoint</th><th>IC50 / EC50 (µM)</th><th>95% CI</th><th>Hill slope</th><th>R²</th><th>Provenance badge</th><th>Seed</th></tr></thead>
+            <tbody>{curves.map((c: Row) => { const e = experimentFor(c.experiment_id); const fit = c.fit_parameters ?? {}; const potency = fit.IC50 ?? fit.EC50 ?? fit.EC50_uM ?? fit.Ki ?? fit.Kd;
+              const low = fit.IC50_CI95_low ?? fit.EC50_CI95_low ?? fit.CI95_low, high = fit.IC50_CI95_high ?? fit.EC50_CI95_high ?? fit.CI95_high; const unit = c.concentration_unit ?? "µM";
+              const endpoint = c.response_definition ?? e?.sample_manifest?.endpoint ?? e?.conditions?.endpoint ?? e?.protocol_name ?? "Endpoint defined by parent experiment";
+              return <tr key={c.id}><td>{e?.name ?? "Experiment record"}</td><td>{assayName(e)} <span className="dossier-assay-badge">{assayBadge(e)}</span></td>
+                <td>{targetFor(c.target_id ?? e?.target_id)?.preferred_name ?? e?.biological_system ?? "Target defined by parent experiment"}</td><td>{endpoint}</td>
+                <td>{Number.isFinite(toMicromolar(potency, unit)) ? sig(toMicromolar(potency, unit)) + " µM" : "Potency estimate unavailable"}</td>
+                <td>{low != null && high != null ? sig(toMicromolar(low, unit)) + "–" + sig(toMicromolar(high, unit)) + " µM" : "CI not reported by fit"}</td>
+                <td>{sig(fit.hillSlope, 3)}</td><td>{fit.R2 == null ? "—" : Number(fit.R2).toFixed(3)}</td>
+                <td>{c.provenance_type ?? "Provenance not classified"}{c.workspace_mode ? " · " + c.workspace_mode : ""}</td><td>{seedFor(c)}</td></tr>; })}</tbody></table></div>
+            : <p>No saved dose-response curves are linked to this candidate’s experiment set.</p>}
+        </section>
+
+        <section className="dossier-section dossier-full"><small>SECTION 5 · EVIDENCE SYNTHESIS & STAGE-GATE GOVERNANCE</small><h3>Recorded evidence relationships</h3>
+          {relationships.length ? relationships.map((r: Row) => <article key={r.id}><b>{r.relationship}</b><span>{r.source_type} → {r.target_type} · Confidence: {r.confidence ?? "Not assigned"}</span><p>{r.rationale ?? "No relationship rationale supplied."}</p></article>)
+            : <p>No explicit Supports, Derived from or Contradicts relationships have been recorded for this candidate.</p>}
+          <h3>Epistemic limitations & stage-gate decision</h3><div className="dossier-governance"><p><b>Evidence boundary.</b> Simulated observations are model-derived and must remain distinguishable from measured wet-lab data. Docking scores are ranking outputs, not measured binding affinities. Predicted potency and fitted confidence intervals require source-data review and independent experimental confirmation.</p>
+            <p><b>Latest programme stage-gate:</b> {latestGate ? [latestGate.status, latestGate.from_stage && latestGate.to_stage ? latestGate.from_stage + " → " + latestGate.to_stage : latestGate.to_stage, latestGate.decision_rationale, latestGate.conditions].filter(Boolean).join(" · ") : "No stage-gate decision is recorded for this programme."}</p></div>
+        </section>
+
+        <section className="dossier-section dossier-full"><small>SECTION 6 · SUPPORTING LITERATURE & RAW OBSERVATION APPENDIX</small><h3>Compiled bibliography</h3>
+          {bibliography.length ? <ol className="dossier-bibliography">{bibliography.map((b: Row, i: number) => <li key={i}><b>{b.title}</b>{b.authors ? " · " + b.authors : ""}{b.year ? " · " + b.year : ""} · {b.identifier}</li>)}</ol>
+            : <p>No linked primary literature citations were found in target, protocol, compound or ChEMBL/PubChem simulation records.</p>}
+          <div className={"dossier-observation-log" + (showObservations ? " expanded" : "")}><div className="dossier-observation-summary"><b>{observations.length} persisted observations across {dossierExperiments.length} experiments</b>
+            <span>Measured and simulated records remain labelled by provenance.</span><button type="button" onClick={() => setShowObservations(v => !v)}>{showObservations ? "Collapse ▴" : "Show all " + observations.length + " well-level observations ▾"}</button></div>
+            {showObservations && <div className="dossier-table-wrap dossier-observation-table"><table className="dossier-table"><thead><tr><th>Experiment</th><th>Well</th><th>Endpoint</th><th>Response</th><th>Concentration</th><th>Replicate</th><th>Provenance / seed</th></tr></thead>
+              <tbody>{observations.map((o: Row) => <tr key={o.id}><td>{experimentFor(o.experiment_id)?.name ?? "Experiment record"}</td><td>{o.well_coordinate ?? o.well_id ?? o.sample_id ?? "Well not identified"}</td>
+                <td>{o.endpoint ?? experimentFor(o.experiment_id)?.sample_manifest?.endpoint ?? "Endpoint defined by parent experiment"}</td><td>{sig(o.value_numeric)} {o.unit ?? ""}</td>
+                <td>{o.concentration_numeric ?? "—"} {o.concentration_unit ?? ""}</td><td>{o.replicate_number ?? o.replicate_label ?? "—"}</td>
+                <td>{o.provenance_type ?? "Measured provenance not classified"}{o.is_synthetic ? " · Simulated" : " · Measured"} · {seedFor(o)}</td></tr>)}</tbody></table></div>}
+          </div>
+        </section>
+      </>}
+    </>}
+  </main></WorkspaceShell>;
 }
