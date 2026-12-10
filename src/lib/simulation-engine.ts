@@ -225,7 +225,7 @@ export function rankChEMBLBioactivityRecords(records: ChEMBLBioactivityRecord[],
   return records.filter(record => {
     const value = Number(record.standard_value), pchembl = Number(record.pchembl_value);
     return potencyTypes.has(String(record.standard_type || "").toUpperCase())
-      && ((Number.isFinite(value) && value > 0) || (record.pchembl_value !== null && record.pchembl_value !== undefined && String(record.pchembl_value).trim() !== "" && Number.isFinite(pchembl) && pchembl > 0));
+      && Number.isFinite(value) && value > 0;
   }).map(record => {
     const assay = String(record.assay_type || "").toUpperCase();
     const target = String(record.target_type || "").toUpperCase();
@@ -243,7 +243,7 @@ export function rankChEMBLBioactivityRecords(records: ChEMBLBioactivityRecord[],
 /** Stable per-experiment seed. UUID prefix is parsed as hexadecimal as specified by the design. */
 export function deriveExperimentSeed(experimentId: string): number {
   const prefix = String(experimentId || "").replace(/-/g, "").slice(0, 6);
+  if (!/^[0-9a-f]{6}$/i.test(prefix)) throw new Error("A valid experiment UUID is required to derive a simulation seed.");
   const parsed = Number.parseInt(prefix, 16);
-  if (!Number.isFinite(parsed)) throw new Error("A valid experiment UUID is required to derive a simulation seed.");
   return 20260000 + (parsed % 99999);
 }
