@@ -562,19 +562,33 @@ export async function generateComputationalAssayObservations(input: {
     return { ok: false as const, message: "No test-sample wells are assigned. Assign at least one test-sample well in the plate layout; control wells are not simulated as test observations." };
   }
 
-  // Programme-wide exact (potency, seed) uniqueness, across live and sandbox twins.
+  // Check legacy manifests at experiment granularity (each well repeats the same seed),
+  // then atomically reserve the selected seed to prevent concurrent experiments colliding.
   const { data: priorSeedRows, error: priorSeedError } = await db.from("assay_results")
-    .select("simulation_manifest,provenance_metadata")
+    .select("experiment_id,simulation_manifest,provenance_metadata")
     .eq("organisation_id", ctx.organisationId)
     .eq("programme_id", simulationExperiment.programme_id)
     .eq("is_synthetic", true).limit(10000);
   if (priorSeedError) return { ok: false as const, message: "Could not verify programme-wide potency/seed uniqueness. No observations were saved." };
   const requestedPotency = Number(simulationConfig.potency);
-  const seedAlreadyUsed = (seed: number) => (priorSeedRows ?? []).some((row: any) => {
+  const legacyCollision = (seed: number) => (priorSeedRows ?? []).some((row: any) => {
+    if (row.experiment_id === simulationExperiment.id) return false;
     const manifest = row.simulation_manifest ?? row.provenance_metadata?.simulationManifest ?? {};
     return Number(manifest.potency) === requestedPotency && Number(manifest.seed) === seed;
   });
-  while (seedAlreadyUsed(simulationConfig.seed)) simulationConfig.seed += 1;
+  while (legacyCollision(simulationConfig.seed)) simulationConfig.seed += 1;
+  let reservation: any = null;
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const { data, error: reservationError } = await db.from("simulation_seed_reservations")
+      .insert({ organisation_id: ctx.organisationId, programme_id: simulationExperiment.programme_id,
+        experiment_id: simulationExperiment.id, potency: requestedPotency, seed: simulationConfig.seed })
+      .select("id,seed").single();
+    if (!reservationError && data) { reservation = data; break; }
+    if (String(reservationError?.code ?? "") === "23505") { simulationConfig.seed += 1; continue; }
+    return { ok: false as const, message: "Could not reserve a unique simulation seed. No observations were saved. " + String(reservationError?.message ?? "") };
+  }
+  if (!reservation) return { ok: false as const, message: "Could not allocate a unique simulation seed after 100 attempts. No observations were saved." };
+
 
   let simulated;
   try {
@@ -627,8 +641,8 @@ export async function generateComputationalAssayObservations(input: {
     quality_flag: "unreviewed",
     evidence_class: "derived",
     provenance_type: input.provenanceType,
-    provenance_metadata: { simulationManifest: w.simulationManifest, actorUserId: ctx.user.id, simulationTwinOf: source.id },
-    simulation_manifest: w.simulationManifest,
+    provenance_metadata: { simulationManifest: { ...w.simulationManifest, seed: simulationConfig.seed, potency: simulationConfig.potency, potencyKind: simulationConfig.potencyKind, seedReservationId: reservation.id }, actorUserId: ctx.user.id, simulationTwinOf: source.id },
+    simulation_manifest: { ...w.simulationManifest, seed: simulationConfig.seed, potency: simulationConfig.potency, potencyKind: simulationConfig.potencyKind, seedReservationId: reservation.id },
     well_coordinate: w.wellCoordinate,
     is_excluded: false,
     is_synthetic: true,
