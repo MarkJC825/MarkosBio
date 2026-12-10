@@ -68,7 +68,7 @@ export default function AssayResults(){
     replicate:Number(r.replicate_number??r.replicate_label??1),
     replicateType:r.replicate_type==="biological"?"biological":"technical",
     controlRole:String(r.control_role??"test_sample") as AssayObservation["controlRole"],
-    conditions:"Computational prediction",rawDataReference:String(r.raw_data_reference??""),
+    conditions:typeof r.assay_conditions==="object"&&r.assay_conditions!==null?String((r.assay_conditions as {text?:string}).text??""):String(r.assay_conditions??""),rawDataReference:String(r.raw_data_reference??""),
     interpretation:String(r.interpretation??""),evidenceClass:"derived",
     provenanceType:r.provenance_type?String(r.provenance_type) as AssayObservation["provenanceType"]:undefined,
     provenanceMetadata:typeof r.provenance_metadata==="object"&&r.provenance_metadata!==null?r.provenance_metadata as Record<string,unknown>:undefined,
