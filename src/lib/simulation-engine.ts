@@ -101,7 +101,7 @@ function validate(config: GeneralizedSimulationConfig): void {
 }
 
 function normalizedResponse(x: number, config: GeneralizedSimulationConfig): number {
-  const endpoint = config.endpoint.toLowerCase().replace(/[\\s_-]+/g, " ").trim();
+  const endpoint = config.endpoint.toLowerCase().replace(/[\s_-]+/g, " ").trim();
   const percentInhibition = endpoint === "% inhibition" || endpoint === "percent inhibition";
   if (config.model === "one_site_binding") {
     const occupancy = x / (config.potency + x);
@@ -114,8 +114,6 @@ function normalizedResponse(x: number, config: GeneralizedSimulationConfig): num
     : config.potency;
 
   // Endpoint semantics take precedence: percent inhibition rises with concentration; raw signal inhibition falls.
-  const endpoint = config.endpoint.toLowerCase().replace(/[\s_-]+/g, " ").trim();
-  const percentInhibition = endpoint === "% inhibition" || endpoint === "percent inhibition";
   const power = Math.pow(x / midpoint, config.hillSlope);
   const fraction = percentInhibition ? power / (1 + power) : config.direction === "inhibitory" ? 1 / (1 + power) : power / (1 + power);
   return config.bottom + (config.top - config.bottom) * fraction;
