@@ -45,10 +45,10 @@ export default function DoseResponse(){
   try {
    const response=await saveDoseResponseCurve({experimentId,compoundId:selectedCompoundId||exp?.compound_id||undefined,targetId:exp?.target_id||undefined,concentrationUnit:unit,responseDefinition:(selectedEndpoint?selectedEndpoint+" · ":"")+responseMeaning,observations:points,provenanceType:eligibleProvenance[0]||"measured_wet_lab",fitParameters:{bottom:result.bottom,top:result.top,log10EC50:result.log10EC50,EC50:result.ec50,hillSlope:result.hillSlope,R2:result.r2,RMSE:result.rmse,iterations:result.iterations,converged:result.converged,is_provisional:!result.converged,EC50_CI95_low:result.ec50CiLow,EC50_CI95_high:result.ec50CiHigh,EC50_log10_SE:result.standardErrors[2]},diagnostics:{sourceObservationIds:inputSource==="supabase"?endpointRows.map(x=>x.id):[],sourceType:inputSource,sourceProvenance:eligibleProvenance,selectedEndpoint:selectedEndpoint||null,responseMeaning,selectedCompoundId:selectedCompoundId||exp?.compound_id||null,residuals:result.residuals,predicted:result.predicted,model:"unconstrained 4PL / Levenberg-Marquardt",limitations:["Confidence interval is a local covariance-based approximation and requires >4 observations plus a nonsingular Jacobian.","EC50 is not automatically IC50.","Review controls and independent biological replicate structure."]}});
    if(!response.ok){setError(response.message??"Could not save curve.");return;}
-   setNotice("Dose-response curve saved to Supabase");
+   setNotice("Dose-response curve saved to Supabase");const savedRecord=response.record as Record<string,unknown>;
    const refreshed=await listDoseResponseCurves(experimentId);
-   if(refreshed.ok){setSaved(refreshed.records as Record<string,unknown>[]);setSavedCurveId(String(response.record.id));}
-   else setSaved(previous=>[response.record as Record<string,unknown>,...previous.filter(row=>row.id!==(response.record as Record<string,unknown>).id)]);
+   if(refreshed.ok){setSaved(refreshed.records as Record<string,unknown>[]);setSavedCurveId(String(savedRecord.id));}
+   else setSaved(previous=>[savedRecord,...previous.filter(row=>row.id!==savedRecord.id)]);
   } catch(e) {
    setError(e instanceof Error?e.message:"An unexpected error occurred while saving the dose-response curve.");
   } finally {setSaving(false);}
