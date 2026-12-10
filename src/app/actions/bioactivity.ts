@@ -95,7 +95,7 @@ export async function searchBioactivity(input:BioactivitySearchInput|string){
   targetType:targetTypes.get(record.targetChemblId||"")||"",
   assayClass:assay?.assayClass||"general",assayClassLabel:assay?.assayClassLabel||"General Bioactivity Assay",
   assayMatch:assay?.assayMatch??true,assayRank:assay?.rank??1,defaultCvPercent:assay?.defaultCvPercent??(params.experimentType==="biochemical_assay"?3:params.experimentType==="cell_based_assay"?6:5),
-  matchScore:scoreRecord(String(params.targetName||""),String(params.geneSymbol||""),String(params.organism||""),record)});});
+  matchScore:scoreRecord(String(params.targetName||""),String(params.geneSymbol||""),String(params.organism||""),record)};});
  const exact=ranked.filter(r=>r.value!==null&&r.relation==="="&&["IC50","EC50","KI","KD"].includes(r.endpoint.toUpperCase()));
  const groups=new Map<string,typeof exact>();
  for(const record of exact){const key=normalizeText(record.targetName)+"|"+normalizeText(record.organism)+"|"+record.endpoint.toUpperCase();groups.set(key,[...(groups.get(key)||[]),record]);}
