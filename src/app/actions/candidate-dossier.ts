@@ -17,7 +17,7 @@ export async function getCandidateDossierData() {
   const tables = [
     ["programmes", "programmes"], ["compounds", "compounds"], ["targets", "targets"],
     ["evidence", "evidence_sources"], ["experiments", "experiments"],
-    ["observations", "assay_results"], ["screening", "screening_jobs"],
+    ["observations", "assay_results"], ["doseResponseCurves", "dose_response_curves"], ["protocols", "research_protocol_records"], ["screening", "screening_jobs"],
     ["assessments", "candidate_assessments"], ["relationships", "evidence_relationships"],
     ["engineJobs", "scientific_engine_jobs"], ["scientificCandidates", "scientific_candidates"],
     ["immunoinformaticsAnalyses", "immunoinformatics_analyses"], ["vaccineResearchRecords", "vaccine_research_records"], ["diagnosticResearchRecords", "diagnostic_research_records"],
