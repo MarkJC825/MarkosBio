@@ -41,31 +41,27 @@ async function context() {
 export async function listAssayExperiments() {
   const ctx = await context();
   if ("error" in ctx) return { ok: false as const, message: ctx.error, records: [] };
-  const { data, error } = await ctx.supabase.from("experiments").select("id,programme_id,name,compound_id,target_id,sample_manifest,created_at")
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceRoleKey) return { ok: false as const, message: "Workspace data access is not configured.", records: [] };
+  const db = createSupabaseClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  const { data, error } = await db.from("experiments")
+    .select("id,organisation_id,programme_id,name,compound_id,target_id,sample_manifest,created_at,workspace_mode")
     .eq("organisation_id", ctx.organisationId).order("created_at", { ascending: false });
   if (error) return { ok: false as const, message: "Could not load experiments across this workspace.", records: [] };
-
-  // Show only one linked sandbox twin per original live experiment. Older
-  // releases could create nested/duplicate twins; resolve each twin to its
-  // root live experiment and keep the oldest twin as the canonical record.
   const rows = (data ?? []) as unknown as Array<Record<string, unknown>>;
   const byId = new Map(rows.map(row => [String(row.id), row]));
-  const oldestFirst = [...rows].sort((a, b) =>
-    Date.parse(String(a.created_at ?? "")) - Date.parse(String(b.created_at ?? ""))
-  );
+  const oldestFirst = [...rows].sort((a, b) => Date.parse(String(a.created_at ?? "")) - Date.parse(String(b.created_at ?? "")));
   const seenTwinRoots = new Set<string>();
   const visible = oldestFirst.filter(row => {
-    const manifest = row.sample_manifest && typeof row.sample_manifest === "object"
-      ? row.sample_manifest as Record<string, unknown> : {};
+    const manifest = row.sample_manifest && typeof row.sample_manifest === "object" ? row.sample_manifest as Record<string, unknown> : {};
     if (manifest.simulationTwin !== true || !manifest.simulationTwinOf) return true;
-
     let rootId = String(manifest.simulationTwinOf);
     const visited = new Set<string>([String(row.id)]);
     let ancestor = byId.get(rootId);
     while (ancestor && !visited.has(rootId)) {
       visited.add(rootId);
-      const ancestorManifest = ancestor.sample_manifest && typeof ancestor.sample_manifest === "object"
-        ? ancestor.sample_manifest as Record<string, unknown> : {};
+      const ancestorManifest = ancestor.sample_manifest && typeof ancestor.sample_manifest === "object" ? ancestor.sample_manifest as Record<string, unknown> : {};
       if (ancestorManifest.simulationTwin !== true || !ancestorManifest.simulationTwinOf) break;
       rootId = String(ancestorManifest.simulationTwinOf);
       ancestor = byId.get(rootId);
@@ -74,19 +70,25 @@ export async function listAssayExperiments() {
     seenTwinRoots.add(rootId);
     return true;
   });
-  visible.sort((a, b) =>
-    Date.parse(String(b.created_at ?? "")) - Date.parse(String(a.created_at ?? ""))
-  );
+  visible.sort((a, b) => Date.parse(String(b.created_at ?? "")) - Date.parse(String(a.created_at ?? "")));
   return { ok: true as const, records: visible };
 }
 
 export async function listAssayObservations() {
   const ctx = await context();
   if ("error" in ctx) return { ok: false as const, message: ctx.error, records: [] };
+  // Read both live and sandbox observations within the authenticated user's
+  // organisation. Programme and parent/twin scoping is applied by each view.
+  // This deliberately bypasses the active LIVE/SANDBOX RLS selector only
+  // after verifying the caller's organisation membership above.
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceRoleKey) return { ok: false as const, message: "Workspace data access is not configured.", records: [] };
+  const db = createSupabaseClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
   const records: Record<string, unknown>[] = [];
   const pageSize = 1000;
   for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await ctx.supabase.from("assay_results").select("*")
+    const { data, error } = await db.from("assay_results").select("*")
       .eq("organisation_id", ctx.organisationId).order("created_at", { ascending: false })
       .range(offset, offset + pageSize - 1);
     if (error) return { ok: false as const, message: "Could not load all assay observations. Retry or contact a workspace administrator.", records: [] };
