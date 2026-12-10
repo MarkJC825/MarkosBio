@@ -101,10 +101,11 @@ function validate(config: GeneralizedSimulationConfig): void {
 }
 
 function normalizedResponse(x: number, config: GeneralizedSimulationConfig): number {
-  const ratio = x / config.potency;
+  const endpoint = config.endpoint.toLowerCase().replace(/[\\s_-]+/g, " ").trim();
+  const percentInhibition = endpoint === "% inhibition" || endpoint === "percent inhibition";
   if (config.model === "one_site_binding") {
     const occupancy = x / (config.potency + x);
-    const fraction = config.direction === "stimulatory" ? occupancy : 1 - occupancy;
+    const fraction = percentInhibition ? occupancy : config.direction === "stimulatory" ? occupancy : 1 - occupancy;
     return config.bottom + (config.top - config.bottom) * fraction;
   }
 
