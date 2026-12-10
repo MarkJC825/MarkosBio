@@ -578,7 +578,17 @@ export async function generateComputationalAssayObservations(input: {
   });
   while (legacyCollision(simulationConfig.seed)) simulationConfig.seed += 1;
   let reservation: any = null;
-  for (let attempt = 0; attempt < 100; attempt += 1) {
+  const { data: existingReservation, error: existingReservationError } = await db.from("simulation_seed_reservations")
+    .select("id,seed").eq("organisation_id", ctx.organisationId)
+    .eq("programme_id", simulationExperiment.programme_id)
+    .eq("experiment_id", simulationExperiment.id).eq("potency", requestedPotency)
+    .order("created_at", { ascending: true }).limit(1).maybeSingle();
+  if (existingReservationError) return { ok: false as const, message: "Could not inspect the experiment seed reservation. No observations were saved." };
+  if (existingReservation) {
+    reservation = existingReservation;
+    simulationConfig.seed = Number(existingReservation.seed);
+  }
+  for (let attempt = 0; !reservation && attempt < 100; attempt += 1) {
     const { data, error: reservationError } = await db.from("simulation_seed_reservations")
       .insert({ organisation_id: ctx.organisationId, programme_id: simulationExperiment.programme_id,
         experiment_id: simulationExperiment.id, potency: requestedPotency, seed: simulationConfig.seed })
