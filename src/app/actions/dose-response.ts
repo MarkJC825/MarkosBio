@@ -54,9 +54,10 @@ export async function saveDoseResponseCurve(input: {
   if (experimentError || !experiment || experiment.organisation_id !== ctx.organisationId)
     return { ok: false as const, message: "The selected experiment is not accessible in this organisation. Confirm that the sandbox twin belongs to the same research workspace." };
   const programmeId = (experiment as { programme_id: string | null }).programme_id;
+  if (input.provenanceType && !["measured_wet_lab","simulated_tier1_literature","simulated_tier2_qsar","simulated_tier3_variant","simulated_tier4_parametric","simulated_parametric","predicted_evidence_backed"].includes(input.provenanceType)) return { ok: false as const, message: "Unsupported dose-response provenance type." };
   for (const [id, table, label] of [[input.compoundId, "compounds", "Compound"], [input.targetId, "targets", "Target"]] as const) {
     if (!id) continue;
-    const { data: linked, error } = await ctx.supabase.from(table)
+    const { data: linked, error } = await adminDb.from(table)
       .select("id,programme_id").eq("id", id).eq("organisation_id", ctx.organisationId).maybeSingle();
     if (error || !linked) return { ok: false as const, message: label + " is not accessible in this organisation." };
     const linkedProgramme = (linked as { programme_id: string | null }).programme_id;
