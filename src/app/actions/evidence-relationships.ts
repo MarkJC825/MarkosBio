@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { createClient as createAdminClient } from "@supabase/supabase-js";
 
 const entityTables = {
   programme: "programmes",
@@ -49,6 +50,34 @@ async function getContext() {
 
 async function verifyEntity(ctx: {supabase: Awaited<ReturnType<typeof createClient>>; organisationId: string}, type: EntityType, id: string) {
   const table = entityTables[type];
+  // Curves and in-silico twin experiments can be hidden by workspace-mode RLS.
+  // Membership is authenticated in getContext first; privileged lookup remains
+  // strictly scoped to the same organisation and verifies the parent experiment.
+  if (type === "dose_curve" || type === "experiment") {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!url || !serviceRoleKey) return null;
+    const admin = createAdminClient(url, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
+    if (type === "dose_curve") {
+      const { data: curve, error } = await admin.from("dose_response_curves")
+        .select("id,organisation_id,programme_id,experiment_id")
+        .eq("id", id).eq("organisation_id", ctx.organisationId).maybeSingle();
+      if (error || !curve) return null;
+      if (curve.experiment_id) {
+        const { data: experiment, error: experimentError } = await admin.from("experiments")
+          .select("id,organisation_id,programme_id")
+          .eq("id", curve.experiment_id).eq("organisation_id", ctx.organisationId).maybeSingle();
+        if (experimentError || !experiment) return null;
+        if (curve.programme_id && experiment.programme_id && curve.programme_id !== experiment.programme_id) return null;
+      }
+      return { id: curve.id, organisation_id: curve.organisation_id, programme_id: curve.programme_id ?? null };
+    }
+    const { data, error } = await admin.from("experiments")
+      .select("id,organisation_id,programme_id")
+      .eq("id", id).eq("organisation_id", ctx.organisationId).maybeSingle();
+    if (error || !data) return null;
+    return { ...data, programme_id: data.programme_id ?? null };
+  }
   const selection = type === "programme" ? "id,organisation_id" : "id,organisation_id,programme_id";
   const query = ctx.supabase.from(table as never) as unknown as { select: (columns: string) => { eq: (column: string, value: string) => { eq: (column: string, value: string) => { maybeSingle: () => Promise<{ data: unknown; error: unknown }> } } } };
   const { data, error } = await query.select(selection).eq("id", id).eq("organisation_id", ctx.organisationId).maybeSingle();
