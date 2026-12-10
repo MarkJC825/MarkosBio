@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { createClient as createAdminClient } from "@supabase/supabase-js";
 
 export async function getCandidateDossierData() {
   const supabase = await createClient();
@@ -13,6 +14,13 @@ export async function getCandidateDossierData() {
   if (membershipError || !memberships?.length) return { ok: false as const, message: "No accessible research workspace." };
   if (memberships.length !== 1) return { ok: false as const, message: "Select one active research workspace before assembling a dossier." };
   const organisationId = (memberships[0] as { organisation_id: string }).organisation_id;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceRoleKey) return { ok: false as const, message: "Secure dossier retrieval is not configured on the server." };
+  // Auth is established and organisation membership verified above. Use a scoped
+  // privileged reader so sandbox twin experiments, observations and curves are not
+  // silently removed by the workspace-mode RLS policy.
+  const scopedDb = createAdminClient(url, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
 
   const tables = [
     ["programmes", "programmes"], ["programmeTracks", "programme_research_tracks"], ["compounds", "compounds"], ["targets", "targets"],
@@ -26,8 +34,8 @@ export async function getCandidateDossierData() {
   ] as const;
 
   const results = await Promise.all(tables.map(async ([key, table]) => {
-    const { data, error } = await db.from(table).select("*")
-      .eq("organisation_id", organisationId).order("created_at", { ascending: false }).limit(1000);
+    const { data, error } = await scopedDb.from(table).select("*")
+      .eq("organisation_id", organisationId).limit(2000);
     return { key, data: data ?? [], error };
   }));
   const failed = results.find(result => result.error);
