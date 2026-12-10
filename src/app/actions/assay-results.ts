@@ -46,7 +46,7 @@ export async function listAssayExperiments() {
   if (!supabaseUrl || !serviceRoleKey) return { ok: false as const, message: "Workspace data access is not configured.", records: [] };
   const db = createSupabaseClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
   const { data, error } = await db.from("experiments")
-    .select("id,organisation_id,programme_id,name,compound_id,target_id,sample_manifest,created_at,workspace_mode")
+    .select("id,organisation_id,programme_id,name,compound_id,target_id,biological_system,sample_manifest,created_at,workspace_mode")
     .eq("organisation_id", ctx.organisationId).order("created_at", { ascending: false });
   if (error) return { ok: false as const, message: "Could not load experiments across this workspace.", records: [] };
   return { ok: true as const, records: (data ?? []) as unknown as Record<string, unknown>[] };
