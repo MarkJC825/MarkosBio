@@ -613,6 +613,8 @@ export async function generateComputationalAssayObservations(input: {
   try {
     simulated = generateGeneralizedObservations(assignments, simulationConfig, input.provenanceType, input.evidence);
   } catch (cause) {
+    if (reservation?.id) await db.from("simulation_seed_reservations").delete()
+      .eq("id", reservation.id).eq("organisation_id", ctx.organisationId);
     return { ok: false as const, message: cause instanceof Error ? cause.message : "Simulation parameters are invalid." };
   }
 
@@ -670,7 +672,11 @@ export async function generateComputationalAssayObservations(input: {
 
   const assayTable = db.from("assay_results");
   const { data: saved, error: saveError } = await assayTable.insert(rows).select("*");
-  if (saveError) return { ok: false as const, message: "Virtual observations could not be saved to the sandbox twin. " + String(saveError.message ?? "Check the sandbox layout and permissions.") };
+  if (saveError) {
+    await db.from("simulation_seed_reservations").delete().eq("id", reservation.id)
+      .eq("organisation_id", ctx.organisationId);
+    return { ok: false as const, message: "Virtual observations could not be saved to the sandbox twin. " + String(saveError.message ?? "Check the sandbox layout and permissions.") };
+  }
   for (const route of ["/assay-results", "/assay-qc", "/assay-analysis", "/dose-response", "/experiments", "/plate-layout"]) revalidatePath(route);
   return { ok: true as const, count: rows.length, records: saved ?? [], experimentId: simulationExperiment.id, experimentName: simulationExperiment.name, sourceExperimentId: source.id, provenanceType: input.provenanceType };
 }
