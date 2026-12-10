@@ -204,7 +204,7 @@ async function observationAdminContext() {
   return { ctx, db };
 }
 
-/** Delete one observation after verifying organisation ownership and dependent project links. */
+/** Delete one observation after verifying organisation ownership. Dependent review and project-link rows cascade with the observation. */
 export async function deleteAssayObservation(id: string) {
   if (!id) return { ok: false as const, message: "Select an observation to delete." };
   const access = await observationAdminContext();
@@ -213,10 +213,6 @@ export async function deleteAssayObservation(id: string) {
   const { data: candidate, error: candidateError } = await db.from("assay_results")
     .select("id").eq("id", id).eq("organisation_id", ctx.organisationId).maybeSingle();
   if (candidateError || !candidate) return { ok: false as const, message: "Observation was not found in this organisation." };
-  const { data: links, error: linkError } = await db.from("research_project_record_links")
-    .select("id").eq("assay_result_id", id).eq("organisation_id", ctx.organisationId).limit(1);
-  if (linkError) return { ok: false as const, message: "Could not verify linked research records. Nothing was deleted." };
-  if (links?.length) return { ok: false as const, message: "This observation is linked to a research project record. Remove or resolve that project link first." };
   const { data, error } = await db.from("assay_results").delete()
     .eq("id", id).eq("organisation_id", ctx.organisationId).select("id").maybeSingle();
   if (error || !data) return { ok: false as const, message: "Supabase could not delete this observation. " + String(error?.message ?? "No row was deleted.") };
@@ -224,7 +220,7 @@ export async function deleteAssayObservation(id: string) {
   return { ok: true as const, deletedId: String((data as {id:string}).id) };
 }
 
-/** Clear every observation belonging to the selected experiment. Project-linked rows are protected. */
+/** Clear every observation belonging to the selected experiment. Dependent review and project-link rows cascade. */
 export async function clearAllAssayObservations(experimentId: string) {
   if (!experimentId) return { ok: false as const, message: "Select an experiment before clearing observations.", count: 0, deletedIds: [] as string[] };
   const access = await observationAdminContext();
@@ -238,10 +234,6 @@ export async function clearAllAssayObservations(experimentId: string) {
   if (candidatesError) return { ok: false as const, message: "Could not load the experiment observations. Nothing was deleted.", count: 0, deletedIds: [] as string[] };
   const ids = (candidates ?? []).map((row: {id:string}) => row.id);
   if (!ids.length) return { ok: true as const, count: 0, deletedIds: [] as string[] };
-  const { data: links, error: linkError } = await db.from("research_project_record_links")
-    .select("assay_result_id").eq("organisation_id", ctx.organisationId).in("assay_result_id", ids).limit(1);
-  if (linkError) return { ok: false as const, message: "Could not verify research project links. Nothing was deleted.", count: 0, deletedIds: [] as string[] };
-  if (links?.length) return { ok: false as const, message: "At least one observation is linked to a research project record. Resolve those links before clearing this experiment.", count: 0, deletedIds: [] as string[] };
   const { data: deleted, error: deleteError } = await db.from("assay_results").delete()
     .eq("organisation_id", ctx.organisationId).eq("experiment_id", experimentId).in("id", ids).select("id");
   if (deleteError) return { ok: false as const, message: "Supabase could not clear the experiment observations. " + String(deleteError.message ?? ""), count: 0, deletedIds: [] as string[] };
