@@ -189,19 +189,65 @@ export async function clearSimulatedAssayObservations(experimentId: string) {
   return { ok: true as const, count: deletedIds.length, deletedIds };
 }
 
-export async function deleteAssayObservation(id: string) {
+async function observationAdminContext() {
   const ctx = await context();
-  if ("error" in ctx) return { ok: false as const, message: ctx.error };
-  const { data: links, error: linkError } = await ctx.supabase.from("research_project_record_links").select("id").eq("assay_result_id",id).eq("organisation_id",ctx.organisationId).limit(1);
-  if(linkError)return {ok:false as const,message:"Could not verify project links. No observation was deleted."};
-  if(links?.length)return {ok:false as const,message:"This assay observation is linked to a research project record. Resolve the project link before deleting it."};
-  const { data, error } = await ctx.supabase.from("assay_results").delete().eq("id", id).eq("organisation_id", ctx.organisationId).select("id").maybeSingle();
-  if (error || !data) return { ok: false as const, message: "Observation could not be deleted. It may be referenced by an experiment, downstream evidence, or protected by workspace permissions." };
-  revalidatePath("/assay-results");
-  revalidatePath("/assay-qc");
-  revalidatePath("/experiments");
-  revalidatePath("/candidate-dossier");
-  return { ok: true as const };
+  if ("error" in ctx) return { error: ctx.error as string };
+  const { data: membership, error } = await ctx.supabase.from("organisation_memberships")
+    .select("role").eq("organisation_id", ctx.organisationId).eq("user_id", ctx.user.id).maybeSingle();
+  if (error || !membership || !["owner", "admin", "principal_investigator"].includes(String(membership.role))) {
+    return { error: "Only an organisation owner, admin or principal investigator can delete assay observations." };
+  }
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return { error: "Secure observation deletion is not configured. Contact the workspace administrator." };
+  const db = createSupabaseClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
+  return { ctx, db };
+}
+
+/** Delete one observation after verifying organisation ownership and dependent project links. */
+export async function deleteAssayObservation(id: string) {
+  if (!id) return { ok: false as const, message: "Select an observation to delete." };
+  const access = await observationAdminContext();
+  if ("error" in access) return { ok: false as const, message: access.error };
+  const { ctx, db } = access;
+  const { data: candidate, error: candidateError } = await db.from("assay_results")
+    .select("id").eq("id", id).eq("organisation_id", ctx.organisationId).maybeSingle();
+  if (candidateError || !candidate) return { ok: false as const, message: "Observation was not found in this organisation." };
+  const { data: links, error: linkError } = await db.from("research_project_record_links")
+    .select("id").eq("assay_result_id", id).eq("organisation_id", ctx.organisationId).limit(1);
+  if (linkError) return { ok: false as const, message: "Could not verify linked research records. Nothing was deleted." };
+  if (links?.length) return { ok: false as const, message: "This observation is linked to a research project record. Remove or resolve that project link first." };
+  const { data, error } = await db.from("assay_results").delete()
+    .eq("id", id).eq("organisation_id", ctx.organisationId).select("id").maybeSingle();
+  if (error || !data) return { ok: false as const, message: "Supabase could not delete this observation. " + String(error?.message ?? "No row was deleted.") };
+  for (const route of ["/assay-results", "/assay-qc", "/assay-analysis", "/dose-response", "/experiments", "/candidate-dossier"]) revalidatePath(route);
+  return { ok: true as const, deletedId: String((data as {id:string}).id) };
+}
+
+/** Clear every observation belonging to the selected experiment. Project-linked rows are protected. */
+export async function clearAllAssayObservations(experimentId: string) {
+  if (!experimentId) return { ok: false as const, message: "Select an experiment before clearing observations.", count: 0, deletedIds: [] as string[] };
+  const access = await observationAdminContext();
+  if ("error" in access) return { ok: false as const, message: access.error, count: 0, deletedIds: [] as string[] };
+  const { ctx, db } = access;
+  const { data: experiment, error: experimentError } = await db.from("experiments")
+    .select("id").eq("id", experimentId).eq("organisation_id", ctx.organisationId).maybeSingle();
+  if (experimentError || !experiment) return { ok: false as const, message: "The selected experiment was not found in this organisation.", count: 0, deletedIds: [] as string[] };
+  const { data: candidates, error: candidatesError } = await db.from("assay_results")
+    .select("id").eq("organisation_id", ctx.organisationId).eq("experiment_id", experimentId);
+  if (candidatesError) return { ok: false as const, message: "Could not load the experiment observations. Nothing was deleted.", count: 0, deletedIds: [] as string[] };
+  const ids = (candidates ?? []).map((row: {id:string}) => row.id);
+  if (!ids.length) return { ok: true as const, count: 0, deletedIds: [] as string[] };
+  const { data: links, error: linkError } = await db.from("research_project_record_links")
+    .select("assay_result_id").eq("organisation_id", ctx.organisationId).in("assay_result_id", ids).limit(1);
+  if (linkError) return { ok: false as const, message: "Could not verify research project links. Nothing was deleted.", count: 0, deletedIds: [] as string[] };
+  if (links?.length) return { ok: false as const, message: "At least one observation is linked to a research project record. Resolve those links before clearing this experiment.", count: 0, deletedIds: [] as string[] };
+  const { data: deleted, error: deleteError } = await db.from("assay_results").delete()
+    .eq("organisation_id", ctx.organisationId).eq("experiment_id", experimentId).in("id", ids).select("id");
+  if (deleteError) return { ok: false as const, message: "Supabase could not clear the experiment observations. " + String(deleteError.message ?? ""), count: 0, deletedIds: [] as string[] };
+  const deletedIds = (deleted ?? []).map((row: {id:string}) => row.id);
+  for (const route of ["/assay-results", "/assay-qc", "/assay-analysis", "/dose-response", "/experiments", "/candidate-dossier"]) revalidatePath(route);
+  return { ok: true as const, count: deletedIds.length, deletedIds };
 }
 
 
