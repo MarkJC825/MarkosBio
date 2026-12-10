@@ -84,14 +84,14 @@ export async function searchBioactivity(input:BioactivitySearchInput|string){
  const ranked=records.map(record=>({...record,matchScore:scoreRecord(String(params.targetName||params.geneSymbol||""),String(params.organism||""),record)}));
  const exact=ranked.filter(r=>r.value!==null&&r.relation==="="&&["IC50","EC50","KI","KD"].includes(r.endpoint.toUpperCase()));
  const groups=new Map<string,typeof exact>();
- for(const record of exact){const key=normalizeText(record.targetName)+"|"+normalizeText(record.organism);groups.set(key,[...(groups.get(key)||[]),record]);}
+ for(const record of exact){const key=normalizeText(record.targetName)+"|"+normalizeText(record.organism)+"|"+record.endpoint.toUpperCase();groups.set(key,[...(groups.get(key)||[]),record]);}
  const groupRank=[...groups.entries()].map(([key,items])=>({key,items,score:Math.max(...items.map(x=>x.matchScore||0)),median:median(items.map(x=>Number(x.value)))})).sort((a,b)=>b.score-a.score||a.items.length-b.items.length);
  const top=groupRank[0];let recommendedId="";
  if(top){const priority=(endpoint:string)=>endpoint.toUpperCase()==="IC50"?0:endpoint.toUpperCase()==="KI"?1:endpoint.toUpperCase()==="EC50"?2:3;
   const candidates=[...top.items].sort((a,b)=>priority(a.endpoint)-priority(b.endpoint)||Math.abs(Number(a.value)-top.median)-Math.abs(Number(b.value)-top.median));
   recommendedId=candidates[0]?.sourceId||"";
  }
- const finalRecords=ranked.map(record=>({...record,recommended:!!recommendedId&&record.sourceId===recommendedId,selected:!!recommendedId&&record.sourceId===recommendedId}));
+ const finalRecords=ranked.map(record=>({...record,recommended:!!recommendedId&&record.sourceId===recommendedId,selected:!!recommendedId&&record.sourceId===recommendedId})).sort((a,b)=>Number(!!b.recommended)-Number(!!a.recommended)||(b.matchScore||0)-(a.matchScore||0)||a.targetName.localeCompare(b.targetName)||a.organism.localeCompare(b.organism));
  const selectableCount=exact.length;
  return {ok:true as const,records:finalRecords,selectableCount,recommendedGroup:top?{targetName:top.items[0].targetName,organism:top.items[0].organism,score:top.score,medianPotencyMicroM:top.median,recordCount:top.items.length}:null,errors,retrievedAt:new Date().toISOString()};
 }
