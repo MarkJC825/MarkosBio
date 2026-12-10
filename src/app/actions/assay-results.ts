@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
-import { generateGeneralizedObservations, type GeneralizedSimulationConfig, type SimulationEvidence, type SimulationProvenance, type SimulationAssignment } from "@/lib/simulation-engine";
+import { generateGeneralizedObservations, deriveExperimentSeed, rankChEMBLBioactivityRecords, type GeneralizedSimulationConfig, type SimulationEvidence, type SimulationProvenance, type SimulationAssignment } from "@/lib/simulation-engine";
 
 export type AssayObservationInput = {
   experimentId: string;
@@ -373,6 +373,13 @@ export async function generateComputationalAssayObservations(input: {
   if (error || !source) return { ok: false as const, message: "Experiment not found in this organisation." };
 
   const endpoint = input.config.endpoint.trim();
+  const defaultCvPercent = source.experiment_type === "biochemical_assay" ? 3
+    : source.experiment_type === "cell_based_assay" ? 6 : 5;
+  const simulationConfig: GeneralizedSimulationConfig = {
+    ...input.config,
+    seed: deriveExperimentSeed(String(source.id)),
+    cvPercent: defaultCvPercent,
+  };
   const responseUnit = input.config.responseUnit.trim();
 
 
@@ -535,7 +542,7 @@ export async function generateComputationalAssayObservations(input: {
         wellCoordinate: String(w.well || w.wellCoordinate || ""),
         sampleId: String(w.sampleId || w.label || w.well || ""),
         concentration: Number(w.concentration),
-        concentrationUnit: String(w.unit || input.config.concentrationUnit),
+        concentrationUnit: String(w.unit || simulationConfig.concentrationUnit),
         replicate: Number(w.replicate || 1),
         compoundId: simulationExperiment.compound_id || null,
         targetId: simulationExperiment.target_id || null,
@@ -555,16 +562,19 @@ export async function generateComputationalAssayObservations(input: {
     return { ok: false as const, message: "No test-sample wells are assigned. Assign at least one test-sample well in the plate layout; control wells are not simulated as test observations." };
   }
 
-  // A reproducibility seed identifies one deterministic simulation run.
-  // Check against the resolved sandbox twin, not the live source experiment.
+  // Programme-wide exact (potency, seed) uniqueness, across live and sandbox twins.
   const { data: priorSeedRows, error: priorSeedError } = await db.from("assay_results")
-    .select("id")
+    .select("simulation_manifest,provenance_metadata")
     .eq("organisation_id", ctx.organisationId)
-    .eq("experiment_id", simulationExperiment.id)
-    .contains("provenance_metadata", { simulationManifest: { seed: input.config.seed } })
-    .limit(1);
-  if (priorSeedError) return { ok: false as const, message: "Could not verify whether this simulation seed has already been used. No observations were saved." };
-  if (priorSeedRows?.length) return { ok: false as const, message: "This reproducibility seed has already been used for this sandbox experiment. Change the seed to create a distinct run; existing observations were left unchanged." };
+    .eq("programme_id", simulationExperiment.programme_id)
+    .eq("is_synthetic", true).limit(10000);
+  if (priorSeedError) return { ok: false as const, message: "Could not verify programme-wide potency/seed uniqueness. No observations were saved." };
+  const requestedPotency = Number(simulationConfig.potency);
+  const seedAlreadyUsed = (seed: number) => (priorSeedRows ?? []).some((row: any) => {
+    const manifest = row.simulation_manifest ?? row.provenance_metadata?.simulationManifest ?? {};
+    return Number(manifest.potency) === requestedPotency && Number(manifest.seed) === seed;
+  });
+  while (seedAlreadyUsed(simulationConfig.seed)) simulationConfig.seed += 1;
 
   let simulated;
   try {
@@ -587,10 +597,10 @@ export async function generateComputationalAssayObservations(input: {
     "Simulated",
     evidenceTierLabel,
     "Model: " + modelLabel,
-    input.config.potencyKind + "=" + formatParameter(input.config.potency) + " " + input.config.concentrationUnit,
-    "Hill=" + formatParameter(input.config.hillSlope),
-    "CV=" + formatParameter(input.config.cvPercent) + "%",
-    "Seed=" + String(input.config.seed),
+    simulationConfig.potencyKind + "=" + formatParameter(simulationConfig.potency) + " " + simulationConfig.concentrationUnit,
+    "Hill=" + formatParameter(simulationConfig.hillSlope),
+    "CV=" + formatParameter(simulationConfig.cvPercent) + "%",
+    "Seed=" + String(simulationConfig.seed),
   ].join(" · ");
 
   const rows = simulated.map(w => ({
