@@ -60,7 +60,7 @@ export async function searchBioactivity(input:BioactivitySearchInput|string){
   // Step 2: exact, numeric potency records only. Target/organism are ranked locally, never hard-filtered.
   const seen=new Set<string>();
   for(const [moleculeId,molecule] of moleculeMap){
-   const query=new URLSearchParams({molecule_chembl_id:moleculeId,standard_type__in:"IC50,EC50,Ki,Kd",standard_relation:"=",standard_value__isnull:"false",limit:"100",order_by:"-pchembl_value"});
+   const query=new URLSearchParams({molecule_chembl_id:moleculeId,standard_type__in:"IC50,EC50,Ki,Kd",standard_relation:"=",standard_value__isnull:"false",limit:"250",order_by:"standard_value"});
    const data=await chemblJson("https://www.ebi.ac.uk/chembl/api/data/activity.json?"+query.toString());
    for(const row of data.activities||[]){
     const endpoint=String(row.standard_type||"").toUpperCase(),relation=String(row.standard_relation||"");
