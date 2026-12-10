@@ -401,7 +401,7 @@ export async function generateComputationalAssayObservations(input: {
   if (source.workspace_mode !== "sandbox") {
     const { data: existingTwin } = await db.from("experiments")
       .select("id,organisation_id,programme_id,name,compound_id,target_id,sample_manifest,assay_method_version_id,workspace_mode")
-      .eq("organisation_id", ctx.organisationId).eq("workspace_mode", "sandbox")
+      .eq("organisation_id", source.organisation_id).eq("programme_id", source.programme_id).eq("workspace_mode", "sandbox")
       .contains("sample_manifest", { simulationTwinOf: source.id })
       .order("created_at", { ascending: true }).limit(1).maybeSingle();
     if (existingTwin) {
@@ -416,7 +416,7 @@ export async function generateComputationalAssayObservations(input: {
         wells: sourceWells,
       };
       const { data: createdTwin, error: twinError } = await db.from("experiments").insert({
-        organisation_id: ctx.organisationId,
+        organisation_id: source.organisation_id,
         programme_id: source.programme_id,
         target_id: source.target_id,
         compound_id: source.compound_id,
@@ -447,7 +447,7 @@ export async function generateComputationalAssayObservations(input: {
         if (isTwinConflict) {
           const { data: concurrentTwin, error: lookupError } = await db.from("experiments")
             .select("id,organisation_id,programme_id,name,compound_id,target_id,sample_manifest,assay_method_version_id,workspace_mode")
-            .eq("organisation_id", ctx.organisationId).eq("workspace_mode", "sandbox")
+            .eq("organisation_id", source.organisation_id).eq("programme_id", source.programme_id).eq("workspace_mode", "sandbox")
             .contains("sample_manifest", { simulationTwin: true, simulationTwinOf: source.id })
             .order("created_at", { ascending: true }).limit(1).maybeSingle();
           if (!lookupError && concurrentTwin) {
