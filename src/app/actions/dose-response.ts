@@ -91,3 +91,21 @@ export async function saveDoseResponseCurve(input: {
   revalidatePath("/dose-response");
   return { ok: true as const, record: data };
 }
+
+
+export async function deleteDoseResponseCurve(curveId: string) {
+  const ctx = await context();
+  if ("error" in ctx) return { ok: false as const, message: ctx.error };
+  if (!curveId) return { ok: false as const, message: "Select a saved curve to delete." };
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceRoleKey) return { ok: false as const, message: "Secure saved-curve deletion is not configured on the server." };
+  const adminDb = createSupabaseClient(url, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  const { data, error } = await adminDb.from("dose_response_curves").delete()
+    .eq("id", curveId).eq("organisation_id", ctx.organisationId).select("id").maybeSingle();
+  if (error || !data) return { ok: false as const, message: "Saved curve not found in this research organisation or deletion is not permitted." };
+  revalidatePath("/dose-response");
+  revalidatePath("/candidate-dossier");
+  revalidatePath("/evidence-relationships");
+  return { ok: true as const, deletedId: data.id };
+}
