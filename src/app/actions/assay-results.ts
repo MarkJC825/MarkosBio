@@ -49,29 +49,7 @@ export async function listAssayExperiments() {
     .select("id,organisation_id,programme_id,name,compound_id,target_id,sample_manifest,created_at,workspace_mode")
     .eq("organisation_id", ctx.organisationId).order("created_at", { ascending: false });
   if (error) return { ok: false as const, message: "Could not load experiments across this workspace.", records: [] };
-  const rows = (data ?? []) as unknown as Array<Record<string, unknown>>;
-  const byId = new Map(rows.map(row => [String(row.id), row]));
-  const oldestFirst = [...rows].sort((a, b) => Date.parse(String(a.created_at ?? "")) - Date.parse(String(b.created_at ?? "")));
-  const seenTwinRoots = new Set<string>();
-  const visible = oldestFirst.filter(row => {
-    const manifest = row.sample_manifest && typeof row.sample_manifest === "object" ? row.sample_manifest as Record<string, unknown> : {};
-    if (manifest.simulationTwin !== true || !manifest.simulationTwinOf) return true;
-    let rootId = String(manifest.simulationTwinOf);
-    const visited = new Set<string>([String(row.id)]);
-    let ancestor = byId.get(rootId);
-    while (ancestor && !visited.has(rootId)) {
-      visited.add(rootId);
-      const ancestorManifest = ancestor.sample_manifest && typeof ancestor.sample_manifest === "object" ? ancestor.sample_manifest as Record<string, unknown> : {};
-      if (ancestorManifest.simulationTwin !== true || !ancestorManifest.simulationTwinOf) break;
-      rootId = String(ancestorManifest.simulationTwinOf);
-      ancestor = byId.get(rootId);
-    }
-    if (seenTwinRoots.has(rootId)) return false;
-    seenTwinRoots.add(rootId);
-    return true;
-  });
-  visible.sort((a, b) => Date.parse(String(b.created_at ?? "")) - Date.parse(String(a.created_at ?? "")));
-  return { ok: true as const, records: visible };
+  return { ok: true as const, records: (data ?? []) as unknown as Record<string, unknown>[] };
 }
 
 export async function listAssayObservations() {
