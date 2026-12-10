@@ -83,11 +83,11 @@ export async function searchBioactivity(input:BioactivitySearchInput|string){
   }catch(error){errors.push(error instanceof Error?error.message:"PubChem lookup failed.");}
  }
  // Step 3: soft relevance scoring and median-based representative record for the top group.
- const targetIds=[...new Set(records.map(record=>record.targetChemblId).filter(Boolean))].slice(0,30);
+ const targetIds=[...new Set(records.map(record=>record.targetChemblId).filter((id): id is string => typeof id === "string" && id.length > 0))].slice(0,30);
  const targetTypes=new Map<string,string>();
  await Promise.all(targetIds.map(async targetId=>{try{
   const target=await chemblJson("https://www.ebi.ac.uk/chembl/api/data/target/"+encodeURIComponent(targetId)+".json");
-  if(target.target_type)targetTypes.set(targetId,String(target.target_type));
+  const targetType=String(target?.target_type ?? "");if(targetType)targetTypes.set(targetId,targetType);
  }catch(error){errors.push(error instanceof Error?error.message:"ChEMBL target metadata unavailable for "+targetId);}}));
  const assayRanked=rankChEMBLBioactivityRecords(records.map(record=>({...record,target_type:targetTypes.get(record.targetChemblId||"")||null,assay_type:record.assayType,standard_type:record.endpoint,standard_value:record.value})),String(params.experimentType||""));
  const assayById=new Map(assayRanked.map(item=>[String(item.record.sourceId),item]));
