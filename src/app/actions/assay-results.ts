@@ -378,7 +378,7 @@ export async function generateComputationalAssayObservations(input: {
   const simulationConfig: GeneralizedSimulationConfig = {
     ...input.config,
     seed: deriveExperimentSeed(String(source.id)),
-    cvPercent: defaultCvPercent,
+    cvPercent: Number.isFinite(input.config.cvPercent) ? input.config.cvPercent : defaultCvPercent,
   };
   const responseUnit = input.config.responseUnit.trim();
 
