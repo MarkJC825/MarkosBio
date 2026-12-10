@@ -204,3 +204,46 @@ export function generateGeneralizedObservations(
     };
   });
 }
+
+
+export type ChEMBLAssayClass = "biochemical_target" | "functional_cell_organism" | "general";
+export interface ChEMBLBioactivityRecord {
+  assay_type?: string | null; target_type?: string | null; standard_type?: string | null;
+  standard_value?: number | string | null; pchembl_value?: number | string | null;
+  [key: string]: unknown;
+}
+export interface RankedChEMBLBioactivityRecord {
+  record: ChEMBLBioactivityRecord; assayClass: ChEMBLAssayClass; assayClassLabel: string;
+  assayMatch: boolean; rank: number; defaultCvPercent: number;
+}
+/** Disease-, compound- and organism-agnostic matching based on ChEMBL assay ontology codes. */
+export function rankChEMBLBioactivityRecords(records: ChEMBLBioactivityRecord[], experimentType: string): RankedChEMBLBioactivityRecord[] {
+  const type = String(experimentType || "").toLowerCase();
+  const expected = type === "biochemical_assay" ? "biochemical_target" : type === "cell_based_assay" ? "functional_cell_organism" : "general";
+  const cv = type === "biochemical_assay" ? 3 : type === "cell_based_assay" ? 6 : 5;
+  const potencyTypes = new Set(["IC50", "EC50", "KI", "KD"]);
+  return records.filter(record => {
+    const value = Number(record.standard_value), pchembl = Number(record.pchembl_value);
+    return potencyTypes.has(String(record.standard_type || "").toUpperCase())
+      && ((Number.isFinite(value) && value > 0) || Number.isFinite(pchembl));
+  }).map(record => {
+    const assay = String(record.assay_type || "").toUpperCase();
+    const target = String(record.target_type || "").toUpperCase();
+    const assayClass: ChEMBLAssayClass = assay === "B" && ["SINGLE PROTEIN", "PROTEIN COMPLEX"].includes(target)
+      ? "biochemical_target"
+      : assay === "F" && ["CELL-LINE", "ORGANISM"].includes(target)
+        ? "functional_cell_organism" : "general";
+    const assayMatch = expected === "general" || assayClass === expected;
+    return { record, assayClass,
+      assayClassLabel: assayClass === "biochemical_target" ? "Biochemical Target Assay"
+        : assayClass === "functional_cell_organism" ? "Functional Cell/Organism Assay" : "General Bioactivity Assay",
+      assayMatch, rank: assayMatch ? 0 : assayClass === "general" ? 1 : 2, defaultCvPercent: cv };
+  }).sort((left,right) => left.rank-right.rank);
+}
+/** Stable per-experiment seed. UUID prefix is parsed as hexadecimal as specified by the design. */
+export function deriveExperimentSeed(experimentId: string): number {
+  const prefix = String(experimentId || "").replace(/-/g, "").slice(0, 6);
+  const parsed = Number.parseInt(prefix, 16);
+  if (!Number.isFinite(parsed)) throw new Error("A valid experiment UUID is required to derive a simulation seed.");
+  return 20260000 + (parsed % 99999);
+}
