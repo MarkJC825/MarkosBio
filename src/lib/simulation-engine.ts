@@ -112,11 +112,11 @@ function normalizedResponse(x: number, config: GeneralizedSimulationConfig): num
     ? config.potency * (1 + (config.substrateConcentration as number) / (config.km as number))
     : config.potency;
 
-  // Direction-aware forms: inhibitory decreases with dose; stimulatory increases with dose.
+  // Endpoint semantics take precedence: percent inhibition rises with concentration; raw signal inhibition falls.
+  const endpoint = config.endpoint.toLowerCase().replace(/[\s_-]+/g, " ").trim();
+  const percentInhibition = endpoint === "% inhibition" || endpoint === "percent inhibition";
   const power = Math.pow(x / midpoint, config.hillSlope);
-  const fraction = config.direction === "inhibitory"
-    ? 1 / (1 + power)
-    : power / (1 + power);
+  const fraction = percentInhibition ? power / (1 + power) : config.direction === "inhibitory" ? 1 / (1 + power) : power / (1 + power);
   return config.bottom + (config.top - config.bottom) * fraction;
 }
 
