@@ -67,7 +67,7 @@ export async function PUT(req: Request) {
     structure_source:body.recommendedPdb?"RCSB PDB via UniProt cross-reference":null,
     biological_rationale:body.rationale || "Automatically discovered; scientific review required.",
     validation_status:"proposed",created_by:user.id};
-  const {data,error}=await supabase.from("targets").insert(target).select("id,preferred_name,uniprot_accession,structure_accession").single();
+  const {data,error}=await (supabase as any).from("targets").insert(target).select("id,preferred_name,uniprot_accession,structure_accession").single();
   if(error) return NextResponse.json({error:error.message},{status:400});
   return NextResponse.json({target:data},{status:201});
 }
