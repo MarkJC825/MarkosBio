@@ -217,3 +217,107 @@ export async function deleteScientificCandidateRecord(id:string) {
  if(error||!data)return {ok:false as const,message:"Candidate could not be deleted. A protected research record may still reference it."};
  revalidatePath("/scientific-candidates");revalidatePath("/candidate-dossier");revalidatePath("/immunoinformatics");revalidatePath("/vaccine-research");revalidatePath("/research-reporting");return {ok:true as const};
 }
+
+
+/**
+ * Promote the three highest-ranked completed Outbreak Co-Pilot hits into
+ * candidate assessments and a 96-well sandbox assay design. This creates a
+ * proposed plate map only; it never creates experimental observations.
+ */
+export async function promoteOutbreakTopHits(input:{runId:string}) {
+ const c=await context();if("error"in c)return {ok:false as const,message:c.error};
+ if(!writable.includes(c.role))return {ok:false as const,message:"Your workspace role cannot promote screening hits."};
+ const {data:run,error:runError}=await c.supabase.from("batch_screening_runs").select("*").eq("id",input.runId).eq("organisation_id",c.organisationId).maybeSingle();
+ if(runError||!run)return {ok:false as const,message:"Outbreak screening run not found in this workspace."};
+ if(!run.programme_id)return {ok:false as const,message:"Assign this screening run to a research programme before creating candidate assessments."};
+ const {data:results,error:resultsError}=await c.supabase.from("batch_screening_results")
+  .select("id,compound_id,ordinal,vina_affinity_kcal,evidence_rank,evidence_snapshot,execution_status,promoted_experiment_id,promoted_candidate_assessment_id")
+  .eq("batch_run_id",input.runId).eq("organisation_id",c.organisationId)
+  .eq("execution_status","completed").not("vina_affinity_kcal","is",null)
+  .order("vina_affinity_kcal",{ascending:true}).limit(3);
+ if(resultsError)return {ok:false as const,message:"Could not retrieve completed Outbreak screening results."};
+ if(!results?.length)return {ok:false as const,message:"No completed docking hits with recorded affinity are available yet."};
+ if(results.some((r:any)=>r.promoted_experiment_id||r.promoted_candidate_assessment_id))
+  return {ok:false as const,message:"At least one top hit has already been promoted. Refresh the run before retrying."};
+ const compoundIds=results.map((r:any)=>r.compound_id);
+ const {data:compounds,error:compoundError}=await c.supabase.from("compounds").select("id,preferred_name,canonical_smiles,inchikey,molecular_formula,molecular_weight").eq("organisation_id",c.organisationId).in("id",compoundIds);
+ if(compoundError||!compounds||compounds.length!==results.length)return {ok:false as const,message:"One or more screened compounds are no longer available in this workspace."};
+ const byId=new Map(compounds.map((x:any)=>[x.id,x]));
+ const experimentName="Outbreak virtual assay design · "+run.pathogen_name+" · "+new Date().toISOString().slice(0,10);
+ const {data:experiment,error:experimentError}=await c.supabase.from("experiments").insert({
+  organisation_id:c.organisationId,programme_id:run.programme_id,target_id:run.target_id,
+  name:experimentName,experiment_type:"virtual_assay_design",status:"planned",workspace_mode:"sandbox",
+  biological_system:run.pathogen_name,
+  protocol_name:"96-well follow-up assay layout (proposed)",
+  protocol_version:"1.0",
+  protocol_reference:"Generated from Outbreak Co-Pilot virtual screening run "+run.id,
+  controls:{negative_control:"To be selected and approved by the assay lead",vehicle_control:"To be selected and approved by the assay lead",blank:"Instrument/background blank"},
+  conditions:{design_only:true,concentrations:"Not assigned; assay lead must define validated concentration range",incubation:"Not specified"},
+  replicate_design:{format:96,hit_replicates:3,control_replicates:3},
+  sample_manifest:results.map((r:any)=>({compound_id:r.compound_id,compound_name:byId.get(r.compound_id)?.preferred_name,screening_result_id:r.id,vina_affinity_kcal:r.vina_affinity_kcal,evidence_class:"computational_hypothesis"})),
+  quality_control:{status:"not_assessed",note:"Proposed virtual layout only. No wet-lab measurements or assay QC have been performed."},
+  instrument_metadata:{simulation:true,source:"Outbreak Co-Pilot",batch_run_id:run.id},
+  limitations:"This is a sandbox assay design generated from computational docking prioritisation. It is not an executed assay, and docking affinity is not experimental potency."
+ }).select("id").single();
+ if(experimentError||!experiment)return {ok:false as const,message:"Could not create the 96-well sandbox assay design."};
+ const {data:layout,error:layoutError}=await c.supabase.from("plate_layouts").insert({
+  organisation_id:c.organisationId,experiment_id:experiment.id,programme_id:run.programme_id,
+  plate_format:96,layout_version:1,workspace_mode:"sandbox",created_by:c.user.id,
+  defaults:{design_only:true,source_run_id:run.id,concentration_unit:null},
+  range_rows:[]
+ }).select("id").single();
+ if(layoutError||!layout)return {ok:false as const,message:"Assay record created, but the 96-well plate layout could not be created."};
+ const wells:any[]=[];
+ const rows="ABCDEFGH";
+ for(let i=0;i<96;i++){
+  const row=rows[Math.floor(i/12)],col=(i%12)+1;
+  wells.push({organisation_id:c.organisationId,plate_layout_id:layout.id,well_coordinate:row+col,role:"blank",workspace_mode:"sandbox",metadata:{design_only:true}});
+ }
+ let cursor=0;
+ for(const result of results){
+  const compound=byId.get(result.compound_id) as any;
+  for(let replicate=1;replicate<=3;replicate++){
+   wells[cursor++]={...wells[cursor-1],sample_id:compound.id,label:compound.preferred_name,role:"test_sample",replicate_number:replicate,compound_id:compound.id,target_id:run.target_id,metadata:{design_only:true,screening_result_id:result.id,vina_affinity_kcal:result.vina_affinity_kcal,evidence_class:"computational_hypothesis"}};
+  }
+ }
+ for(const role of ["negative_control","vehicle_control","blank"]){
+  for(let replicate=1;replicate<=3;replicate++){
+   wells[cursor]={...wells[cursor],label:role.replaceAll("_"," "),role,replicate_number:replicate,metadata:{design_only:true,requires_assay_lead_definition:true}};
+   cursor++;
+  }
+ }
+ const {error:wellsError}=await c.supabase.from("plate_wells").insert(wells);
+ if(wellsError)return {ok:false as const,message:"Assay and plate were created, but the well map failed to save. Review the draft assay before retrying."};
+ const promoted:string[]=[];
+ for(const result of results){
+  const compound=byId.get(result.compound_id) as any;
+  const {data:existing,error:existingError}=await c.supabase.from("scientific_candidates").select("id").eq("organisation_id",c.organisationId).eq("target_id",run.target_id).eq("source_compound_id",compound.id).maybeSingle();
+  if(existingError)return {ok:false as const,message:"Plate created. Candidate lookup failed; review the assay draft."};
+  let candidateId=existing?.id as string|undefined;
+  if(!candidateId){
+   const {data:candidate,error:candidateError}=await c.supabase.from("scientific_candidates").insert({
+    organisation_id:c.organisationId,created_by:c.user.id,programme_id:run.programme_id,target_id:run.target_id,
+    source_compound_id:compound.id,candidate_type:"small_molecule",candidate_key:compound.inchikey||compound.id,
+    label:compound.preferred_name,prioritisation_method:"outbreak_batch_virtual_screening",
+    prioritisation_explanation:"Prioritised by completed AutoDock Vina screening. Docking is computational evidence only and does not establish experimental potency or efficacy.",
+    evidence_class:"computational_hypothesis",review_status:"pending",status:"preliminary_hit",docking_affinity_kcal:result.vina_affinity_kcal,
+    source_snapshot:{outbreak_run_id:run.id,batch_screening_result_id:result.id,compound_id:compound.id,inchikey:compound.inchikey,canonical_smiles:compound.canonical_smiles}
+   }).select("id").single();
+   if(candidateError||!candidate)return {ok:false as const,message:"Assay design saved, but candidate registration failed for "+compound.preferred_name+"."};
+   candidateId=candidate.id;
+  }
+  const {data:assessment,error:assessmentError}=await c.supabase.from("candidate_assessments").insert({
+   organisation_id:c.organisationId,programme_id:run.programme_id,compound_id:compound.id,
+   assessment_stage:"computational_triage",decision:"more_data_required",
+   rationale:"Computational docking prioritisation from Outbreak Co-Pilot. Experimental binding, potency, selectivity, cytotoxicity and biological activity remain untested.",
+   evidence_summary:{source:"Outbreak Co-Pilot",run_id:run.id,result_id:result.id,candidate_id:candidateId,vina_affinity_kcal:result.vina_affinity_kcal,evidence_class:"computational_hypothesis"},
+   known_liabilities:[],unresolved_questions:["Does the compound bind the target experimentally?","Is activity selective and reproducible?","What are the cytotoxicity and assay-interference profiles?"]
+  }).select("id").single();
+  if(assessmentError||!assessment)return {ok:false as const,message:"Candidate registered, but its evidence assessment failed for "+compound.preferred_name+"."};
+  const {error:linkError}=await c.supabase.from("batch_screening_results").update({promoted_experiment_id:experiment.id,promoted_candidate_assessment_id:assessment.id}).eq("id",result.id).eq("organisation_id",c.organisationId);
+  if(linkError)return {ok:false as const,message:"Candidate and assay were created, but result provenance linking failed."};
+  promoted.push(candidateId);
+ }
+ revalidatePath("/experiments");revalidatePath("/scientific-candidates");revalidatePath("/candidate-dossier");revalidatePath("/research-reporting");
+ return {ok:true as const,experimentId:experiment.id,plateLayoutId:layout.id,candidateIds:promoted,hitCount:results.length,wellCount:96};
+}
