@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useState} from "react";
 import {promoteOutbreakTopHits} from "@/app/actions/phase3-candidates";
-type Molecule={name:string;canonicalSmiles:string|null;chemblId?:string|null;source:string;maxPhase?:number|null;atcClassifications?:string[]};
+type Molecule={name:string;canonicalSmiles:string|null;chemblId?:string|null;source:string;verified?:boolean;maxPhase?:number|null;atcClassifications?:string[]};
 type Run={id:string;status:string;pathogen_name:string;total_compounds:number;completed_compounds:number;failed_compounds:number;execution_batch_id:string|null};
 type Result={id:string;ordinal:number;compound_id:string;execution_status:string;vina_affinity_kcal:number|null;evidence_rank:number|null;failure_reason:string|null;promoted_experiment_id:string|null};
 const packs=[["broad_spectrum_antivirals","Broad-spectrum antivirals"],["antimalarial_antiparasitic_panel","Antimalarial & antiparasitics"],["who_essential_antibacterials","WHO essential antibacterials"]];
