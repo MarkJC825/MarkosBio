@@ -242,7 +242,7 @@ export async function promoteOutbreakTopHits(input:{runId:string}) {
  const compoundIds=results.map((r:any)=>r.compound_id);
  const {data:compounds,error:compoundError}=await c.supabase.from("compounds").select("id,preferred_name,canonical_smiles,inchikey,molecular_formula,molecular_weight").eq("organisation_id",c.organisationId).in("id",compoundIds);
  if(compoundError||!compounds||compounds.length!==results.length)return {ok:false as const,message:"One or more screened compounds are no longer available in this workspace."};
- const byId=new Map(compounds.map((x:any)=>[x.id,x]));
+ const byId=new Map<string,any>(compounds.map((x:any)=>[String(x.id),x]));
  const experimentName="Outbreak virtual assay design · "+run.pathogen_name+" · "+new Date().toISOString().slice(0,10);
  const {data:experiment,error:experimentError}=await c.supabase.from("experiments").insert({
   organisation_id:c.organisationId,programme_id:run.programme_id,target_id:run.target_id,
