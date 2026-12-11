@@ -31,13 +31,27 @@ export async function POST(request: Request) {
     .eq("batch_run_id", run.id).eq("organisation_id", membership.organisation_id).order("ordinal").limit(100);
   if (resultsError) return NextResponse.json({ error: "Could not load batch compounds: " + resultsError.message }, { status: 500 });
   if (!results?.length) return NextResponse.json({ error: "Queue the screening run first so its compounds have registered structures and result records." }, { status: 422 });
+  if (results.length > 10) return NextResponse.json({ error: "This first QSAR batch implementation is limited to 10 compounds per run to protect execution time. Split larger libraries into smaller screening batches." }, { status: 422 });
+  const accession = String(target?.uniprot_accession ?? "").trim();
+  let targetChemblId = "";
+  if (accession) {
+    try {
+      const targetResponse = await fetch("https://www.ebi.ac.uk/chembl/api/data/target.json?target_components__accession=" + encodeURIComponent(accession) + "&limit=20", { headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(12000) });
+      if (targetResponse.ok) {
+        const targetPayload = await targetResponse.json() as { targets?: Array<{ target_chembl_id?: string; target_type?: string; organism?: string }> };
+        const exact = (targetPayload.targets ?? []).find(x => x.target_chembl_id && (!target?.organism || String(x.organism ?? "").toLowerCase() === String(target.organism).toLowerCase()));
+        targetChemblId = String(exact?.target_chembl_id ?? "");
+      }
+    } catch { /* Missing target mapping means no target-specific prediction is permitted. */ }
+  }
+  if (!targetChemblId) return NextResponse.json({ error: "No exact ChEMBL target mapping was found for this target UniProt accession and organism. No target-specific QSAR estimates were generated." }, { status: 422 });
 
   const { data: predictionRun, error: createError } = await db.from("qsar_prediction_runs").insert({
     organisation_id: membership.organisation_id, programme_id: run.programme_id, batch_run_id: run.id,
     status: "running", method_version: "similarity-weighted-analogue-pIC50-1.0",
     model_description: "Exploratory ChEMBL nearest-analogue similarity-weighted pIC50 estimate; not a trained or externally validated QSAR model.",
     input_count: results.length, created_by: user.id,
-    source_snapshot: { source: "ChEMBL", target_context: target ?? null, batch_pathogen: run.pathogen_name },
+    source_snapshot: { source: "ChEMBL", target_context: target ?? null, target_chembl_id: targetChemblId, batch_pathogen: run.pathogen_name },
     limitations: [
       "Estimates are based on ChEMBL analogues with IC50/EC50 records and are not measured values for the query compound.",
       "This endpoint does not establish activity against the selected pathogen or target.",
@@ -56,7 +70,7 @@ export async function POST(request: Request) {
     if (!smiles) { skipped++; details.push({ compoundId: row.compound_id, name, status: "skipped", error: "No canonical SMILES." }); continue; }
     try {
       const estimateRequest = new Request(new URL("/api/chemistry/qsar-estimate", request.url), {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ smiles, topK: 10 })
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ smiles, target: targetChemblId, topK: 10 })
       });
       const response = await estimateAnalogue(estimateRequest);
       const estimate = await response.json() as Record<string, any>;
@@ -65,7 +79,7 @@ export async function POST(request: Request) {
       }
       const evidence = {
         method: estimate.method, source: "ChEMBL", targetContext: target ?? null,
-        targetMatched: false, analogueCount: estimate.analogueCount,
+        targetMatched: true, targetChemblId, analogueCount: estimate.analogueCount,
         minimumTanimoto: estimate.minimumTanimoto, applicabilityDomain: estimate.applicabilityDomain,
         analogues: estimate.analogues, limitations: estimate.limitations
       };
@@ -90,7 +104,7 @@ export async function POST(request: Request) {
   }).eq("id", predictionRun.id).eq("organisation_id", membership.organisation_id);
   return NextResponse.json({
     ok: predicted > 0, predictionRunId: predictionRun.id, status, inputCount: results.length,
-    predictedCount: predicted, skippedCount: skipped, targetContext: target ?? null, details,
+    predictedCount: predicted, skippedCount: skipped, targetContext: target ?? null, targetChemblId, details,
     notice: "These are exploratory nearest-analogue estimates, not validated QSAR predictions and not evidence of activity against the selected pathogen."
   }, { status: predicted ? 200 : 422 });
 }
