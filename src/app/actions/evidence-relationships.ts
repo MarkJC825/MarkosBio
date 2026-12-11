@@ -19,6 +19,11 @@ const entityTables = {
   disease_investigation: "disease_investigations",
   biological_record: "biological_records",
   dose_curve: "dose_response_curves",
+  biological_target: "targets",
+  screening_workflow: "screening_jobs",
+  dose_response_curve: "dose_response_curves",
+  literature_source: "literature_sources",
+  scientific_candidate: "scientific_candidates",
 } as const;
 
 type EntityType = keyof typeof entityTables;
@@ -30,7 +35,7 @@ type RelationshipInput = {
   targetType: EntityType;
   targetId: string;
   targetVersionId?: string;
-  relationship: "supports" | "contradicts" | "contextualizes" | "informs";
+  relationship: "supports" | "contradicts" | "contextualizes" | "derived_from" | "validates";
   confidence: "unassessed" | "low" | "moderate" | "high";
   rationale?: string;
   sourceReference?: string;
@@ -49,41 +54,26 @@ async function getContext() {
 }
 
 async function verifyEntity(ctx: {supabase: Awaited<ReturnType<typeof createClient>>; organisationId: string}, type: EntityType, id: string) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceRoleKey) return null;
+  const admin = createAdminClient(url, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
   const table = entityTables[type];
-  // Curves and in-silico twin experiments can be hidden by workspace-mode RLS.
-  // Membership is authenticated in getContext first; privileged lookup remains
-  // strictly scoped to the same organisation and verifies the parent experiment.
-  if (type === "dose_curve" || type === "experiment") {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!url || !serviceRoleKey) return null;
-    const admin = createAdminClient(url, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
-    if (type === "dose_curve") {
-      const { data: curve, error } = await admin.from("dose_response_curves")
-        .select("id,organisation_id,programme_id,experiment_id")
+  const { data, error } = await admin.from(table).select("*")
+    .eq("id", id).eq("organisation_id", ctx.organisationId).maybeSingle();
+  if (error || !data) {
+    // Historical literature entries may be stored in the evidence-source registry.
+    if (type === "literature_source" && table !== "evidence_sources") {
+      const fallback = await admin.from("evidence_sources").select("*")
         .eq("id", id).eq("organisation_id", ctx.organisationId).maybeSingle();
-      if (error || !curve) return null;
-      if (curve.experiment_id) {
-        const { data: experiment, error: experimentError } = await admin.from("experiments")
-          .select("id,organisation_id,programme_id")
-          .eq("id", curve.experiment_id).eq("organisation_id", ctx.organisationId).maybeSingle();
-        if (experimentError || !experiment) return null;
-        if (curve.programme_id && experiment.programme_id && curve.programme_id !== experiment.programme_id) return null;
-      }
-      return { id: curve.id, organisation_id: curve.organisation_id, programme_id: curve.programme_id ?? null };
+      if (fallback.error || !fallback.data) return null;
+      const row = fallback.data as {id:string;organisation_id:string;programme_id?:string|null};
+      return {id:row.id,organisation_id:row.organisation_id,programme_id:row.programme_id??null};
     }
-    const { data, error } = await admin.from("experiments")
-      .select("id,organisation_id,programme_id")
-      .eq("id", id).eq("organisation_id", ctx.organisationId).maybeSingle();
-    if (error || !data) return null;
-    return { ...data, programme_id: data.programme_id ?? null };
+    return null;
   }
-  const selection = type === "programme" ? "id,organisation_id" : "id,organisation_id,programme_id";
-  const query = ctx.supabase.from(table as never) as unknown as { select: (columns: string) => { eq: (column: string, value: string) => { eq: (column: string, value: string) => { maybeSingle: () => Promise<{ data: unknown; error: unknown }> } } } };
-  const { data, error } = await query.select(selection).eq("id", id).eq("organisation_id", ctx.organisationId).maybeSingle();
-  if (error || !data) return null;
   const row = data as {id:string;organisation_id:string;programme_id?:string|null};
-  return { ...row, programme_id: type === "programme" ? row.id : row.programme_id ?? null };
+  return {...row,programme_id:type==="programme"?row.id:row.programme_id??null};
 }
 
 export async function listEvidenceRelationships() {
@@ -164,4 +154,66 @@ export async function listRecentRecordVersions() {
     .eq("organisation_id",ctx.organisationId).order("changed_at",{ascending:false}).limit(200);
   if(error)return {ok:false as const,message:"Could not load record version history."};
   return {ok:true as const,records:data??[]};
+}
+
+
+type CanonicalRelationship = "supports" | "contradicts" | "contextualizes" | "derived_from" | "validates";
+type CanonicalEntity = "biological_target" | "compound" | "screening_workflow" | "experiment" | "dose_response_curve" | "literature_source" | "scientific_candidate";
+type BatchRelationship = {programmeId:string;sourceType:CanonicalEntity;sourceId:string;targetType:CanonicalEntity;targetId:string;relationship:CanonicalRelationship;confidence:"low"|"moderate"|"high";rationale:string;sourceReference?:string};
+
+export async function createEvidenceRelationshipsBatch(inputs: BatchRelationship[]) {
+  const ctx=await getContext();
+  if("error" in ctx)return {ok:false as const,message:ctx.error};
+  if(!Array.isArray(inputs)||inputs.length===0||inputs.length>200)return {ok:false as const,message:"Select between 1 and 200 evidence links."};
+  const url=process.env.NEXT_PUBLIC_SUPABASE_URL, key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if(!url||!key)return {ok:false as const,message:"Evidence service is not configured."};
+  const admin=createAdminClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}});
+  const values:Record<string,unknown>[]=[];
+  for(const input of inputs){
+    if(!input.sourceId||!input.targetId||!Object.prototype.hasOwnProperty.call(entityTables,input.sourceType)||!Object.prototype.hasOwnProperty.call(entityTables,input.targetType))
+      return {ok:false as const,message:"A selected suggestion contains an invalid entity."};
+    const [source,target]=await Promise.all([verifyEntity(ctx, input.sourceType, input.sourceId),verifyEntity(ctx,input.targetType,input.targetId)]);
+    if(!source||!target)return {ok:false as const,message:"A selected evidence record is no longer available in this organisation."};
+    if(source.programme_id!==input.programmeId||target.programme_id!==input.programmeId)
+      return {ok:false as const,message:"Every auto-synthesised relationship must resolve to records in the same active programme."};
+    if(input.sourceId===input.targetId&&input.sourceType===input.targetType)return {ok:false as const,message:"A record cannot be linked to itself."};
+    values.push({organisation_id:ctx.organisationId,programme_id:input.programmeId,source_type:input.sourceType,source_id:input.sourceId,target_type:input.targetType,target_id:input.targetId,relationship:input.relationship,confidence:input.confidence,rationale:input.rationale,source_reference:input.sourceReference??null,created_by:ctx.user.id});
+  }
+  const {data,error}=await admin.from("evidence_relationships").upsert(values,{onConflict:"organisation_id,source_type,source_id,target_type,target_id,relationship",ignoreDuplicates:true}).select("*");
+  if(error)return {ok:false as const,message:error.message||"Could not persist the selected evidence relationships."};
+  revalidatePath("/evidence-relationships");revalidatePath("/candidate-dossier");
+  return {ok:true as const,records:data??[],inserted:(data??[]).length,requested:values.length};
+}
+
+export async function getEvidenceSynthesis(programmeId:string) {
+  const ctx=await getContext();
+  if("error" in ctx)return {ok:false as const,message:ctx.error};
+  if(!programmeId)return {ok:false as const,message:"Select an active programme first."};
+  const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if(!url||!key)return {ok:false as const,message:"Evidence service is not configured."};
+  const admin=createAdminClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}});
+  const scoped=(table:string)=>admin.from(table).select("*").eq("organisation_id",ctx.organisationId).eq("programme_id",programmeId);
+  const [programme,targets,compounds,experiments,curves,docking,candidates,evidenceSources,tracks,allLiteratureLinks]=await Promise.all([
+    admin.from("programmes").select("*").eq("id",programmeId).eq("organisation_id",ctx.organisationId).maybeSingle(),
+    scoped("targets"),scoped("compounds"),scoped("experiments"),scoped("dose_response_curves"),
+    scoped("screening_jobs"),scoped("scientific_candidates"),scoped("evidence_sources"),
+    scoped("programme_research_tracks"),
+    admin.from("literature_source_links").select("*").eq("organisation_id",ctx.organisationId)
+  ]);
+  const errors=[programme,targets,compounds,experiments,curves,docking,candidates,evidenceSources,tracks,allLiteratureLinks].filter(x=>x.error);
+  if(errors.length)return {ok:false as const,message:(errors[0].error as {message?:string}).message??"Could not load programme evidence."};
+  const targetRows=targets.data??[],compoundRows=compounds.data??[],experimentRows=experiments.data??[],curveRows=curves.data??[],dockingRows=docking.data??[],candidateRows=candidates.data??[];
+  const targetIds=new Set(targetRows.map(x=>x.id)),compoundIds=new Set(compoundRows.map(x=>x.id)),experimentIds=new Set(experimentRows.map(x=>x.id));
+  const scopedLinks=(allLiteratureLinks.data??[]).filter((link:Record<string,any>)=>
+    (link.entity_type==="target"&&targetIds.has(link.entity_id))||
+    (link.entity_type==="compound"&&compoundIds.has(link.entity_id))||
+    (link.entity_type==="experiment"&&experimentIds.has(link.entity_id)));
+  const literatureIds=[...new Set(scopedLinks.map((link:Record<string,any>)=>link.literature_source_id))];
+  const literatureQuery=literatureIds.length?await admin.from("literature_sources").select("*").eq("organisation_id",ctx.organisationId).in("id",literatureIds):{data:[],error:null};
+  if(literatureQuery.error)return {ok:false as const,message:literatureQuery.error.message};
+  const literatureRows=[...(evidenceSources.data??[]),...(literatureQuery.data??[])];
+  const existing=await admin.from("evidence_relationships").select("source_type,source_id,target_type,target_id,relationship")
+    .eq("organisation_id",ctx.organisationId).eq("programme_id",programmeId);
+  if(existing.error)return {ok:false as const,message:existing.error.message};
+  return {ok:true as const,programme:programme.data,targets:targetRows,compounds:compoundRows,experiments:experimentRows,curves:curveRows,docking:dockingRows.filter((row:Record<string,any>)=>row.status==="completed"&&!row.archived_at),candidates:candidateRows,literature:literatureRows,literatureLinks:scopedLinks,tracks:tracks.data??[],relationships:existing.data??[]};
 }
