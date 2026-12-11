@@ -256,8 +256,8 @@ export async function promoteOutbreakTopHits(input:{runId:string;resultIds?:stri
   protocol_version:"1.0",
   protocol_reference:"Generated from Outbreak Co-Pilot virtual screening run "+run.id,
   controls:{negative_control:"To be selected and approved by the assay lead",vehicle_control:"To be selected and approved by the assay lead",blank:"Instrument/background blank"},
-  conditions:{design_only:true,concentrations:"Not assigned; assay lead must define validated concentration range",incubation:"Not specified"},
-  replicate_design:{format:96,hit_replicates:3,control_replicates:3},
+  conditions:{design_only:true,concentration_unit:"µM",concentrations_uM:[0.001,0.003,0.01,0.03,0.1,0.3,1,3,10],incubation:"Not specified; assay lead must define and approve conditions"},
+  replicate_design:{format:96,concentration_unit:"µM",concentrations_uM:[0.001,0.003,0.01,0.03,0.1,0.3,1,3,10],hit_replicates_per_concentration:3,control_replicates:5,design_only:true},
   sample_manifest:results.map((r:any)=>({compound_id:r.compound_id,compound_name:byId.get(r.compound_id)?.preferred_name,screening_result_id:r.id,vina_affinity_kcal:r.vina_affinity_kcal,evidence_class:"computational_hypothesis"})),
   quality_control:{status:"not_assessed",note:"Proposed virtual layout only. No wet-lab measurements or assay QC have been performed."},
   instrument_metadata:{simulation:true,source:"Outbreak Co-Pilot",batch_run_id:run.id},
@@ -277,19 +277,26 @@ export async function promoteOutbreakTopHits(input:{runId:string;resultIds?:stri
   const row=rows[Math.floor(i/12)],col=(i%12)+1;
   wells.push({organisation_id:c.organisationId,plate_layout_id:layout.id,well_coordinate:row+col,role:"blank",workspace_mode:"sandbox",metadata:{design_only:true}});
  }
+ const concentrations=[0.001,0.003,0.01,0.03,0.1,0.3,1,3,10];
  let cursor=0;
  for(const result of results){
   const compound=byId.get(result.compound_id) as any;
-  for(let replicate=1;replicate<=3;replicate++){
-   wells[cursor++]={...wells[cursor-1],sample_id:compound.id,label:compound.preferred_name,role:"test_sample",replicate_number:replicate,compound_id:compound.id,target_id:run.target_id,metadata:{design_only:true,screening_result_id:result.id,vina_affinity_kcal:result.vina_affinity_kcal,evidence_class:"computational_hypothesis"}};
+  for(const concentration of concentrations){
+   for(let replicate=1;replicate<=3;replicate++){
+    const coordinate=rows[Math.floor(cursor/12)]+String((cursor%12)+1);
+    wells[cursor]={...wells[cursor],well_coordinate:coordinate,sample_id:compound.id,label:compound.preferred_name,role:"test_sample",replicate_number:replicate,concentration_numeric:concentration,concentration_unit:"µM",compound_id:compound.id,target_id:run.target_id,metadata:{design_only:true,screening_result_id:result.id,vina_affinity_kcal:result.vina_affinity_kcal,concentration_uM:concentration,replicate,evidence_class:"computational_hypothesis"}};
+    cursor++;
+   }
   }
  }
  for(const role of ["negative_control","vehicle_control","blank"]){
-  for(let replicate=1;replicate<=3;replicate++){
-   wells[cursor]={...wells[cursor],label:role.replaceAll("_"," "),role,replicate_number:replicate,metadata:{design_only:true,requires_assay_lead_definition:true}};
+  for(let replicate=1;replicate<=5;replicate++){
+   const coordinate=rows[Math.floor(cursor/12)]+String((cursor%12)+1);
+   wells[cursor]={...wells[cursor],well_coordinate:coordinate,label:role.replaceAll("_"," "),role,replicate_number:replicate,concentration_numeric:null,concentration_unit:null,metadata:{design_only:true,requires_assay_lead_definition:true}};
    cursor++;
   }
  }
+ if(cursor>96)return {ok:false as const,message:"The selected hits exceed the 96-well capacity for a nine-point triplicate design."};
  const {error:wellsError}=await c.supabase.from("plate_wells").insert(wells);
  if(wellsError)return {ok:false as const,message:"Assay and plate were created, but the well map failed to save. Review the draft assay before retrying."};
  const promoted:string[]=[];
