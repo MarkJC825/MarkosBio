@@ -265,7 +265,7 @@ export default function CandidateDossier() {
         </section>
 
         <section className="dossier-section dossier-full"><small>SECTION 6 · SUPPORTING LITERATURE & RAW OBSERVATION APPENDIX</small><h3>Supporting evidence appendix</h3>
-          <details className="dossier-appendix-drawer" open={showBibliography} onToggle={e => setShowBibliography((e.currentTarget as HTMLDetailsElement).open)}>
+          <details className="dossier-appendix-drawer dossier-bibliography-drawer" open={showBibliography} onToggle={e => setShowBibliography((e.currentTarget as HTMLDetailsElement).open)}>
             <summary>Show compiled bibliography ({bibliography.length} unique sources) ▾</summary>
             {bibliography.length ? <ol className="dossier-bibliography">{bibliography.map((b: Row, i: number) => <li key={i}><b>{b.title}</b>{b.authors ? " · " + b.authors : ""}{b.year ? " · " + b.year : ""} · {b.identifier}</li>)}</ol>
               : <p>No linked primary literature citations were found in target, protocol, compound or ChEMBL/PubChem simulation records.</p>}
