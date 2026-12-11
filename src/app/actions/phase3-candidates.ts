@@ -388,17 +388,19 @@ export async function promoteOutbreakTopHits(input:{runId:string;resultIds?:stri
   }
   const {error:linkError}=await c.supabase.from("batch_screening_results").update({promoted_experiment_id:twinId,promoted_candidate_assessment_id:assessment.id}).eq("id",result.id).eq("organisation_id",c.organisationId);
   if(linkError)return {ok:false as const,message:"Candidate created, but screening-result provenance could not be linked for "+compound.preferred_name+"."};
-  const sourceRef=JSON.stringify({batch_run_id:run.id,batch_result_id:result.id,candidate_id:candidateId,source_experiment_id:sourceExperiment.id,experiment_id:twinId,curve_id:curve.id,assessment_id:assessment.id,simulation_provenance:provenanceType,simulation_seed:simulatedRows[0]?.simulation_manifest?.seed});
+  if(!candidateId)return {ok:false as const,message:"Candidate registration did not return an identifier for "+compound.preferred_name+"."};
+  const resolvedCandidateId:string=candidateId;
+  const sourceRef=JSON.stringify({batch_run_id:run.id,batch_result_id:result.id,candidate_id:resolvedCandidateId,source_experiment_id:sourceExperiment.id,experiment_id:twinId,curve_id:curve.id,assessment_id:assessment.id,simulation_provenance:provenanceType,simulation_seed:simulatedRows[0]?.simulation_manifest?.seed});
   const edges=[
-   {organisation_id:c.organisationId,programme_id:run.programme_id,source_type:"scientific_candidate",source_id:candidateId,target_type:"compound",target_id:compound.id,relationship:"derived_from",confidence:"low",rationale:"Candidate promoted from a completed virtual-screen result.",source_reference:sourceRef,created_by:c.user.id},
+   {organisation_id:c.organisationId,programme_id:run.programme_id,source_type:"scientific_candidate",source_id:resolvedCandidateId,target_type:"compound",target_id:compound.id,relationship:"derived_from",confidence:"low",rationale:"Candidate promoted from a completed virtual-screen result.",source_reference:sourceRef,created_by:c.user.id},
    {organisation_id:c.organisationId,programme_id:run.programme_id,source_type:"scientific_candidate",source_id:candidateId,target_type:"target",target_id:run.target_id,relationship:"supports",confidence:"low",rationale:"Virtual screening was performed against this biological target.",source_reference:sourceRef,created_by:c.user.id},
    {organisation_id:c.organisationId,programme_id:run.programme_id,source_type:"scientific_candidate",source_id:candidateId,target_type:"experiment",target_id:twinId,relationship:"derived_from",confidence:"low",rationale:"Candidate linked to its sandbox simulation twin and simulated observations.",source_reference:sourceRef,created_by:c.user.id},
    {organisation_id:c.organisationId,programme_id:run.programme_id,source_type:"scientific_candidate",source_id:candidateId,target_type:"dose_response_curve",target_id:curve.id,relationship:"derived_from",confidence:"low",rationale:"Candidate linked to a 4PL curve fitted from simulated observations, not experimental potency.",source_reference:sourceRef,created_by:c.user.id},
-   {organisation_id:c.organisationId,programme_id:run.programme_id,source_type:"screening_workflow",source_id:run.id,target_type:"scientific_candidate",target_id:candidateId,relationship:"supports",confidence:"low",rationale:"Completed virtual-screen workflow promoted this scientific candidate.",source_reference:sourceRef,created_by:c.user.id}
+   {organisation_id:c.organisationId,programme_id:run.programme_id,source_type:"screening_workflow",source_id:run.id,target_type:"scientific_candidate",target_id:resolvedCandidateId,relationship:"supports",confidence:"low",rationale:"Completed virtual-screen workflow promoted this scientific candidate.",source_reference:sourceRef,created_by:c.user.id}
   ];
   const {error:edgeError}=await c.supabase.from("evidence_relationships").upsert(edges,{onConflict:"organisation_id,source_type,source_id,target_type,target_id,relationship"});
   if(edgeError)return {ok:false as const,message:"Evidence relationship linking failed for "+compound.preferred_name+": "+String(edgeError.message??"")};
-  promoted.push(candidateId);twinExperimentIds.push(twinId);
+  promoted.push(resolvedCandidateId);twinExperimentIds.push(twinId);
  }
  revalidatePath("/experiments");revalidatePath("/assay-results");revalidatePath("/assay-analysis");revalidatePath("/dose-response");revalidatePath("/scientific-candidates");revalidatePath("/candidate-dossier");revalidatePath("/research-reporting");revalidatePath("/evidence-relationships");
  return {ok:true as const,sourceExperimentIds,twinExperimentIds,curveIds,candidateIds:promoted,hitCount:results.length,wellCount:96,simulatedObservationCount:results.length*27};
