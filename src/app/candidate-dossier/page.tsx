@@ -4,7 +4,7 @@ import { getActiveProgrammePreference } from "@/app/actions/workspace-preference
 import { WorkspaceShell } from "@/components/workspace-modules";
 import { SectionTabs } from "@/components/section-tabs";
 import { getCandidateDossierData } from "@/app/actions/candidate-dossier";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Download, Printer, AlertTriangle } from "lucide-react";
 import "./candidate-dossier.css";
@@ -39,6 +39,7 @@ export default function CandidateDossier() {
   const [data, setData] = useState<any>(null), [error, setError] = useState("");
   const [loading, setLoading] = useState(true), [programmeId, setProgrammeId] = useState("all");
   const [compoundId, setCompoundId] = useState(""), [showObservations, setShowObservations] = useState(false), [showBibliography, setShowBibliography] = useState(false);
+  const autoPrintStarted = useRef(false);
   useEffect(() => {
     let live = true;
     getActiveProgrammePreference().then(r => { if (live && r.ok) setProgrammeId(r.programmeId || "all"); });
@@ -53,6 +54,18 @@ export default function CandidateDossier() {
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, []);
+  useEffect(() => {
+    if (!data) return;
+    const params = new URLSearchParams(window.location.search);
+    const requestedId = params.get("compoundId");
+    if (!requestedId) return;
+    const requested = (data.compounds ?? []).find((item: Row) => item.id === requestedId);
+    if (requested) {
+      setProgrammeId(requested.programme_id ?? "all");
+      setCompoundId(requestedId);
+    }
+  }, [data]);
+
 
   const programmes: Row[] = data?.programmes ?? [];
   const candidates: Row[] = useMemo(() => (data?.compounds ?? []).filter((c: Row) => programmeId === "all" || c.programme_id === programmeId), [data, programmeId]);
@@ -200,6 +213,15 @@ export default function CandidateDossier() {
   const stageGates: Row[] = scoped("stageGateDecisions").sort((a: Row, b: Row) =>
     new Date(b.decided_at ?? b.created_at ?? 0).getTime() - new Date(a.decided_at ?? a.created_at ?? 0).getTime());
   const latestGate = stageGates[0];
+  const gateDecisionRecorded = Boolean(latestGate && latestGate.status !== "pending");
+  const gateOutcome = latestGate?.status === "approved" ? "Approved" : latestGate?.status === "held" ? "Held" : latestGate?.status === "rejected" ? "Rejected" : null;
+  useEffect(() => {
+    if (!selected || !data || autoPrintStarted.current) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("autoprint") !== "true" || params.get("compoundId") !== selected.id) return;
+    autoPrintStarted.current = true;
+    window.setTimeout(() => window.print(), 700);
+  }, [selected?.id, data]);
   const experimentFor = (id: string) => dossierExperiments.find((e: Row) => e.id === id);
   const targetFor = (id?: string) => targetRegister.find((t: Row) => t.id === id) ?? targets.find((t: Row) => t.id === id);
   const seedFor = (r: Row) => manifestOf(r).seed ?? r.diagnostics?.seed ?? r.fit_parameters?.seed ?? "—";
@@ -229,7 +251,7 @@ export default function CandidateDossier() {
           <small>SECTION 1 · EXECUTIVE CANDIDATE PROFILE & READINESS</small><h2>{selected.preferred_name}</h2>
           <p className="dossier-smiles">{selected.canonical_smiles ?? selected.submitted_smiles ?? "Structure string not available in the compound registry."}</p>
           <div className="dossier-tags"><span>{selected.molecular_formula ?? "Formula unavailable"}</span><span>{selected.molecular_weight != null ? Number(selected.molecular_weight).toFixed(2) + " g/mol" : "Molecular weight unavailable"}</span>
-            <span>{selected.inchikey ?? "InChIKey unavailable"}</span><span>In Silico Validated · Awaiting Wet-Lab Confirmation</span></div>
+            <span>{selected.inchikey ?? "InChIKey unavailable"}</span><span>In Silico Validated · Awaiting Wet-Lab Confirmation</span><span className={"dossier-stage-status " + (gateDecisionRecorded ? "ratified" : "pending")}>{gateDecisionRecorded ? "Ratified · " + gateOutcome : "Draft · Pending Stage-Gate Review"}</span></div>
           <p className="dossier-source">Source: {selected.source_type ?? "Compound registry"} · {selected.source_reference ?? "External identifier unavailable"} {sourceLink(selected) && <a href={sourceLink(selected)} target="_blank" rel="noreferrer">Open source record</a>}</p>
           <div className="dossier-metrics">{[["Targets", targetRegister.length], ["Literature citations", bibliography.length], ["Experiments", dossierExperiments.length],
             ["Saved 4PL curves", curves.length], ["Docking runs", screening.length], ["Evidence links", relationships.length + biologicalTargetLinks.length]].map(([label, value]) =>
@@ -273,7 +295,10 @@ export default function CandidateDossier() {
           {relationships.length ? relationships.map((r: Row) => <article key={r.id}><b>{r.relationship}</b><span>{r.source_type} → {r.target_type} · Confidence: {r.confidence ?? "Not assigned"}</span><p>{r.rationale ?? "No relationship rationale supplied."}</p></article>)
             : <p>No explicit Supports, Derived from or Contradicts relationships have been recorded for this candidate.</p>}
           <h3>Epistemic limitations & stage-gate decision</h3><div className="dossier-governance"><p><b>Evidence boundary.</b> Simulated observations are model-derived and must remain distinguishable from measured wet-lab data. Docking scores are ranking outputs, not measured binding affinities. Predicted potency and fitted confidence intervals require source-data review and independent experimental confirmation.</p>
-            <p><b>Latest programme stage-gate:</b> {latestGate ? [latestGate.status, latestGate.from_stage && latestGate.to_stage ? latestGate.from_stage + " → " + latestGate.to_stage : latestGate.to_stage, latestGate.decision_rationale, latestGate.conditions].filter(Boolean).join(" · ") : "No stage-gate decision is recorded for this programme."}</p></div>
+            <p><b>Latest programme stage-gate:</b> {latestGate ? [latestGate.status, latestGate.from_stage && latestGate.to_stage ? latestGate.from_stage + " → " + latestGate.to_stage : latestGate.to_stage].filter(Boolean).join(" · ") : "No stage-gate decision is recorded for this programme."}</p>
+            {gateDecisionRecorded && <div className="dossier-ratification"><b>Ratification record · {gateOutcome}</b><span>Reviewer: {latestGate.reviewer_id ?? "Reviewer record unavailable"}</span><span>Decision date: {latestGate.decided_at ? new Date(latestGate.decided_at).toLocaleString() : "Date not recorded"}</span><p>{latestGate.decision_rationale ?? "No rationale supplied."}</p>{latestGate.conditions && <p><b>Conditions:</b> {latestGate.conditions}</p>}</div>}
+            {!gateDecisionRecorded && <Link className="dossier-stage-submit" href={"/stage-gate?compoundId=" + encodeURIComponent(selected.id)}>Submit Dossier for Stage-Gate Decision <span aria-hidden="true">→</span></Link>}
+          </div>
         </section>
 
         <section className="dossier-section dossier-full"><small>SECTION 6 · SUPPORTING LITERATURE & RAW OBSERVATION APPENDIX</small><h3>Supporting evidence appendix</h3>
