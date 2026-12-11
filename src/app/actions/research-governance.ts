@@ -69,7 +69,8 @@ export async function submitStageGate(input:{programmeId:string;fromStage:string
  if(!input.gateOutcome||!outcomes.includes(input.gateOutcome)||!input.rationale||input.rationale.trim().length<5)return{ok:false as const,message:"Choose a gate outcome and provide a scientific rationale of at least five characters."};
  const ids=input.versionReference?.recordVersionIds;
  if(!Array.isArray(ids)||ids.length<1||ids.length>50||ids.some(id=>typeof id!=="string"))return{ok:false as const,message:"Pin at least one and no more than 50 immutable record versions before submitting a stage gate."};
- const {data:members,error:membersError}=await c.supabase.from("organisation_memberships").select("user_id,role").eq("organisation_id",c.org);
+ const membershipTable=c.supabase.from("organisation_memberships" as never) as unknown as {select:(columns:string)=>{eq:(column:string,value:string)=>Promise<{data:{user_id:string;role:string}[]|null;error:unknown}>}};
+ const {data:members,error:membersError}=await membershipTable.select("user_id,role").eq("organisation_id",c.org);
  if(membersError||!members?.length)return{ok:false as const,message:"Could not verify workspace membership for stage-gate governance."};
  const soloOwner=members.length===1&&members[0].user_id===c.user.id&&members[0].role==="owner";
  if(members.length===1&&!soloOwner)return{ok:false as const,message:"Only the sole workspace owner can ratify a solo-workspace stage gate."};
