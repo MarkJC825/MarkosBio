@@ -33,6 +33,7 @@ begin
     nullif(new.output_metadata->>'best_affinity_kcal','')::numeric,
     nullif(new.output_metadata->>'affinity_kcal','')::numeric,
     nullif(new.output_metadata->>'best_affinity','')::numeric,
+    nullif(new.output_metadata #>> '{energies,0,0}','')::numeric,
     nullif(new.output_metadata #>> '{energies,0,0}','')::numeric
   );
 
