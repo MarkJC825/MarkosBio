@@ -2,6 +2,7 @@
 
 import { getActiveProgrammePreference } from "@/app/actions/workspace-preferences";
 import { WorkspaceShell } from "@/components/workspace-modules";
+import { DualTrackTabs } from "@/components/dual-track-tabs";
 import { SectionTabs } from "@/components/section-tabs";
 import { getCandidateDossierData } from "@/app/actions/candidate-dossier";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -332,6 +333,7 @@ export default function CandidateDossier() {
   };
 
   return <WorkspaceShell active="Candidate Evidence Dossier" dataMode="supabase"><main className="dossier-page">
+    <DualTrackTabs programmeId={programmeId!=="all"?programmeId:undefined} active="therapeutics" therapeuticsHref="/candidate-dossier" vaccinesHref="/vaccines" />
     <SectionTabs gap="4" tabs={[{ label: "Candidate Dossier", href: "/candidate-dossier" }, { label: "Programme Portfolio Report", href: "/research-reporting" }]} />
     <section className="dossier-hero"><small>TRANSLATIONAL CANDIDATE PROFILE · EVIDENCE TRACEABILITY</small><h1>Candidate Evidence Dossier</h1>
       <p>Executive scientific assessment of molecular identity, target rationale, computational structure evidence, quantitative pharmacology and translational readiness.</p></section>

@@ -160,3 +160,8 @@
   }
   .dossier-page table, .dossier-page th, .dossier-page td { border-color: #cbd5e1 !important; }
 }
+
+@media print {
+  html, body, .workspace-shell, .workspace-content, .dossier-page { color-scheme: light !important; background: #ffffff !important; color: #0f172a !important; }
+  .dossier-page, .dossier-page * { color-scheme: light !important; }
+}
