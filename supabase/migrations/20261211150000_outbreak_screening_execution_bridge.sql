@@ -1,4 +1,8 @@
 -- Link pathogen-first screening manifests to the established RDKit/Vina execution lifecycle.
+-- The composite uniqueness permits organisation-scoped foreign keys for bridge records.
+alter table public.screening_batch_items
+  add constraint screening_batch_items_id_organisation_id_key unique (id, organisation_id);
+
 alter table public.batch_screening_runs
   add column if not exists execution_batch_id uuid;
 
