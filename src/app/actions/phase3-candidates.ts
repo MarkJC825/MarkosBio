@@ -243,7 +243,8 @@ export async function promoteOutbreakTopHits(input:{runId:string;resultIds?:stri
  if(resultsError)return {ok:false as const,message:"Could not retrieve completed Outbreak screening results."};
  if(!results?.length)return {ok:false as const,message:"No completed docking hits with recorded affinity are available yet."};
  if(selectedIds.length&&results.length!==selectedIds.length)return {ok:false as const,message:"One or more selected hits are not completed results in this screening run."};
- if(results.some((r:any)=>r.promoted_experiment_id||r.promoted_candidate_assessment_id))return {ok:false as const,message:"At least one selected hit has already been promoted. Refresh the run before retrying."};
+ // Promotion is resumable: existing source assays, simulation twins, observations,
+ // curves, candidates and assessments are reloaded idempotently below.
  const compoundIds=results.map((r:any)=>r.compound_id);
  const {data:compounds,error:compoundError}=await c.supabase.from("compounds").select("id,preferred_name,canonical_smiles,inchikey,molecular_formula,molecular_weight").eq("organisation_id",c.organisationId).in("id",compoundIds);
  if(compoundError||!compounds||compounds.length!==results.length)return {ok:false as const,message:"One or more screened compounds are no longer available in this workspace."};
