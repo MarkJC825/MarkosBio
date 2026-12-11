@@ -21,6 +21,12 @@ create table if not exists public.organism_taxa (
 );
 create index if not exists organism_taxa_name_idx on public.organism_taxa using gin (to_tsvector('simple', scientific_name));
 
+alter table public.organism_taxa enable row level security;
+create policy organism_taxa_read on public.organism_taxa for select to authenticated using (true);
+create policy organism_taxa_insert on public.organism_taxa for insert to authenticated with check (true);
+create policy organism_taxa_update on public.organism_taxa for update to authenticated using (true) with check (true);
+grant select,insert,update on public.organism_taxa to authenticated;
+
 create table if not exists public.organism_contexts (
   id uuid primary key default gen_random_uuid(),
   organisation_id uuid not null references public.organisations(id) on delete cascade,
