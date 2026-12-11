@@ -22,12 +22,12 @@ type Option = { id: string; label: string; programmeId: string; meta?: Row };
 type Suggestion = BatchRelationshipInput & { id: string; title: string; detail: string; selected: boolean; tier: string };
 
 const entityLabels: Record<EntityType, string> = {
-  biological_target: "Biological target",
-  compound: "Compound",
+  dose_response_curve: "Saved 4PL curve",
   screening_workflow: "Molecular docking run",
   experiment: "Experiment",
-  dose_response_curve: "Saved 4PL curve",
   literature_source: "Literature source",
+  compound: "Compound",
+  biological_target: "Biological target",
   scientific_candidate: "Scientific candidate",
 };
 const relationshipOptions: { value: Relationship; label: string; description: string }[] = [
@@ -48,10 +48,13 @@ const curvePotency = (curve: Row) => {
   return fit.IC50 ?? fit.EC50 ?? fit.Ki ?? fit.Kd ?? fit.potency ?? null;
 };
 const curveEndpoint = (curve: Row) => asText(curve.response_definition, "Potency endpoint");
-const curveConfidence = (curve: Row): Confidence => {
+const curveConfidence = (curve: Row, experiment?: Row): Confidence => {
   const provenance = asText(curve.provenance_type);
   const r2 = Number(curve.fit_parameters?.R2 ?? curve.fit_parameters?.rSquared);
-  if (provenance === "measured_wet_lab" && r2 >= 0.9 && curve.is_provisional !== true && curve.fit_parameters?.converged !== false) return "high";
+  const diagnostics = curve.diagnostics ?? {};
+  const qc = experiment?.quality_control ?? {};
+  const qcPassed = diagnostics.qc_passed === true || diagnostics.passedQC === true || diagnostics.qualityControl?.passed === true || diagnostics.quality_control?.passed === true || qc.passed === true || qc.status === "passed";
+  if (provenance === "measured_wet_lab" && r2 >= 0.9 && qcPassed && curve.is_provisional !== true && curve.fit_parameters?.converged !== false) return "high";
   if (provenance === "simulated_tier1_literature") return "moderate";
   return "low";
 };
@@ -178,7 +181,7 @@ export default function EvidenceRelationships() {
       const val = curvePotency(curve);
       add({
         programmeId, sourceType: "dose_response_curve", sourceId: curve.id, targetType: "compound", targetId: compoundId,
-        relationship: "supports", confidence: curveConfidence(curve),
+        relationship: "supports", confidence: curveConfidence(curve, exp),
         rationale: "Persisted dose-response fit linked to its registered compound. Confidence is suggested from provenance and fit QC; scientific interpretation remains reviewable.",
         sourceReference: asText(curve.provenance_type),
         title: "Saved 4PL curve → supports → " + (compound?.preferred_name ?? "Compound"),
@@ -201,6 +204,47 @@ export default function EvidenceRelationships() {
         tier: "Low · Exploratory / In Silico",
       }, key);
     });
+    // Surface external citations captured in simulation manifests as auditable
+    // curve-to-experiment provenance edges. Deduplicate per unique source reference.
+    (data.curves ?? []).forEach((curve: Row) => {
+      if (!curve.experiment_id || !optionIndex.has("experiment:" + curve.experiment_id)) return;
+      const observations = (data.observations ?? []).filter((row: Row) => row.experiment_id === curve.experiment_id);
+      const citationMap = new Map<string, Row>();
+      observations.forEach((row: Row) => {
+        const manifest = row.simulation_manifest ?? row.provenance_metadata?.simulationManifest ?? {};
+        const evidence = Array.isArray(manifest.evidence) ? manifest.evidence : [];
+        evidence.forEach((item: Row) => {
+          const identity = [item.source, item.citation, item.sourceId, item.sourceUrl].map(value => asText(value).toLowerCase()).join("|");
+          if (identity.replaceAll("|", "")) citationMap.set(identity, item);
+        });
+      });
+      citationMap.forEach((citation, identity) => {
+        const key = ["dose_response_curve", curve.id, "experiment", curve.experiment_id, "derived_from"].join("|") + "|" + identity;
+        add({
+          programmeId, sourceType: "dose_response_curve", sourceId: curve.id, targetType: "experiment", targetId: curve.experiment_id,
+          relationship: "derived_from", confidence: "moderate",
+          rationale: "The persisted simulation manifest records this external literature or bioactivity citation as an input anchor for the simulated curve.",
+          sourceReference: [asText(citation.source), asText(citation.citation), citation.sourceId ? "PubMed " + citation.sourceId : "", asText(citation.sourceUrl)].filter(Boolean).join(" · "),
+          title: "Simulation citation → derived from → " + asText((data.experiments ?? []).find((exp: Row) => exp.id === curve.experiment_id)?.name, "Experiment"),
+          detail: [asText(citation.endpoint), asText(citation.value), asText(citation.unit), asText(citation.organism)].filter(Boolean).join(" · "),
+          tier: "Moderate · Manifest-recorded literature anchor",
+        }, key);
+      });
+    });
+    (data.literature ?? []).filter((item: Row) => item.programme_id === programmeId).forEach((literature: Row) => {
+      const compoundId = compound?.id;
+      if (!compoundId || !optionIndex.has("compound:" + compoundId)) return;
+      const key = ["literature_source", literature.id, "compound", compoundId, "contextualizes"].join("|");
+      add({
+        programmeId, sourceType: "literature_source", sourceId: literature.id, targetType: "compound", targetId: compoundId,
+        relationship: "contextualizes", confidence: "moderate",
+        rationale: "Programme literature registry entry provides context for the candidate compound; confirm relevance before treating it as compound-specific evidence.",
+        sourceReference: literature.doi ? "DOI: " + literature.doi : literature.pmid ? "PMID " + literature.pmid : literature.accession ?? literature.url ?? undefined,
+        title: "Literature source → contextualizes → " + asText(compound?.preferred_name, "Compound"),
+        detail: [asText(literature.title), asText(literature.authors), asText(literature.publication_year), asText(literature.accession)].filter(Boolean).join(" · "),
+        tier: "Moderate · Programme literature registry",
+      }, key);
+    });
     (data.literatureLinks ?? []).forEach((link: Row) => {
       const literature = (data.literature ?? []).find((item: Row) => item.id === link.literature_source_id);
       const entityType = link.entity_type === "target" ? "biological_target" : link.entity_type === "compound" ? "compound" : link.entity_type === "experiment" ? "experiment" : null;
@@ -221,6 +265,10 @@ export default function EvidenceRelationships() {
     });
     setSuggestions(next);
   }, [data, programmeId, optionIndex, existingKeys]);
+
+  useEffect(() => {
+    if (targetType === "compound" && !targetId && (records.compound ?? []).length) setTargetId(records.compound[0].id);
+  }, [records, targetType, targetId]);
 
   const sourceOptions = records[sourceType] ?? [];
   const targetOptions = records[targetType] ?? [];
