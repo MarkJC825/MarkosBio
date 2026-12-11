@@ -27,6 +27,7 @@ export async function getCandidateDossierData() {
     ["evidence", "evidence_sources"], ["experiments", "experiments"],
     ["observations", "assay_results"], ["doseResponseCurves", "dose_response_curves"], ["protocols", "research_protocol_records"], ["screening", "screening_jobs"],
     ["assessments", "candidate_assessments"], ["relationships", "evidence_relationships"],
+    ["batchScreeningRuns", "batch_screening_runs"], ["batchScreeningResults", "batch_screening_results"],
     ["engineJobs", "scientific_engine_jobs"], ["scientificCandidates", "scientific_candidates"],
     ["immunoinformaticsAnalyses", "immunoinformatics_analyses"], ["vaccineResearchRecords", "vaccine_research_records"], ["diagnosticResearchRecords", "diagnostic_research_records"],
     ["artifacts", "research_artifacts"], ["artifactLinks", "research_artifact_links"],
