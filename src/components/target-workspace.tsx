@@ -263,7 +263,7 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
     <div className="workspace-eyebrow">DISEASE & BIOLOGY · STEP 2 OF 3</div>
     <div className="workspace-title-row"><div><h1>Biological targets</h1><p>Build one target record from disease context through source-backed identity, protein sequence and structure evidence.</p></div><span className="target-step-pill">STEP 2 · TARGET WORKSPACE</span></div>
     <div className="target-workflow-steps"><Link href="/disease-intelligence">01 Disease intelligence</Link><span className="current">02 Biological targets</span><Link href="/biological-intelligence">03 Target readiness hub</Link></div>
-    <OutbreakDiscoveryPanel investigationId={investigationId} />
+    <OutbreakDiscoveryPanel investigationId={investigationId} programmeId={activeProgrammeId} />
     {notice&&<div className="workspace-transfer-notice" role="status">{notice}<button onClick={()=>setNotice("")}>Dismiss</button></div>}
     <section className="target-panel">
       <div className="target-panel-heading"><span>A</span><div><h2>Target identity & public database import</h2><p>Start with a UniProt accession or PDB entry. Imported metadata remains editable and source-labelled.</p></div></div>
