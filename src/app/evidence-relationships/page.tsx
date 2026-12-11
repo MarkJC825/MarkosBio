@@ -298,7 +298,7 @@ export default function EvidenceRelationships() {
       programmeId, sourceType: sourceType as any, sourceId, targetType: targetType as any, targetId,
       relationship: relationship as any, confidence: confidence as any, rationale, sourceReference: reference,
     });
-    if (!result.ok) setError(result.message);
+    if (!result.ok) setError(result.message ?? "The evidence operation could not be completed.");
     else { setNotice("Evidence relationship saved and Candidate Dossier Section 5 refreshed."); setSourceId(""); setTargetId(""); setRationale(""); setReference(""); await refresh(programmeId); }
     setBusy(false);
   };
@@ -390,7 +390,7 @@ export default function EvidenceRelationships() {
                     <div><b>{source?.label ?? "Evidence source"}</b><span>{entityLabels[link.source_type as EntityType] ?? link.source_type}</span></div>
                     <div className="rel-edge-claim" style={{ borderColor: relationshipColor(link.relationship), color: relationshipColor(link.relationship) }}>{String(link.relationship).replaceAll("_", " ")}</div>
                     <div><b>{target?.label ?? "Target entity"}</b><span>{entityLabels[link.target_type as EntityType] ?? link.target_type} · {asText(link.confidence, "unassessed")} confidence</span></div>
-                    <button type="button" aria-label="Delete relationship" onClick={async () => { if (!window.confirm("Delete this evidence relationship?")) return; const result = await deleteEvidenceRelationship(String(link.id)); if (!result.ok) setError(result.message); else { setNotice("Relationship removed."); await refresh(programmeId); } }}><Trash2 size={13}/></button>
+                    <button type="button" aria-label="Delete relationship" onClick={async () => { if (!window.confirm("Delete this evidence relationship?")) return; const result = await deleteEvidenceRelationship(String(link.id)); if (!result.ok) setError(result.message ?? "The evidence operation could not be completed."); else { setNotice("Relationship removed."); await refresh(programmeId); } }}><Trash2 size={13}/></button>
                   </article>;
                 })}
               </div>
@@ -403,7 +403,7 @@ export default function EvidenceRelationships() {
           <div className="rel-section-heading"><div><small>VALIDATED REGISTER</small><h2>Relationship register</h2><p>Persisted links in the active programme. These same records are consumed by Candidate Evidence Dossier Section 5.</p></div>
             <label className="rel-search"><Search size={14}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Filter relationships…"/></label>
           </div>
-          {filteredLinks.length === 0 ? <div className="rel-empty">No matching relationships.</div> : <div className="rel-register-table-wrap"><table className="rel-register-table"><thead><tr><th>Evidence source</th><th>Relationship</th><th>Target entity</th><th>Confidence</th><th>Rationale</th><th/></tr></thead><tbody>{filteredLinks.map(link => <tr key={link.id}><td><b>{optionIndex.get(link.source_type + ":" + link.source_id)?.label ?? link.source_type}</b><small>{entityLabels[link.source_type as EntityType] ?? link.source_type}</small></td><td><span className="rel-claim" style={{ color: relationshipColor(link.relationship) }}>{String(link.relationship).replaceAll("_", " ")}</span></td><td><b>{optionIndex.get(link.target_type + ":" + link.target_id)?.label ?? link.target_type}</b><small>{entityLabels[link.target_type as EntityType] ?? link.target_type}</small></td><td>{asText(link.confidence, "unassessed")}</td><td>{asText(link.rationale, "No rationale recorded")}</td><td><button type="button" onClick={async () => { const result = await deleteEvidenceRelationship(String(link.id)); if (!result.ok) setError(result.message); else await refresh(programmeId); }} aria-label="Delete relationship"><Trash2 size={13}/></button></td></tr>)}</tbody></table></div>}
+          {filteredLinks.length === 0 ? <div className="rel-empty">No matching relationships.</div> : <div className="rel-register-table-wrap"><table className="rel-register-table"><thead><tr><th>Evidence source</th><th>Relationship</th><th>Target entity</th><th>Confidence</th><th>Rationale</th><th/></tr></thead><tbody>{filteredLinks.map(link => <tr key={link.id}><td><b>{optionIndex.get(link.source_type + ":" + link.source_id)?.label ?? link.source_type}</b><small>{entityLabels[link.source_type as EntityType] ?? link.source_type}</small></td><td><span className="rel-claim" style={{ color: relationshipColor(link.relationship) }}>{String(link.relationship).replaceAll("_", " ")}</span></td><td><b>{optionIndex.get(link.target_type + ":" + link.target_id)?.label ?? link.target_type}</b><small>{entityLabels[link.target_type as EntityType] ?? link.target_type}</small></td><td>{asText(link.confidence, "unassessed")}</td><td>{asText(link.rationale, "No rationale recorded")}</td><td><button type="button" onClick={async () => { const result = await deleteEvidenceRelationship(String(link.id)); if (!result.ok) setError(result.message ?? "The evidence operation could not be completed."); else await refresh(programmeId); }} aria-label="Delete relationship"><Trash2 size={13}/></button></td></tr>)}</tbody></table></div>}
         </section>
 
         <section className="rel-register rel-provenance-panel">
