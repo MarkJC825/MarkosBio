@@ -53,7 +53,7 @@ async function getContext() {
   return { supabase, user, organisationId: memberships[0].organisation_id };
 }
 
-async function verifyEntity(ctx: {supabase: Awaited<ReturnType<typeof createClient>>; organisationId: string}, type: EntityType, id: string) {
+async function verifyEntity(ctx: {supabase: Awaited<ReturnType<typeof createClient>>; organisationId: string}, type: EntityType, id: string, expectedProgrammeId?: string) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceRoleKey) return null;
@@ -70,7 +70,7 @@ async function verifyEntity(ctx: {supabase: Awaited<ReturnType<typeof createClie
       if (!ids.length) continue;
       const entityTable = entityType==="target"?"targets":entityType==="compound"?"compounds":"experiments";
       const associated = await admin.from(entityTable).select("programme_id")
-        .eq("organisation_id",ctx.organisationId).eq("programme_id",(data as any).programme_id ?? "").in("id",ids).limit(1);
+        .eq("organisation_id",ctx.organisationId).eq("programme_id",expectedProgrammeId ?? "").in("id",ids).limit(1);
       if (associated.data?.length) return {...data,programme_id:associated.data[0].programme_id};
     }
     return null;
@@ -173,9 +173,9 @@ export async function listRecentRecordVersions() {
 
 type CanonicalRelationship = "supports" | "contradicts" | "contextualizes" | "derived_from" | "validates";
 type CanonicalEntity = "biological_target" | "compound" | "screening_workflow" | "experiment" | "dose_response_curve" | "literature_source" | "scientific_candidate";
-type BatchRelationship = {programmeId:string;sourceType:CanonicalEntity;sourceId:string;targetType:CanonicalEntity;targetId:string;relationship:CanonicalRelationship;confidence:"low"|"moderate"|"high";rationale:string;sourceReference?:string};
+export type BatchRelationshipInput = {programmeId:string;sourceType:CanonicalEntity;sourceId:string;targetType:CanonicalEntity;targetId:string;relationship:CanonicalRelationship;confidence:"low"|"moderate"|"high";rationale:string;sourceReference?:string};
 
-export async function createEvidenceRelationshipsBatch(inputs: BatchRelationship[]) {
+export async function createEvidenceRelationshipsBatch(inputs: BatchRelationshipInput[]) {
   const ctx=await getContext();
   if("error" in ctx)return {ok:false as const,message:ctx.error};
   if(!Array.isArray(inputs)||inputs.length===0||inputs.length>200)return {ok:false as const,message:"Select between 1 and 200 evidence links."};
@@ -186,7 +186,7 @@ export async function createEvidenceRelationshipsBatch(inputs: BatchRelationship
   for(const input of inputs){
     if(!input.sourceId||!input.targetId||!Object.prototype.hasOwnProperty.call(entityTables,input.sourceType)||!Object.prototype.hasOwnProperty.call(entityTables,input.targetType))
       return {ok:false as const,message:"A selected suggestion contains an invalid entity."};
-    const [source,target]=await Promise.all([verifyEntity(ctx, input.sourceType, input.sourceId),verifyEntity(ctx,input.targetType,input.targetId)]);
+    const [source,target]=await Promise.all([verifyEntity(ctx, input.sourceType, input.sourceId,input.programmeId),verifyEntity(ctx,input.targetType,input.targetId,input.programmeId)]);
     if(!source||!target)return {ok:false as const,message:"A selected evidence record is no longer available in this organisation."};
     if(source.programme_id!==input.programmeId||target.programme_id!==input.programmeId)
       return {ok:false as const,message:"Every auto-synthesised relationship must resolve to records in the same active programme."};
