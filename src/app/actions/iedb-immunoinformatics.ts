@@ -24,14 +24,14 @@ export async function submitIedbMhcPrediction(input:{biologicalRecordId:string;a
  const {data:record,error}=await db.from("biological_records").select("id,record_type,label,content_text,organism,accession,source_name,source_version,sha256,programme_id,disease_investigation_id").eq("id",input.biologicalRecordId).eq("organisation_id",c.organisationId).maybeSingle();
  if(error||!record)return{ok:false as const,message:"Could not load the selected biological record."};
  if(record.record_type!=="protein_sequence")return{ok:false as const,message:"IEDB MHC prediction requires a protein sequence record."};
- const sequence=String(record.content_text).replace(/^>[^\n]*\n/gm,"").replace(/\s+/g,"").toUpperCase();
+ const sequence=String(record.content_text).replace(/^>[^\\n]*\\n/gm,"").replace(/\\s+/g,"").toUpperCase();
  if(!sequence||sequence.length>100000||/[^ACDEFGHIKLMNPQRSTVWYBXZJUO*]/.test(sequence))return{ok:false as const,message:"The selected record does not contain a supported protein sequence."};
  const group=input.analysisType==="mhc_i_binding"?"mhci":"mhcii";
  const allowedMethods=input.analysisType==="mhc_i_binding"?["netmhcpan_el","netmhcpan_ba","netmhcpan","ann","smm","smmpmbec","comblib_sidney2008","consensus","mhcflurry","mhcnp","pickpocket"]:["netmhciipan_el","netmhciipan_ba","netmhciipan","nn_align","smm_align","comblib","tepitope","consensus"];
  const method=input.method??(input.analysisType==="mhc_i_binding"?"netmhcpan_el":"netmhciipan_el");
  if(!allowedMethods.includes(method))return{ok:false as const,message:"The selected predictor is not supported for this MHC class."};
- const parameters={alleles:alleles.join(","),peptide_length_range:[min,max],predictor:method,pipeline_spec_id:null};
- const body={pipeline_id:"",run_stage_range:[1,1],stages:[{stage_number:1,tool_group:group,input_sequence_text:">"+record.label+"\n"+sequence,input_parameters:{alleles:alleles.join(","),peptide_length_range:[min,max],predictors:[{type:"binding",method}]}}]};
+ const parameters:{alleles:string;peptide_length_range:[number,number];predictor:string;pipeline_spec_id:string|null}={alleles:alleles.join(","),peptide_length_range:[min,max],predictor:method,pipeline_spec_id:null};
+ const body={pipeline_id:"",run_stage_range:[1,1],stages:[{stage_number:1,tool_group:group,input_sequence_text:">"+record.label+"\\n"+sequence,input_parameters:{alleles:alleles.join(","),peptide_length_range:[min,max],predictors:[{type:"binding",method}]}}]};
  try{
   const response=await fetch(API+"/pipeline",{method:"POST",headers:{"accept":"application/json","content-type":"application/json"},body:JSON.stringify(body),cache:"no-store",signal:AbortSignal.timeout(45000)});
   const payload=await response.json().catch(()=>null);
