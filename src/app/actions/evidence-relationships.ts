@@ -30,7 +30,7 @@ type RelationshipInput = {
   targetType: EntityType;
   targetId: string;
   targetVersionId?: string;
-  relationship: "supports" | "contradicts" | "derived_from" | "measured_in" | "tests_target" | "screens_against" | "identified_in" | "same_as" | "supersedes" | "context_for" | "associated_with";
+  relationship: "supports" | "contradicts" | "contextualizes" | "informs";
   confidence: "unassessed" | "low" | "moderate" | "high";
   rationale?: string;
   sourceReference?: string;
@@ -91,7 +91,7 @@ export async function listEvidenceRelationships() {
   if ("error" in ctx) return {ok:false as const,message:ctx.error};
   const {data,error}=await ctx.supabase.from("evidence_relationships").select("*")
     .eq("organisation_id",ctx.organisationId).order("created_at",{ascending:false});
-  if(error)return {ok:false as const,message:"Could not load evidence relationships."};
+  if(error)return {ok:false as const,message:error.message || "Could not load evidence relationships."};
   return {ok:true as const,records:data??[]};
 }
 
@@ -130,7 +130,7 @@ export async function createEvidenceRelationship(input: RelationshipInput) {
     relationship:input.relationship,confidence:input.confidence,rationale:input.rationale?.trim()||"",
     source_reference:input.sourceReference?.trim()||null,created_by:ctx.user.id
   }).select("*").single();
-  if(error)return {ok:false as const,message:"Could not save this relationship. It may already exist or your role may not permit changes."};
+  if(error)return {ok:false as const,message:error.message || "Could not save this relationship. It may already exist or your role may not permit changes."};
   revalidatePath("/evidence-relationships");
   revalidatePath("/candidate-dossier");
   return {ok:true as const,record:data};
