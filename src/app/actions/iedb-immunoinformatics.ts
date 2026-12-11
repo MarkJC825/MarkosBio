@@ -31,7 +31,7 @@ export async function submitIedbMhcPrediction(input:{biologicalRecordId:string;a
  const method=input.method??(input.analysisType==="mhc_i_binding"?"netmhcpan_el":"netmhciipan_el");
  if(!allowedMethods.includes(method))return{ok:false as const,message:"The selected predictor is not supported for this MHC class."};
  const parameters={alleles:alleles.join(","),peptide_length_range:[min,max],predictor:method,pipeline_spec_id:null};
- const body={pipeline_id:"",run_stage_range:[1,1],stages:[{stage_number:1,tool_group:group,input_sequence_text:">"+record.label+"\\n"+sequence,input_parameters:{alleles:alleles.join(","),peptide_length_range:[min,max],predictors:[{type:"binding",method}]}}]};
+ const body={pipeline_id:"",run_stage_range:[1,1],stages:[{stage_number:1,tool_group:group,input_sequence_text:">"+record.label+"\n"+sequence,input_parameters:{alleles:alleles.join(","),peptide_length_range:[min,max],predictors:[{type:"binding",method}]}}]};
  try{
   const response=await fetch(API+"/pipeline",{method:"POST",headers:{"accept":"application/json","content-type":"application/json"},body:JSON.stringify(body),cache:"no-store",signal:AbortSignal.timeout(45000)});
   const payload=await response.json().catch(()=>null);
