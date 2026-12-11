@@ -24,7 +24,7 @@ export async function submitIedbMhcPrediction(input:{biologicalRecordId:string;a
  const {data:record,error}=await db.from("biological_records").select("id,record_type,label,content_text,organism,accession,source_name,source_version,sha256,programme_id,disease_investigation_id").eq("id",input.biologicalRecordId).eq("organisation_id",c.organisationId).maybeSingle();
  if(error||!record)return{ok:false as const,message:"Could not load the selected biological record."};
  if(record.record_type!=="protein_sequence")return{ok:false as const,message:"IEDB MHC prediction requires a protein sequence record."};
- const sequence=String(record.content_text).replace(/^>[^\\n]*\\n/gm,"").replace(/\\s+/g,"").toUpperCase();
+ const sequence=String(record.content_text).replace(/^>[^\n]*\n/gm,"").replace(/\s+/g,"").toUpperCase();
  if(!sequence||sequence.length>100000||/[^ACDEFGHIKLMNPQRSTVWYBXZJUO*]/.test(sequence))return{ok:false as const,message:"The selected record does not contain a supported protein sequence."};
  const group=input.analysisType==="mhc_i_binding"?"mhci":"mhcii";
  const allowedMethods=input.analysisType==="mhc_i_binding"?["netmhcpan_el","netmhcpan_ba","netmhcpan","ann","smm","smmpmbec","comblib_sidney2008","consensus","mhcflurry","mhcnp","pickpocket"]:["netmhciipan_el","netmhciipan_ba","netmhciipan","nn_align","smm_align","comblib","tepitope","consensus"];
