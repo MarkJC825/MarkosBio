@@ -29,7 +29,7 @@ export default function VaccinesPage(){
  useEffect(()=>{
   const pending=saved.filter(record=>{
    const state=assessmentState[String(record.id)]||record.antigen_analysis?.sequenceSimilarityAssessment||{};
-   return ["queued","running"].includes(String(state.human?.status))||["queued","running"].includes(String(state.conservation?.status));
+   return ["queued","running"].includes(String(state.human?.status))||["queued","running"].includes(String(state.conservation?.status))||["queued","running"].includes(String(state.conservation?.msa?.status));
   });
   if(!pending.length)return;
   const timer=window.setInterval(()=>{
