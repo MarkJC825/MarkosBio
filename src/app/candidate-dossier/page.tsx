@@ -214,7 +214,7 @@ export default function CandidateDossier() {
     new Date(b.decided_at ?? b.created_at ?? 0).getTime() - new Date(a.decided_at ?? a.created_at ?? 0).getTime());
   const latestGate = stageGates[0];
   const gateDecisionRecorded = Boolean(latestGate && latestGate.status !== "pending");
-  const gateOutcome = latestGate?.status === "approved" ? "Approved" : latestGate?.status === "held" ? "Held" : latestGate?.status === "rejected" ? "Rejected" : null;
+  const gateOutcome = latestGate?.gate_outcome ?? (latestGate?.status === "approved" ? "Approved" : latestGate?.status === "held" ? "Held" : latestGate?.status === "rejected" ? "Rejected" : null);
   useEffect(() => {
     if (!selected || !data || autoPrintStarted.current) return;
     const params = new URLSearchParams(window.location.search);
@@ -295,8 +295,8 @@ export default function CandidateDossier() {
           {relationships.length ? relationships.map((r: Row) => <article key={r.id}><b>{r.relationship}</b><span>{r.source_type} → {r.target_type} · Confidence: {r.confidence ?? "Not assigned"}</span><p>{r.rationale ?? "No relationship rationale supplied."}</p></article>)
             : <p>No explicit Supports, Derived from or Contradicts relationships have been recorded for this candidate.</p>}
           <h3>Epistemic limitations & stage-gate decision</h3><div className="dossier-governance"><p><b>Evidence boundary.</b> Simulated observations are model-derived and must remain distinguishable from measured wet-lab data. Docking scores are ranking outputs, not measured binding affinities. Predicted potency and fitted confidence intervals require source-data review and independent experimental confirmation.</p>
-            <p><b>Latest programme stage-gate:</b> {latestGate ? [latestGate.status, latestGate.from_stage && latestGate.to_stage ? latestGate.from_stage + " → " + latestGate.to_stage : latestGate.to_stage].filter(Boolean).join(" · ") : "No stage-gate decision is recorded for this programme."}</p>
-            {gateDecisionRecorded && <div className="dossier-ratification"><b>Ratification record · {gateOutcome}</b><span>Reviewer: {latestGate.reviewer_id ?? "Reviewer record unavailable"}</span><span>Decision date: {latestGate.decided_at ? new Date(latestGate.decided_at).toLocaleString() : "Date not recorded"}</span><p>{latestGate.decision_rationale ?? "No rationale supplied."}</p>{latestGate.conditions && <p><b>Conditions:</b> {latestGate.conditions}</p>}</div>}
+            <p><b>Latest programme stage-gate:</b> {latestGate ? [latestGate.gate_outcome ?? latestGate.status, latestGate.from_stage && latestGate.to_stage ? latestGate.from_stage + " → " + latestGate.to_stage : latestGate.to_stage].filter(Boolean).join(" · ") : "No stage-gate decision is recorded for this programme."}</p>
+            {gateDecisionRecorded && <div className="dossier-ratification"><b>Ratification record · {gateOutcome}</b><span>Reviewer: {latestGate.reviewer_id ?? "Reviewer record unavailable"}</span><span>Decision date: {latestGate.decided_at ? new Date(latestGate.decided_at).toLocaleString() : "Date not recorded"}</span><p><b>Decision Rationale &amp; Next-Step Conditions</b></p><p>{latestGate.decision_rationale ?? "No rationale supplied."}</p>{latestGate.conditions && <p><b>Additional conditions:</b> {latestGate.conditions}</p>}<span>Governance mode: {latestGate.governance_mode==="solo_owner_ratification"?"Solo-owner ratification":"Two-person review"}</span></div>}
             {!gateDecisionRecorded && <Link className="dossier-stage-submit" href={"/stage-gate?compoundId=" + encodeURIComponent(selected.id)}>Submit Dossier for Stage-Gate Decision <span aria-hidden="true">→</span></Link>}
           </div>
         </section>
