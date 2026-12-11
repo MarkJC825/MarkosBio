@@ -316,6 +316,7 @@ export async function promoteOutbreakTopHits(input:{runId:string}) {
   if(assessmentError||!assessment)return {ok:false as const,message:"Candidate registered, but its evidence assessment failed for "+compound.preferred_name+"."};
   const {error:linkError}=await c.supabase.from("batch_screening_results").update({promoted_experiment_id:experiment.id,promoted_candidate_assessment_id:assessment.id}).eq("id",result.id).eq("organisation_id",c.organisationId);
   if(linkError)return {ok:false as const,message:"Candidate and assay were created, but result provenance linking failed."};
+  if(!candidateId)return {ok:false as const,message:"Candidate promotion did not return a candidate identifier."};
   promoted.push(candidateId);
  }
  revalidatePath("/experiments");revalidatePath("/scientific-candidates");revalidatePath("/candidate-dossier");revalidatePath("/research-reporting");
