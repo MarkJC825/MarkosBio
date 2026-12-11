@@ -141,3 +141,6 @@
   .dossier-page table.dossier-docking-table th:nth-child(5){width:18%}
   .dossier-page table.dossier-docking-table th:nth-child(6){width:14%}
 }
+
+.dossier-stage-status{display:inline-flex!important;align-items:center;border-radius:5px;padding:6px 9px;font:700 9px 'DM Sans',sans-serif!important;letter-spacing:.02em}.dossier-stage-status.pending{background:#382d1c!important;color:#f2d39b!important;border:1px solid #765b30}.dossier-stage-status.ratified{background:#173a2b!important;color:#b8edca!important;border:1px solid #367552}.dossier-ratification{display:grid;gap:7px;margin:12px 0;padding:13px;border:1px solid #367552;border-radius:7px;background:#10251c}.dossier-ratification>b{color:#b8edca!important}.dossier-ratification span{font-size:10px;color:#c0d3c8}.dossier-ratification p{margin:0;font-size:11px;line-height:1.6}.dossier-stage-submit{display:inline-flex;align-items:center;gap:10px;margin-top:14px;padding:12px 16px;border-radius:7px;background:#176f68;color:#fff!important;text-decoration:none;font-size:11px;font-weight:700}.dossier-stage-submit:hover{background:#125a55}
+@media print{.dossier-page .dossier-stage-submit{display:none!important}.dossier-page .dossier-stage-status,.dossier-page .dossier-ratification{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
