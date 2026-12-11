@@ -41,17 +41,16 @@ export async function POST(request: Request) {
         evidence.push({ chemblId: String(analogue.molecule_chembl_id), name: String(analogue.pref_name || analogue.molecule_chembl_id), similarity: Number(analogue.similarity), pIC50, endpoint: String(row.standard_type), target: activityTarget, organism: String(row.target_organism || ""), citation: String(row.document_chembl_id || ""), activityId: Number(row.activity_id || 0), assayId: String(row.assay_chembl_id || ""), targetChemblId: targetId });
       }
     }
-    const ranked = evidence.sort((a, b) => b.similarity - a.similarity).slice(0, topK);
-    if (ranked.length < 3) return NextResponse.json({ error: "Fewer than three qualifying ChEMBL analogues were found. No QSAR estimate is reported.", analogues: ranked }, { status: 422 });
-    const selectedRecords = target ? ranked.filter(x => x.target.toLowerCase().includes(target) || x.targetChemblId.toLowerCase() === target) : ranked;
-    if (target && selectedRecords.length < 3) return NextResponse.json({ error: "Fewer than three target-matched ChEMBL records; no target-specific estimate is reported.", target, matchingRecords: selectedRecords }, { status: 422 });
+    const matchingEvidence = target ? evidence.filter(x => x.target.toLowerCase().includes(target) || x.targetChemblId.toLowerCase() === target) : evidence;
+    const selectedRecords = matchingEvidence.sort((a, b) => b.similarity - a.similarity).slice(0, topK);
+    if (selectedRecords.length < 3) return NextResponse.json({ error: target ? "Fewer than three target-matched ChEMBL records; no target-specific estimate is reported." : "Fewer than three qualifying ChEMBL analogues were found. No QSAR estimate is reported.", target: target || null, matchingRecords: selectedRecords }, { status: 422 });
     const weights = selectedRecords.map(x => Math.pow(x.similarity / 100, 2));
     const sum = weights.reduce((a, b) => a + b, 0);
     const mean = selectedRecords.reduce((s, x, i) => s + x.pIC50 * weights[i], 0) / sum;
     const variance = selectedRecords.reduce((s, x, i) => s + weights[i] * Math.pow(x.pIC50 - mean, 2), 0) / sum;
     const sd = Math.sqrt(variance);
     const minSimilarity = Math.min(...selectedRecords.map(x => x.similarity));
-    const domain = minSimilarity >= 80 && ranked.length >= 5 ? "High" : minSimilarity >= 65 ? "Moderate" : "Out of Domain";
+    const domain = minSimilarity >= 80 && selectedRecords.length >= 5 ? "High" : minSimilarity >= 65 ? "Moderate" : "Out of Domain";
     return NextResponse.json({ method: "Similarity-weighted analogue pIC50 estimate", endpoint: "IC50/EC50", pIC50: mean, pIC50Lower95: mean - 1.96 * sd, pIC50Upper95: mean + 1.96 * sd, predictedPotencyMicroM: Math.pow(10, -mean) * 1e6, uncertaintySD: sd, applicabilityDomain: domain, minimumTanimoto: minSimilarity, analogueCount: selectedRecords.length, analogues: selectedRecords, targetMatched: Boolean(target), targetQuery: target || null, limitations: ["Exploratory nearest-analogue estimate, not a validated QSAR model.", "Uncertainty interval reflects analogue dispersion, not calibrated predictive coverage.", "Target and assay context must be reviewed before use."] });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "QSAR estimate failed." }, { status: 500 });
