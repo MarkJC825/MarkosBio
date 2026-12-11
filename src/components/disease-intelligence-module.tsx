@@ -7,7 +7,6 @@ import { useDemo, type DiseaseInvestigation } from "@/components/demo-provider";
 import { useActiveWorkspace } from "@/components/active-workspace-context";
 import { WorkspaceShell } from "@/components/workspace-modules";
 import { RecordDeleteButton } from "@/components/record-delete-button";
-import { OutbreakDiscoveryPanel } from "@/components/outbreak-discovery-panel";
 import { DualTrackTabs } from "@/components/dual-track-tabs";
 import { getActiveProgrammePreference } from "@/app/actions/workspace-preferences";
 import {
@@ -202,7 +201,6 @@ export function DiseaseIntelligenceModule() {
       <button className="workspace-primary" onClick={() => setOpen(!open)}><Plus size={15}/> New investigation</button>
     </div>
     <p className="text-sm text-slate-400">Research intelligence and sourced evidence. This workspace is not a live outbreak surveillance system.</p>
-    <OutbreakDiscoveryPanel programmeId={activeProgrammeId} />
     {activeProgrammeReady && !activeProgrammeId && <p className="text-sm text-amber-300" role="status">
       Select an Active Programme. Choose a programme in the top navigation before saving or transferring disease investigations.
     </p>}
@@ -248,7 +246,7 @@ export function DiseaseIntelligenceModule() {
               <span>{remoteIds.has(record.id) ? "SUPABASE" : "BROWSER COPY"}</span>
             </div>
             {record.sourceReferences && <p className="workspace-disclaimer">Sources: {record.sourceReferences}</p>}
-            {remoteIds.has(record.id) && <Link className="workspace-primary disease-next-step" href={`/targets/new?investigationId=${encodeURIComponent(record.id)}`}>Step 2: Add biological target for this disease <ArrowUpRight size={14}/></Link>}
+            {remoteIds.has(record.id) && <Link className="workspace-primary disease-next-step" href={`/targets?investigationId=${encodeURIComponent(record.id)}`}>Proceed to Biological Targets & Co-Pilot -> <ArrowUpRight size={14}/></Link>}
             {!remoteIds.has(record.id) && <span className="workspace-disclaimer">Transfer this browser copy to the research database to continue to biological targets.</span>}
           </div>
           <button type="button" className="workspace-primary" onClick={() => editInvestigation(record)}>Open / edit</button><RecordDeleteButton recordName={record.name} disabled={busy} onDelete={async()=>{if(!remoteIds.has(record.id)){remove("diseaseInvestigations",record.id);return {ok:true};}return await deleteDiseaseInvestigation(record.id);}} onError={message=>setNotice(message)} onDeleted={()=>{setNotice("Investigation deleted.");void refreshRemote();}}/>
