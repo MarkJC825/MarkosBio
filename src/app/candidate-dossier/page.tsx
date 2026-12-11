@@ -219,8 +219,9 @@ export default function CandidateDossier() {
     if (!selected || !data || autoPrintStarted.current) return;
     const params = new URLSearchParams(window.location.search);
     if (params.get("autoprint") !== "true" || params.get("compoundId") !== selected.id) return;
-    autoPrintStarted.current = true;
     const timer = window.setTimeout(() => {
+      if (autoPrintStarted.current) return;
+      autoPrintStarted.current = true;
       window.print();
       const next = new URL(window.location.href);
       next.searchParams.delete("autoprint");
