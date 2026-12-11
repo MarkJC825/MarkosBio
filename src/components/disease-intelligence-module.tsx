@@ -246,7 +246,7 @@ export function DiseaseIntelligenceModule() {
               <span>{remoteIds.has(record.id) ? "SUPABASE" : "BROWSER COPY"}</span>
             </div>
             {record.sourceReferences && <p className="workspace-disclaimer">Sources: {record.sourceReferences}</p>}
-            {remoteIds.has(record.id) && <Link className="workspace-primary disease-next-step" href={`/targets?investigationId=${encodeURIComponent(record.id)}`}>Proceed to Biological Targets & Co-Pilot -> <ArrowUpRight size={14}/></Link>}
+            {remoteIds.has(record.id) && <Link className="workspace-primary disease-next-step" href={`/targets?investigationId=${encodeURIComponent(record.id)}`}>Proceed to Biological Targets & Co-Pilot → <ArrowUpRight size={14}/></Link>}
             {!remoteIds.has(record.id) && <span className="workspace-disclaimer">Transfer this browser copy to the research database to continue to biological targets.</span>}
           </div>
           <button type="button" className="workspace-primary" onClick={() => editInvestigation(record)}>Open / edit</button><RecordDeleteButton recordName={record.name} disabled={busy} onDelete={async()=>{if(!remoteIds.has(record.id)){remove("diseaseInvestigations",record.id);return {ok:true};}return await deleteDiseaseInvestigation(record.id);}} onError={message=>setNotice(message)} onDeleted={()=>{setNotice("Investigation deleted.");void refreshRemote();}}/>
