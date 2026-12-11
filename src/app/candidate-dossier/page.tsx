@@ -99,6 +99,11 @@ export default function CandidateDossier() {
   const curves: Row[] = scoped("doseResponseCurves").filter((c: Row) => experimentIds.has(c.experiment_id) || c.compound_id === selected?.id);
   const screening: Row[] = scoped("screening").filter((s: Row) => s.compound_id === selected?.id || s.ligand_compound_id === selected?.id
     || (s.compound_id == null && dossierExperiments.some((e: Row) => e.target_id && e.target_id === s.target_id)));
+  const batchRuns: Row[] = scoped("batchScreeningRuns");
+  const batchRunIds = new Set<string>(batchRuns.filter((run: Row) => run.target_id && dossierExperiments.some((e: Row) => e.target_id===run.target_id)).map((run: Row)=>run.id));
+  const batchResults: Row[] = scoped("batchScreeningResults").filter((result: Row) =>
+    batchRunIds.has(result.batch_run_id) && (result.compound_id===selected?.id || dossierExperiments.some((e: Row)=>e.compound_id===result.compound_id)));
+
   const curveIds = new Set<string>(curves.map((curve: Row) => curve.id));
   const screeningIds = new Set<string>(screening.map((job: Row) => job.id));
   const candidateIds = new Set<string>(scoped("scientificCandidates").filter((candidate: Row) => candidate.source_compound_id === selected?.id).map((candidate: Row) => candidate.id));
@@ -363,6 +368,10 @@ export default function CandidateDossier() {
             : <p>No target records are linked through this candidate’s experiments, curves, docking jobs or evidence relationships.</p>}
         </section>
 
+        <section className="dossier-section dossier-full"><small>SCREENING PROVENANCE · OUTBREAK CO-PILOT</small><h3>Batch virtual-screen results</h3>
+          {batchResults.length ? <div className="dossier-table-wrap"><table className="dossier-table"><thead><tr><th>Screening run</th><th>Rank</th><th>Vina affinity</th><th>ChEMBL prior</th><th>QSAR estimate</th><th>Promotion</th></tr></thead><tbody>{batchResults.map((result:Row)=>{const run=batchRuns.find((item:Row)=>item.id===result.batch_run_id);return <tr key={result.id}><td>{run?.pathogen_name??"Batch screening"} · {run?.status??"status unavailable"}</td><td>{result.evidence_rank??result.ordinal??"—"}</td><td>{result.vina_affinity_kcal==null?"—":Number(result.vina_affinity_kcal).toFixed(2)+" kcal/mol"}</td><td>{result.chembl_potency_nm==null?"No measured prior":Number(result.chembl_potency_nm).toPrecision(4)+" nM"} · {result.chembl_assay_count??0} assays</td><td>{result.qsar_prediction_nm==null?"Not estimated":Number(result.qsar_prediction_nm).toPrecision(4)+" nM"} · pIC50: {result.qsar_prediction_pic50??"—"}</td><td>{result.promoted_experiment_id?"Promoted to sandbox twin":"Not promoted"}</td></tr>})}</tbody></table></div>:<p>No batch screening results are linked to this candidate and target.</p>}
+          <p className="text-xs text-gray-500">Vina is a docking score; ChEMBL values are public bioactivity priors; QSAR values are predictions. None alone is experimental validation for this target.</p>
+        </section>
         <section className="dossier-section dossier-full"><small>SECTION 3 · COMPUTATIONAL STRUCTURE-BASED EVIDENCE</small><h3>Molecular docking comparison</h3>
           {screening.length ? <div className="dossier-table-wrap"><table className="dossier-table dossier-docking-table"><thead><tr><th>Target construct</th><th>PDB / chain</th><th>Top binding affinity (kcal/mol)</th><th>Grid center (X, Y, Z)</th><th>Engine & seed</th><th>Status</th></tr></thead>
             <tbody>{screening.map((s: Row) => { const grid = s.grid_center ?? s.parameters?.center_angstrom ?? s.docking_configuration?.center; return <tr key={s.id}>
