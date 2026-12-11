@@ -30,6 +30,7 @@ export async function submitIedbMhcPrediction(input:{biologicalRecordId:string;a
  const allowedMethods=input.analysisType==="mhc_i_binding"?["netmhcpan_el","netmhcpan_ba","netmhcpan","ann","smm","smmpmbec","comblib_sidney2008","consensus","mhcflurry","mhcnp","pickpocket"]:["netmhciipan_el","netmhciipan_ba","netmhciipan","nn_align","smm_align","comblib","tepitope","consensus"];
  const method=input.method??(input.analysisType==="mhc_i_binding"?"netmhcpan_el":"netmhciipan_el");
  if(!allowedMethods.includes(method))return{ok:false as const,message:"The selected predictor is not supported for this MHC class."};
+ // IEDB may omit pipeline_spec_id; retain the nullable API value in persisted parameters.
  const parameters:{alleles:string;peptide_length_range:[number,number];predictor:string;pipeline_spec_id:string|null}={alleles:alleles.join(","),peptide_length_range:[min,max],predictor:method,pipeline_spec_id:null};
  const body={pipeline_id:"",run_stage_range:[1,1],stages:[{stage_number:1,tool_group:group,input_sequence_text:">"+record.label+"\n"+sequence,input_parameters:{alleles:alleles.join(","),peptide_length_range:[min,max],predictors:[{type:"binding",method}]}}]};
  try{
