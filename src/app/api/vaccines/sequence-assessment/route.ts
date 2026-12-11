@@ -65,7 +65,7 @@ function summarize(payload:J,sequenceLength:number){
 
 type MsaState={jobId?:string;status:"queued"|"running"|"done"|"failed"|"insufficient_homologs";submittedAt?:string;sequenceCount?:number;accessions?:string[];alignmentText?:string;summary?:J;error?:string};
 async function submitClustal(querySequence:string,topHits:J[]):Promise<MsaState>{
- const accessions=[...new Set(topHits.map(hit=>String(hit.accession??"").split(/[|.]/).filter(Boolean).pop()??"").filter((id:string)=>/^[A-Za-z0-9_]+$/.test(id)))].slice(0,12);
+ const accessions=[...new Set(topHits.map(hit=>{const raw=String(hit.accession??"");const parts=raw.split("|");const accession=(parts.length>1?parts[1]:parts[0]).replace(/\.\d+$/,"");return accession;}).filter((id:string)=>/^[A-Za-z0-9_]+$/.test(id)))].slice(0,12);
  if(accessions.length<2)return {status:"insufficient_homologs",error:"Fewer than two distinct pathogen homolog accessions were returned; a defensible multiple-sequence alignment cannot be generated."};
  const fetchUrl=new URL("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi");
  fetchUrl.searchParams.set("db","protein");fetchUrl.searchParams.set("id",accessions.join(","));fetchUrl.searchParams.set("rettype","fasta");fetchUrl.searchParams.set("retmode","text");fetchUrl.searchParams.set("tool","MARKOS_BIO");
@@ -145,6 +145,8 @@ export async function POST(req:Request){
  const sequence=String(record.source_sequence??"").toUpperCase();
  if(sequence.length<30)return NextResponse.json({error:"A persisted source protein sequence is required."},{status:422});
  const analysis=(record.antigen_analysis??{}) as J;
+ const previous=analysis.sequenceSimilarityAssessment as J|undefined;
+ if(previous&&["queued","running"].includes(String(previous.human?.status))&&["queued","running"].includes(String(previous.conservation?.status))){return NextResponse.json({ok:true,assessment:previous,reused:true});}
  const taxid=Number(analysis.taxonId??analysis.taxon_id);
  if(!Number.isInteger(taxid)||taxid<=0)return NextResponse.json({error:"A valid UniProt organism taxonomy ID is required for pathogen strain conservation."},{status:422});
  try{
