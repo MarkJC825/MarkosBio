@@ -49,3 +49,34 @@
 .disease-next-step{display:inline-flex;align-items:center;gap:8px;margin-top:12px;text-decoration:none;width:max-content}
 .spin{animation:target-spin 1s linear infinite}@keyframes target-spin{to{transform:rotate(360deg)}}
 @media(max-width:700px){.target-panel{padding:14px}.target-fields{grid-template-columns:minmax(0,1fr)}.target-wide{grid-column:auto}.target-import-row,.target-structure-fetch{flex-direction:column}.target-import-row button,.target-structure-fetch button{min-height:38px}.target-actions{align-items:stretch;flex-direction:column}.target-actions>*{width:100%}.target-checks{grid-template-columns:minmax(0,1fr)}.target-record-list article{align-items:flex-start;flex-direction:column}.target-readiness-title{flex-direction:column}.target-handoff-actions{flex-direction:column}.target-handoff-actions a{justify-content:space-between}.target-metrics{gap:5px}.target-metrics div{padding:7px}.target-metrics b{font-size:14px}}
+
+
+.target-investigation-selector{margin:18px 0;padding:16px;border:1px solid #31564b;border-radius:9px;background:#10211f}
+.target-investigation-selector>p{margin:8px 0 0;color:#a9d2bf;font-size:11px}
+.target-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0}
+.target-tabs button{min-width:0;padding:12px 14px;border:1px solid #30464c;border-radius:7px;background:#0c171d;color:#a8c0c0;text-align:left;font-size:12px;font-weight:650;line-height:1.45;cursor:pointer}
+.target-tabs button.active{border-color:#5c9b80;background:#16332b;color:#d3f0df}
+.target-tabs button:disabled{opacity:.4;cursor:not-allowed}
+.target-discovery-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,.4fr) auto;gap:12px;align-items:end}
+.target-discovery-form>.workspace-primary{min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.target-suggestion-list{display:grid;gap:10px;margin-top:16px}
+.target-suggestion{padding:14px;border:1px solid #2e454b;border-radius:7px;background:#0a151b}
+.target-suggestion-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.target-suggestion h3{margin:0;color:#e2eeea;font-size:13px}
+.target-suggestion p{margin:7px 0;color:#9eb5b3;font-size:11px;line-height:1.55}
+.target-suggestion-top>span{color:#9ccdb6;font-size:10px;white-space:nowrap}
+.target-pdb-links{display:flex;flex-wrap:wrap;gap:7px}
+.target-pdb-links a{display:inline-flex;align-items:center;gap:4px;padding:5px 8px;border-radius:4px;background:#172b30;color:#9edbc0;font-size:10px;text-decoration:none}
+.target-suggestion>button{display:inline-flex;align-items:center;gap:7px;margin-top:10px;padding:9px 11px;border:1px solid #477b67;border-radius:5px;background:#17382e;color:#c8e9d7;font-size:11px;font-weight:650}
+.target-suggestion>button:disabled{opacity:.45;cursor:not-allowed}
+.target-notice{display:flex;align-items:flex-start;gap:8px;margin-top:13px;padding:10px 12px;border-radius:6px;font-size:11px;line-height:1.5}
+.target-notice.success{border:1px solid #367354;background:#10291f;color:#b9e8cc}
+.target-notice.error{border:1px solid #86514c;background:#2b1918;color:#f0c2b8}
+.target-notice.info{border:1px solid #345b67;background:#12252b;color:#b9dce4}
+.target-record-list .target-record-main{min-width:0;flex:1}
+.target-record-list .target-record-actions{display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;gap:7px}
+.target-record-list .target-linked-evidence{display:grid;gap:6px;width:100%;margin-top:8px}
+.target-record-list .target-evidence-row{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;padding:7px;border:1px solid #263b41;border-radius:5px}
+.target-record-list .target-evidence-row>span{display:flex;flex-direction:column;min-width:0}
+.target-record-list .target-evidence-row small{overflow-wrap:anywhere}
+@media(max-width:760px){.target-tabs{grid-template-columns:minmax(0,1fr)}.target-tabs button{text-align:center}.target-discovery-form{grid-template-columns:minmax(0,1fr)}.target-discovery-form>.workspace-primary{width:100%}.target-suggestion-top{flex-direction:column}.target-record-list .target-record-actions{width:100%}}
