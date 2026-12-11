@@ -116,3 +116,23 @@ export async function decideStageGate(input:{decisionId:string;status:"approved"
  if(error)return{ok:false as const,message:error instanceof Error?error.message:"Could not record the independent stage-gate decision."};
  revalidatePath("/research-governance");revalidatePath("/research-reporting");revalidatePath("/stage-gates");revalidatePath("/stage-gate");revalidatePath("/candidate-dossier");return{ok:true as const};
 }
+
+export async function amendStageGateDecision(input:{decisionId:string;gateOutcome:string;rationale:string;conditions:string}){
+ const c=await ctx();if("error"in c)return{ok:false as const,message:c.error};
+ if(!allowed(c.role,["owner","admin","principal_investigator","reviewer"]))return{ok:false as const,message:"Authorised governance reviewer required."};
+ if(!input.decisionId||input.rationale.trim().length<5)return{ok:false as const,message:"A written scientific rationale is required."};
+ const rpc=c.supabase as unknown as {rpc:(name:string,args:Record<string,unknown>)=>Promise<{error:unknown}>};
+ const {error}=await rpc.rpc("amend_stage_gate_decision",{p_decision_id:input.decisionId,p_gate_outcome:input.gateOutcome,p_rationale:input.rationale.trim(),p_conditions:input.conditions});
+ if(error)return{ok:false as const,message:error instanceof Error?error.message:"Could not amend the stage-gate decision."};
+ revalidatePath("/research-governance");revalidatePath("/stage-gate");revalidatePath("/candidate-dossier");revalidatePath("/research-reporting");
+ return{ok:true as const};
+}
+export async function resetStageGateDecision(decisionId:string){
+ const c=await ctx();if("error"in c)return{ok:false as const,message:c.error};
+ if(c.role!=="owner")return{ok:false as const,message:"Only the workspace owner can reset a stage gate."};
+ const rpc=c.supabase as unknown as {rpc:(name:string,args:Record<string,unknown>)=>Promise<{error:unknown}>};
+ const {error}=await rpc.rpc("reset_stage_gate_decision",{p_decision_id:decisionId});
+ if(error)return{ok:false as const,message:error instanceof Error?error.message:"Could not reset the stage-gate decision."};
+ revalidatePath("/research-governance");revalidatePath("/stage-gate");revalidatePath("/candidate-dossier");revalidatePath("/research-reporting");
+ return{ok:true as const};
+}
