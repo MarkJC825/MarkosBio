@@ -128,6 +128,28 @@ export default function CandidateDossier() {
     ...observations.flatMap((o: Row) => Array.isArray(manifestOf(o).evidence) ? manifestOf(o).evidence : []),
     ...dossierExperiments.flatMap((e: Row) => Array.isArray(manifestOf(e).evidence) ? manifestOf(e).evidence : []),
   ];
+  const targetStructureCitations = targetRegister.flatMap((target: Row) => {
+    const pdbIds = [target.structure_accession, target.pdb_accession, target.pdb_id, target.pdbId]
+      .flatMap(value => Array.isArray(value) ? value : String(value ?? "").split(/[;,\\s]+/))
+      .map((value: string) => String(value).trim().toUpperCase())
+      .filter((value: string) => /^[0-9][A-Z0-9]{3}$/i.test(value));
+    const structures = pdbIds.map((pdbId: string) => ({
+      title: "Protein Data Bank structure " + pdbId, authors: target.structure_authors ?? "",
+      year: target.structure_year ?? "", doi: target.structure_doi, pmid: target.structure_pmid,
+      sourceId: pdbId, assayId: "", url: "https://www.rcsb.org/structure/" + pdbId,
+    }));
+    const targetCitation = target.primary_citation ?? target.literature_citation ?? target.citation ?? target.reference;
+    const citation = targetCitation ? [{
+      title: typeof targetCitation === "string" ? targetCitation : targetCitation.title ?? targetCitation.citation ?? "Target-associated primary literature",
+      authors: typeof targetCitation === "object" ? targetCitation.authors ?? "" : target.citation_authors ?? "",
+      year: typeof targetCitation === "object" ? targetCitation.year ?? "" : target.citation_year ?? "",
+      doi: typeof targetCitation === "object" ? targetCitation.doi ?? target.doi : target.doi,
+      pmid: typeof targetCitation === "object" ? targetCitation.pmid ?? target.pmid : target.pmid,
+      sourceId: typeof targetCitation === "object" ? targetCitation.source_id ?? targetCitation.sourceId : target.source_id,
+      assayId: "", url: target.citation_url ?? target.source_url,
+    }] : [];
+    return [...structures, ...citation];
+  });
   const bibliographyCandidates = [
     ...linkedLiterature.map((l: Row) => ({
       title: l.title ?? l.citation ?? "Primary literature source", authors: l.authors ?? "", year: l.publication_year ?? l.year ?? "",
@@ -139,21 +161,30 @@ export default function CandidateDossier() {
       doi: m.doi, pmid: m.pmid ?? m.pubmed_id ?? m.pubmedId, sourceId: m.source_id ?? m.sourceId ?? m.chembl_id ?? m.chemblId,
       assayId: m.assay_chembl_id ?? m.assayChemblId, url: m.source_url ?? m.sourceUrl,
     })),
+    ...targetStructureCitations,
   ];
-  const bibliographyMap = new Map<string, Row>();
+  const bibliographyByIdentity = new Map<string, Row>();
+  const bibliographyAliases = new Map<string, string>();
   for (const item of bibliographyCandidates) {
     const doi = String(item.doi ?? "").trim().toLowerCase();
     const pmid = String(item.pmid ?? "").trim();
     const sourceId = String(item.sourceId ?? "").trim().toUpperCase();
     const assayId = String(item.assayId ?? "").trim().toUpperCase();
-    const key = doi ? "doi:" + doi : sourceId ? "source:" + sourceId : assayId ? "assay:" + assayId : pmid ? "pmid:" + pmid : "title:" + String(item.title ?? "").trim().toLowerCase();
-    if (!key || key === "title:") continue;
-    if (!bibliographyMap.has(key)) bibliographyMap.set(key, {
+    const aliases = [doi && "doi:" + doi, sourceId && "source:" + sourceId, assayId && "assay:" + assayId, pmid && "pmid:" + pmid].filter(Boolean) as string[];
+    if (!aliases.length) {
+      const titleKey = "title:" + String(item.title ?? "").trim().toLowerCase();
+      if (titleKey === "title:") continue;
+      aliases.push(titleKey);
+    }
+    const existingKey = aliases.map(alias => bibliographyAliases.get(alias)).find(Boolean);
+    const key = existingKey ?? aliases[0];
+    if (!bibliographyByIdentity.has(key)) bibliographyByIdentity.set(key, {
       title: item.title, authors: item.authors, year: item.year,
       identifier: doi ? "DOI: " + item.doi : sourceId ? sourceId : assayId ? assayId : pmid ? "PubMed " + pmid : item.url ?? "—",
     });
+    aliases.forEach(alias => bibliographyAliases.set(alias, key));
   }
-  const bibliography = [...bibliographyMap.values()];
+  const bibliography = [...bibliographyByIdentity.values()];
   const stageGates: Row[] = scoped("stageGateDecisions").sort((a: Row, b: Row) =>
     new Date(b.decided_at ?? b.created_at ?? 0).getTime() - new Date(a.decided_at ?? a.created_at ?? 0).getTime());
   const latestGate = stageGates[0];
@@ -194,14 +225,14 @@ export default function CandidateDossier() {
         </section>
 
         <section className="dossier-section dossier-full"><small>SECTION 2 · TARGET & STRUCTURAL RATIONALE</small><h3>Target and construct register</h3>
-          {targetRegister.length ? <div className="dossier-table-wrap"><table className="dossier-table"><thead><tr><th>Target name & construct</th><th>Gene / organism</th><th>Accession (PDB / UniProt)</th><th>Sequence status</th><th>Biological rationale</th></tr></thead>
+          {targetRegister.length ? <div className="dossier-table-wrap"><table className="dossier-table dossier-target-table"><thead><tr><th>Target name & construct</th><th>Gene / organism</th><th>Accession (PDB / UniProt)</th><th>Sequence status</th><th>Biological rationale</th></tr></thead>
             <tbody>{targetRegister.map((t: Row) => <tr key={t.id}><td>{t.preferred_name}{t.variant_construct ? " · " + t.variant_construct : ""}</td><td>{[t.gene_symbol, t.organism].filter(Boolean).join(" / ") || "Not supplied by target record"}</td>
               <td>{[t.structure_accession, t.uniprot_accession].filter(Boolean).join(" / ") || "Not supplied by target record"}</td><td>{t.protein_sequence ? "Sequence recorded" : "Sequence not supplied"}</td><td>{t.biological_rationale ?? "Rationale not supplied by target record"}</td></tr>)}</tbody></table></div>
             : <p>No target records are linked through this candidate’s experiments, curves, docking jobs or evidence relationships.</p>}
         </section>
 
         <section className="dossier-section dossier-full"><small>SECTION 3 · COMPUTATIONAL STRUCTURE-BASED EVIDENCE</small><h3>Molecular docking comparison</h3>
-          {screening.length ? <div className="dossier-table-wrap"><table className="dossier-table"><thead><tr><th>Target construct</th><th>PDB / chain</th><th>Top binding affinity (kcal/mol)</th><th>Grid center (X, Y, Z)</th><th>Engine & seed</th><th>Status</th></tr></thead>
+          {screening.length ? <div className="dossier-table-wrap"><table className="dossier-table dossier-docking-table"><thead><tr><th>Target construct</th><th>PDB / chain</th><th>Top binding affinity (kcal/mol)</th><th>Grid center (X, Y, Z)</th><th>Engine & seed</th><th>Status</th></tr></thead>
             <tbody>{screening.map((s: Row) => { const grid = s.grid_center ?? s.parameters?.center_angstrom ?? s.docking_configuration?.center; return <tr key={s.id}>
               <td>{targetFor(s.target_id)?.preferred_name ?? s.name ?? "Target construct not named in job"}</td><td>{s.structure_accession ?? s.pdb_id ?? s.receptor_pdb_id ?? "PDB accession not supplied"}{s.receptor_chain ?? s.chain ? " / " + (s.receptor_chain ?? s.chain) : ""}</td>
               <td>{s.top_affinity_kcal == null ? "—" : Number(s.top_affinity_kcal).toFixed(2)}</td><td>{Array.isArray(grid) ? grid.map((v: number) => Number(v).toFixed(2)).join(", ") : "Grid center not supplied"}</td>
@@ -213,7 +244,7 @@ export default function CandidateDossier() {
         </section>
 
         <section className="dossier-section dossier-full"><small>SECTION 4 · QUANTITATIVE PHARMACOLOGY & DOSE-RESPONSE</small><h3>Unified saved 4PL results</h3>
-          {curves.length ? <div className="dossier-table-wrap"><table className="dossier-table"><thead><tr><th>Experiment</th><th>Assay type</th><th>Target</th><th>Endpoint</th><th>IC50 / EC50 (µM)</th><th>95% CI</th><th>Hill slope</th><th>R²</th><th>Provenance badge</th><th>Seed</th></tr></thead>
+          {curves.length ? <div className="dossier-table-wrap"><table className="dossier-table dossier-pharmacology-table"><thead><tr><th>Experiment</th><th>Assay type</th><th>Target</th><th>Endpoint</th><th>IC50 / EC50 (µM)</th><th>95% CI</th><th>Hill slope</th><th>R²</th><th>Provenance badge</th><th>Seed</th></tr></thead>
             <tbody>{curves.map((c: Row) => { const e = experimentFor(c.experiment_id); const fit = c.fit_parameters ?? {}; const potency = fit.IC50 ?? fit.EC50 ?? fit.EC50_uM ?? fit.Ki ?? fit.Kd;
               const low = fit.IC50_CI95_low ?? fit.EC50_CI95_low ?? fit.CI95_low, high = fit.IC50_CI95_high ?? fit.EC50_CI95_high ?? fit.CI95_high; const unit = c.concentration_unit ?? "µM";
               const endpoint = c.response_definition ?? e?.sample_manifest?.endpoint ?? e?.conditions?.endpoint ?? e?.protocol_name ?? "Endpoint defined by parent experiment";
