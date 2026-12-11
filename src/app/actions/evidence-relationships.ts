@@ -61,6 +61,20 @@ async function verifyEntity(ctx: {supabase: Awaited<ReturnType<typeof createClie
   const table = entityTables[type];
   const { data, error } = await admin.from(table).select("*")
     .eq("id", id).eq("organisation_id", ctx.organisationId).maybeSingle();
+  if (type === "literature_source" && !error && data) {
+    const links = await admin.from("literature_source_links").select("entity_type,entity_id")
+      .eq("organisation_id",ctx.organisationId).eq("literature_source_id",id);
+    if (links.error) return null;
+    for (const entityType of ["target","compound","experiment"]) {
+      const ids = (links.data??[]).filter((link:Record<string,any>)=>link.entity_type===entityType).map((link:Record<string,any>)=>link.entity_id);
+      if (!ids.length) continue;
+      const entityTable = entityType==="target"?"targets":entityType==="compound"?"compounds":"experiments";
+      const associated = await admin.from(entityTable).select("programme_id")
+        .eq("organisation_id",ctx.organisationId).eq("programme_id",(data as any).programme_id ?? "").in("id",ids).limit(1);
+      if (associated.data?.length) return {...data,programme_id:associated.data[0].programme_id};
+    }
+    return null;
+  }
   if (error || !data) {
     // Historical literature entries may be stored in the evidence-source registry.
     if (type === "literature_source" && table !== "evidence_sources") {
@@ -193,14 +207,14 @@ export async function getEvidenceSynthesis(programmeId:string) {
   if(!url||!key)return {ok:false as const,message:"Evidence service is not configured."};
   const admin=createAdminClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}});
   const scoped=(table:string)=>admin.from(table).select("*").eq("organisation_id",ctx.organisationId).eq("programme_id",programmeId);
-  const [programme,targets,compounds,experiments,curves,docking,candidates,evidenceSources,tracks,allLiteratureLinks]=await Promise.all([
+  const [programme,targets,compounds,experiments,curves,docking,candidates,evidenceSources,tracks,observations,allLiteratureLinks]=await Promise.all([
     admin.from("programmes").select("*").eq("id",programmeId).eq("organisation_id",ctx.organisationId).maybeSingle(),
     scoped("targets"),scoped("compounds"),scoped("experiments"),scoped("dose_response_curves"),
     scoped("screening_jobs"),scoped("scientific_candidates"),scoped("evidence_sources"),
-    scoped("programme_research_tracks"),
+    scoped("programme_research_tracks"),scoped("assay_results"),
     admin.from("literature_source_links").select("*").eq("organisation_id",ctx.organisationId)
   ]);
-  const errors=[programme,targets,compounds,experiments,curves,docking,candidates,evidenceSources,tracks,allLiteratureLinks].filter(x=>x.error);
+  const errors=[programme,targets,compounds,experiments,curves,docking,candidates,evidenceSources,tracks,observations,allLiteratureLinks].filter(x=>x.error);
   if(errors.length)return {ok:false as const,message:(errors[0].error as {message?:string}).message??"Could not load programme evidence."};
   const targetRows=targets.data??[],compoundRows=compounds.data??[],experimentRows=experiments.data??[],curveRows=curves.data??[],dockingRows=docking.data??[],candidateRows=candidates.data??[];
   const targetIds=new Set(targetRows.map(x=>x.id)),compoundIds=new Set(compoundRows.map(x=>x.id)),experimentIds=new Set(experimentRows.map(x=>x.id));
@@ -215,5 +229,5 @@ export async function getEvidenceSynthesis(programmeId:string) {
   const existing=await admin.from("evidence_relationships").select("source_type,source_id,target_type,target_id,relationship")
     .eq("organisation_id",ctx.organisationId).eq("programme_id",programmeId);
   if(existing.error)return {ok:false as const,message:existing.error.message};
-  return {ok:true as const,programme:programme.data,targets:targetRows,compounds:compoundRows,experiments:experimentRows,curves:curveRows,docking:dockingRows.filter((row:Record<string,any>)=>row.status==="completed"&&!row.archived_at),candidates:candidateRows,literature:literatureRows,literatureLinks:scopedLinks,tracks:tracks.data??[],relationships:existing.data??[]};
+  return {ok:true as const,programme:programme.data,targets:targetRows,compounds:compoundRows,experiments:experimentRows,curves:curveRows,docking:dockingRows.filter((row:Record<string,any>)=>row.status==="completed"&&!row.archived_at),candidates:candidateRows,literature:literatureRows,literatureLinks:scopedLinks,tracks:tracks.data??[],observations:observations.data??[],relationships:existing.data??[]};
 }
