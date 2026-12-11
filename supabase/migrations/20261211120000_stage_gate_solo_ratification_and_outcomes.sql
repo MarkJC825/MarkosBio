@@ -1,7 +1,8 @@
 -- Stage-gate outcomes, rationale, and auditable solo-owner ratification.
 alter table public.stage_gate_decisions
   add column if not exists gate_outcome text,
-  add column if not exists governance_mode text not null default 'two_person_review';
+  add column if not exists governance_mode text not null default 'two_person_review',
+  add column if not exists ratified_by uuid references auth.users(id) on delete set null;
 alter table public.stage_gate_decisions
   drop constraint if exists stage_gate_decisions_gate_outcome_check;
 alter table public.stage_gate_decisions
@@ -36,8 +37,11 @@ begin
  if p_gate_outcome is not null and p_gate_outcome not in ('Advance to Wet-Lab Validation','Advance to Next Discovery Stage','Conditional Hold (More Evidence Required)','No-Go / Archive') then raise exception 'Invalid gate outcome'; end if;
  select g.* into v_gate from public.stage_gate_decisions g where g.id=p_decision_id for update;
  if not found then raise exception 'Stage-gate request not found'; end if;
- select count(*),max(m.role) into v_member_count,v_actor_role
+ select count(*) into v_member_count
  from public.organisation_memberships m where m.organisation_id=v_gate.organisation_id;
+ select m.role into v_actor_role
+ from public.organisation_memberships m
+ where m.organisation_id=v_gate.organisation_id and m.user_id=auth.uid();
  if not exists(select 1 from public.organisation_memberships m where m.organisation_id=v_gate.organisation_id and m.user_id=auth.uid() and m.role=any(array['owner','admin','principal_investigator','reviewer'])) then raise exception 'Authorised reviewer role required'; end if;
  if v_gate.created_by=auth.uid() then
    if v_member_count<>1 or v_actor_role<>'owner' then raise exception 'Submitter cannot decide their own stage gate'; end if;
@@ -59,7 +63,7 @@ begin
  if v_count<>v_length or not v_all_linked then raise exception 'Pinned record versions are unavailable or do not belong to this programme'; end if;
  select p.discovery_stage into v_stage from public.programmes p where p.id=v_gate.programme_id and p.organisation_id=v_gate.organisation_id for update;
  if not found or v_stage<>v_gate.from_stage then raise exception 'Programme stage changed since submission'; end if;
- update public.stage_gate_decisions set status=p_status,reviewer_id=auth.uid(),decision_rationale=trim(p_rationale),conditions=coalesce(p_conditions,''),gate_outcome=p_gate_outcome,decided_at=now()
+ update public.stage_gate_decisions set status=p_status,reviewer_id=auth.uid(),decision_rationale=trim(p_rationale),conditions=coalesce(p_conditions,''),gate_outcome=p_gate_outcome,ratified_by=case when v_gate.created_by=auth.uid() then auth.uid() else null end,decided_at=now()
  where id=p_decision_id;
  if p_status='approved' then
   update public.programmes set discovery_stage=v_gate.to_stage where id=v_gate.programme_id and organisation_id=v_gate.organisation_id and discovery_stage=v_gate.from_stage;
