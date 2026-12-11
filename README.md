@@ -64,3 +64,8 @@ The authenticated [Scientific Job Ledger](/scientific-jobs) records organisation
 The CPU worker code supports AlphaFold DB model retrieval, RDKit ligand graph analysis / conformer generation, and AutoDock Vina execution for already prepared PDBQT inputs. The worker container is implemented but has not been deployed; the current Railway project contains the RDKit service only. GPU structure prediction and molecular dynamics remain unserved until separately validated workers and compute resources are available. The Vina execution service also requires a separate deployment and credentials before it can run through the worker.
 
 The scientific job ledger is not a claim that every engine is operational. Jobs for unsupported engines remain queued until a worker explicitly supports them. Large outputs are registered as private storage artefacts with checksums and provenance. Wet-lab experiments remain institutionally executed and human-reviewed.
+
+
+## Pathogen-agnostic biological intelligence
+
+The planned extension for introducing previously unseen organisms, resolving taxonomy, retrieving source-backed biological records and validating evidence is documented in [Pathogen-Agnostic Biological Intelligence](docs/PATHOGEN_AGNOSTIC_BIOLOGICAL_INTELLIGENCE.md). This is a specification and phased implementation plan, not a claim that all listed adapters or validators are already operational.
