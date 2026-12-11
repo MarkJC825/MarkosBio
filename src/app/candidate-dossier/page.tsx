@@ -210,7 +210,7 @@ export default function CandidateDossier() {
     aliases.forEach(alias => bibliographyAliases.set(alias, key));
   }
   const bibliography = [...bibliographyByIdentity.values()];
-  const stageGates: Row[] = scoped("stageGateDecisions").sort((a: Row, b: Row) =>
+  const stageGates: Row[] = scoped("stageGateDecisions").filter((gate: Row) => gate.submitted_version_reference?.compoundId === selected?.id).sort((a: Row, b: Row) =>
     new Date(b.decided_at ?? b.created_at ?? 0).getTime() - new Date(a.decided_at ?? a.created_at ?? 0).getTime());
   const latestGate = stageGates[0];
   const gateDecisionRecorded = Boolean(latestGate && latestGate.status !== "pending");
