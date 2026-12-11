@@ -89,7 +89,7 @@ export async function POST(req:Request){
    submit(sequence,taxid,"nr")
   ]);
   const assessment={method:"NCBI BLASTP nr taxonomy-filtered search",sequenceLength:sequence.length,sequenceSha256:String(record.source_sequence_sha256??""),submittedAt:new Date().toISOString(),human:{...human,scope:"Homo sapiens taxonomy 9606"},conservation:{...pathogen,scope:"pathogen taxonomy "+taxid},limitations:["A BLAST hit is sequence similarity evidence, not proof of cross-reactivity or autoimmunity.","No significant hit is not proof of zero homology; database coverage, thresholds and isoforms affect sensitivity.","Conservation is estimated from returned nr hits for the submitted taxonomy ID; strain sampling may be uneven."]};
-  const {error:updateError}=await c.db.from("vaccine_research_records").update({host_safety_assessment:{status:"running",...assessment.human},conservation_assessment:{status:"running",...assessment.conservation},antigen_analysis:{...analysis,sequenceSimilarityAssessment:assessment}}).eq("id",record.id).eq("organisation_id",c.org);
+  const {error:updateError}=await c.db.from("vaccine_research_records").update({host_safety_assessment:{...assessment.human,status:"running"},conservation_assessment:{...assessment.conservation,status:"running"},antigen_analysis:{...analysis,sequenceSimilarityAssessment:assessment}}).eq("id",record.id).eq("organisation_id",c.org);
   if(updateError)return NextResponse.json({error:"BLAST jobs submitted, but assessment state could not be saved."},{status:500});
   return NextResponse.json({ok:true,assessment});
  }catch(e){return NextResponse.json({error:e instanceof Error?e.message:"Could not submit sequence similarity jobs."},{status:502});}
