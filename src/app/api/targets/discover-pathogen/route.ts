@@ -31,7 +31,14 @@ export async function POST(req: Request) {
         pdbId:x.id, method:x.properties?.find((p:Json)=>p.key==="Method")?.value ?? "",
         resolution:x.properties?.find((p:Json)=>p.key==="Resolution")?.value ?? "",
         chains:x.properties?.find((p:Json)=>p.key==="Chains")?.value ?? ""
-      })).slice(0,10);
+      })).sort((a:Json,b:Json)=>{
+        const ar=Number.parseFloat(String(a.resolution).replace(/[^0-9.]/g,""));
+        const br=Number.parseFloat(String(b.resolution).replace(/[^0-9.]/g,""));
+        if(Number.isFinite(ar)&&Number.isFinite(br))return ar-br;
+        if(Number.isFinite(ar))return -1;
+        if(Number.isFinite(br))return 1;
+        return String(a.pdbId).localeCompare(String(b.pdbId));
+      }).slice(0,10);
       const keywordHits=KEYWORDS.filter(k=>String(proteinName).toLowerCase().includes(k));
       const reviewed=entry.entryType==="Swiss-Prot";
       const score=keywordHits.length*15+(pdbStructures.length?30:0)+(reviewed?20:0);
