@@ -640,6 +640,27 @@ export async function generateComputationalAssayObservations(input: {
     "Seed=" + String(simulationConfig.seed),
   ].join(" · ");
 
+  // A repeated promotion or a retry after a downstream persistence failure must
+  // reuse the already-saved observations for this exact sandbox twin/potency/seed.
+  // The reservation is unique per experiment and potency; this read makes the
+  // subsequent write idempotent rather than appending a second simulated plate.
+  const { data: existingObservations, error: existingObservationError } = await db.from("assay_results")
+    .select("*").eq("organisation_id", ctx.organisationId)
+    .eq("experiment_id", simulationExperiment.id).eq("is_synthetic", true)
+    .contains("simulation_manifest", { potency: requestedPotency, seed: simulationConfig.seed })
+    .order("well_coordinate", { ascending: true });
+  if (existingObservationError) {
+    if (reservationCreated && reservation?.id) await db.from("simulation_seed_reservations").delete()
+      .eq("id", reservation.id).eq("organisation_id", ctx.organisationId);
+    return { ok: false as const, message: "Could not check for an existing simulation run. No observations were added." };
+  }
+  if (existingObservations?.length) {
+    for (const route of ["/assay-results", "/assay-qc", "/assay-analysis", "/dose-response", "/experiments", "/plate-layout"]) revalidatePath(route);
+    return { ok: true as const, count: existingObservations.length, records: existingObservations,
+      experimentId: simulationExperiment.id, experimentName: simulationExperiment.name,
+      sourceExperimentId: source.id, provenanceType: input.provenanceType, reused: true as const };
+  }
+
   const rows = simulated.map(w => ({
     organisation_id: ctx.organisationId,
     experiment_id: simulationExperiment.id,
