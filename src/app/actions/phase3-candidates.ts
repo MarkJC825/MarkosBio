@@ -224,19 +224,23 @@ export async function deleteScientificCandidateRecord(id:string) {
  * candidate assessments and a 96-well sandbox assay design. This creates a
  * proposed plate map only; it never creates experimental observations.
  */
-export async function promoteOutbreakTopHits(input:{runId:string}) {
+export async function promoteOutbreakTopHits(input:{runId:string;resultIds?:string[]}) {
  const c=await context();if("error"in c)return {ok:false as const,message:c.error};
  if(!writable.includes(c.role))return {ok:false as const,message:"Your workspace role cannot promote screening hits."};
  const {data:run,error:runError}=await c.supabase.from("batch_screening_runs").select("*").eq("id",input.runId).eq("organisation_id",c.organisationId).maybeSingle();
  if(runError||!run)return {ok:false as const,message:"Outbreak screening run not found in this workspace."};
  if(!run.programme_id)return {ok:false as const,message:"Assign this screening run to a research programme before creating candidate assessments."};
- const {data:results,error:resultsError}=await c.supabase.from("batch_screening_results")
-  .select("id,compound_id,ordinal,vina_affinity_kcal,evidence_rank,evidence_snapshot,execution_status,promoted_experiment_id,promoted_candidate_assessment_id")
+ const selectedIds=[...new Set((input.resultIds??[]).filter((id):id is string=>typeof id==="string"&&id.length>0))];
+ if(selectedIds.length>3)return {ok:false as const,message:"Promote no more than three selected hits at once."};
+ const baseQuery=c.supabase.from("batch_screening_results")
+  .select("id,compound_id,ordinal,vina_affinity_kcal,evidence_rank,evidence_snapshot,execution_status,promoted_experiment_id,promoted_candidate_assessment_id,qsar_prediction_pic50,qsar_prediction_nm,qsar_uncertainty_sd")
   .eq("batch_run_id",input.runId).eq("organisation_id",c.organisationId)
   .eq("execution_status","completed").not("vina_affinity_kcal","is",null)
-  .order("vina_affinity_kcal",{ascending:true}).limit(3);
+  .order("vina_affinity_kcal",{ascending:true});
+ const {data:results,error:resultsError}=await (selectedIds.length?baseQuery.in("id",selectedIds):baseQuery.limit(3));
  if(resultsError)return {ok:false as const,message:"Could not retrieve completed Outbreak screening results."};
  if(!results?.length)return {ok:false as const,message:"No completed docking hits with recorded affinity are available yet."};
+ if(selectedIds.length&&results.length!==selectedIds.length)return {ok:false as const,message:"One or more selected hits are not completed results in this screening run."};
  if(results.some((r:any)=>r.promoted_experiment_id||r.promoted_candidate_assessment_id))
   return {ok:false as const,message:"At least one top hit has already been promoted. Refresh the run before retrying."};
  const compoundIds=results.map((r:any)=>r.compound_id);
