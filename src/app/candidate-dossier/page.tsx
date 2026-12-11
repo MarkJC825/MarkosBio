@@ -6,7 +6,8 @@ import { SectionTabs } from "@/components/section-tabs";
 import { getCandidateDossierData } from "@/app/actions/candidate-dossier";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Download, Printer, AlertTriangle } from "lucide-react";
+import { Download, Printer, FileDown, AlertTriangle } from "lucide-react";
+import { downloadDossierPdf } from "@/lib/dossier-pdf";
 import "./candidate-dossier.css";
 
 type Row = Record<string, any>;
@@ -232,6 +233,70 @@ export default function CandidateDossier() {
   const experimentFor = (id: string) => dossierExperiments.find((e: Row) => e.id === id);
   const targetFor = (id?: string) => targetRegister.find((t: Row) => t.id === id) ?? targets.find((t: Row) => t.id === id);
   const seedFor = (r: Row) => manifestOf(r).seed ?? r.diagnostics?.seed ?? r.fit_parameters?.seed ?? "—";
+  const exportDossierPdf = () => {
+    const portfolio = !selected;
+    const compoundsForPdf: Row[] = portfolio
+      ? (data?.compounds ?? []).filter((c: Row) => programmeId === "all" || c.programme_id === programmeId)
+      : [selected];
+    const lines = (items: Row[], render: (item: Row) => string) => items.length ? items.map(render) : ["No records available."];
+    const sections = [
+      { heading: "1. Executive candidate profile & readiness", lines: compoundsForPdf.flatMap((c: Row) => [
+        "## " + (c.preferred_name ?? "Unnamed candidate"),
+        "Registry ID: " + c.id,
+        "Molecular formula: " + (c.molecular_formula ?? "Not recorded"),
+        "Molecular weight: " + (c.molecular_weight ?? "Not recorded") + " g/mol",
+        "SMILES: " + (c.canonical_smiles ?? c.submitted_smiles ?? "Not recorded"),
+        "InChIKey: " + (c.inchikey ?? "Not recorded"),
+        "Source: " + (c.source_type ?? "Compound registry") + " / " + (c.source_reference ?? "Not recorded")
+      ]) },
+      { heading: "2. Target & structural rationale", lines: lines(portfolio ? (data?.targets ?? []) : targetRegister, (t: Row) =>
+        [t.preferred_name, "Gene: " + (t.gene_symbol ?? "—"), "Organism: " + (t.organism ?? "—"),
+         "PDB/UniProt: " + (t.structure_accession ?? t.uniprot_accession ?? "—"),
+         "Rationale: " + (t.biological_rationale ?? t.therapeutic_rationale ?? "Not supplied")].join(" | ")) },
+      { heading: "3. Computational structure-based evidence", lines: lines(portfolio ? (data?.screening ?? []) : screening, (r: Row) =>
+        [r.name ?? "Docking run", "Target: " + (r.target_id ?? "—"), "Structure: " + (r.structure_accession ?? r.pdb_id ?? "—"),
+         "Affinity: " + (r.top_affinity_kcal ?? "—") + " kcal/mol", "Engine: " + (r.engine_name ?? r.software_name ?? "—"),
+         "Status: " + (r.status ?? "—"), "Receptor SHA-256: " + (r.receptor_sha256 ?? "—"),
+         "Ligand SHA-256: " + (r.ligand_sha256 ?? "—")].join(" | ")) },
+      { heading: "4. Quantitative pharmacology & dose-response", lines: lines(portfolio ? (data?.doseResponseCurves ?? []) : curves, (c: Row) => {
+        const fit = c.fit_parameters ?? {};
+        const e = (data?.experiments ?? []).find((x: Row) => x.id === c.experiment_id);
+        return [e?.name ?? "Experiment", "Endpoint: " + (c.response_definition ?? e?.protocol_name ?? "—"),
+          "Target: " + (c.target_id ?? e?.target_id ?? "—"), "IC50/EC50: " + (fit.IC50 ?? fit.EC50 ?? fit.EC50_uM ?? "—") + " " + (c.concentration_unit ?? "µM"),
+          "95% CI: " + (fit.IC50_CI95_low ?? fit.EC50_CI95_low ?? "—") + " to " + (fit.IC50_CI95_high ?? fit.EC50_CI95_high ?? "—"),
+          "Hill slope: " + (fit.hillSlope ?? "—"), "R²: " + (fit.R2 ?? "—"),
+          "Provenance: " + (c.provenance_type ?? "Unclassified")].join(" | ");
+      }) },
+      { heading: "5. Evidence synthesis & stage-gate governance", lines: [
+        ...lines(portfolio ? (data?.relationships ?? []) : relationships, (r: Row) =>
+          [r.relationship, r.source_type + " -> " + r.target_type, "Confidence: " + (r.confidence ?? "—"), "Rationale: " + (r.rationale ?? "Not supplied")].join(" | ")),
+        ...(portfolio ? (data?.stageGateDecisions ?? []) : stageGates).map((g: Row) =>
+          ["## Stage-gate: " + (g.gate_outcome ?? g.status ?? "Decision"), "Stage: " + (g.from_stage ?? "—") + " -> " + (g.to_stage ?? "—"),
+           "Decision rationale: " + (g.decision_rationale ?? "Not supplied"), "Conditions: " + (g.conditions ?? "None recorded"),
+           "Governance: " + (g.governance_mode ?? "Not recorded"), "Ratified by: " + (g.ratified_by ?? g.reviewer_id ?? "Not recorded"),
+           "Decision date: " + (g.decided_at ?? g.created_at ?? "Not recorded")].join(" | ")),
+        "Evidence boundary: simulated observations are model-derived and must remain distinguishable from measured wet-lab data.",
+        "Docking scores are model-dependent ranking outputs, not measured binding affinities. Predicted potency requires source-data review and independent experimental confirmation."
+      ] },
+      { heading: "6. Supporting literature & raw observation appendix", lines: [
+        ...lines(portfolio ? (data?.literatureSources ?? []) : bibliography, (b: Row) =>
+          [b.title, b.authors, b.year, b.doi, b.identifier, b.source_url].filter(Boolean).join(" | ")),
+        ...lines(portfolio ? (data?.observations ?? []) : observations, (o: Row) =>
+          ["Observation " + (o.id ?? ""), "Experiment: " + (o.experiment_id ?? "—"), "Well: " + (o.well_coordinate ?? o.well_id ?? "—"),
+           "Endpoint: " + (o.endpoint ?? "—"), "Value: " + (o.value_numeric ?? "—") + " " + (o.unit ?? ""),
+           "Concentration: " + (o.concentration_numeric ?? "—") + " " + (o.concentration_unit ?? ""),
+           "Provenance: " + (o.provenance_type ?? "Unknown") + (o.is_synthetic ? " (simulated)" : "")].join(" | "))
+      ] }
+    ];
+    downloadDossierPdf({
+      title: portfolio ? "Markos Bio Research Portfolio" : "Candidate Evidence Dossier",
+      subtitle: portfolio ? (programme?.name ?? "All programmes") : (selected.preferred_name ?? "Candidate") + " | " + (programme?.name ?? "Research programme"),
+      filename: portfolio ? "markos-bio-" + (programmeId === "all" ? "workspace-portfolio" : "programme-portfolio") + ".pdf"
+        : "candidate-evidence-dossier-" + String(selected.preferred_name ?? selected.id).toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".pdf",
+      sections
+    });
+  };
+
   const exportDossier = () => {
     // Download is intentionally independent of candidate selection. If no compound is
     // selected, export the current programme/workspace portfolio rather than doing nothing.
@@ -275,7 +340,7 @@ export default function CandidateDossier() {
       <section className="dossier-select">
         <label>Programme<select value={programmeId} onChange={e => { setProgrammeId(e.target.value); setCompoundId(""); }}><option value="all">All programmes</option>{programmes.map((p: Row) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label>Candidate compound<select value={selected?.id ?? ""} onChange={e => setCompoundId(e.target.value)}><option value="">Select compound</option>{candidates.map((c: Row) => <option key={c.id} value={c.id}>{c.preferred_name}</option>)}</select></label>
-        <div className="dossier-actions"><button onClick={exportDossier} disabled={loading || !data}><Download size={14} /> Download dossier data</button><button onClick={() => window.print()} disabled={loading || !data}><Printer size={14} /> Print / Save PDF</button></div>
+        <div className="dossier-actions"><button onClick={exportDossierPdf} disabled={loading || !data}><FileDown size={14} /> Download PDF</button><button onClick={exportDossier} disabled={loading || !data}><Download size={14} /> Download dossier data</button><button onClick={() => window.print()} disabled={loading || !data}><Printer size={14} /> Print / Save PDF</button></div>
       </section>
       {!selected ? <section className="dossier-empty">No compound is registered in this programme. <Link href="/compounds">Open compound registry</Link></section> : <>
         <section className="dossier-section dossier-full dossier-profile">
