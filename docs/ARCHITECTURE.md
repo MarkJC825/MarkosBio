@@ -85,3 +85,8 @@ A phase is complete only when its implementation, tests, persistence, security c
 ## Explicit exclusions
 
 No fabricated outbreak feeds, generated scientific results, automated patent conclusions, autonomous clinical recommendations, unvalidated vaccine designs, claims of GMP readiness or claims of clinical efficacy. Physical laboratory validation, clinical trials, regulatory approval and manufacturing require qualified institutions, facilities, funding and oversight.
+
+
+## Pathogen-agnostic biological intelligence
+
+The next biological-intelligence extension is specified in [Pathogen-Agnostic Biological Intelligence](PATHOGEN_AGNOSTIC_BIOLOGICAL_INTELLIGENCE.md). It extends the existing disease, biological-record, target, literature and evidence-graph foundations with canonical taxon identity, source adapters, explicit validation reports, organism-specific capability profiles and reproducible retrieval. The specification is an architecture and delivery plan; it does not imply that these new capabilities have already been implemented.
