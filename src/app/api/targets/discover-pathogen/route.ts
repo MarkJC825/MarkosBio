@@ -18,8 +18,12 @@ export async function POST(req: Request) {
     const pathogenName = typeof body.pathogenName === "string" ? body.pathogenName.trim() : "";
     const pathogenType = String(body.pathogenType ?? "virus").toLowerCase();
     if (!pathogenName) return NextResponse.json({error:"Pathogen name is required."},{status:400});
-    if (!["virus","bacterium","parasite"].includes(pathogenType)) return NextResponse.json({error:"Pathogen type must be virus, bacterium or parasite."},{status:400});
-    const query = encodeURIComponent('(organism_name:"' + pathogenName + '") AND (reviewed:true OR existence:1 OR existence:2)');
+    if (!["virus","bacterium","parasite","fungus","human_target"].includes(pathogenType)) return NextResponse.json({error:"Select virus, bacterium, parasite, fungus or human target."},{status:400});
+    const safeName = pathogenName.replace(/["\\\\]/g," ").slice(0,180);
+    const uniprotQuery = pathogenType === "human_target"
+      ? 'organism_id:9606 AND (protein_name:"' + safeName + '" OR gene:"' + safeName + '") AND (reviewed:true OR existence:1 OR existence:2)'
+      : '(organism_name:"' + safeName + '") AND (reviewed:true OR existence:1 OR existence:2)';
+    const query = encodeURIComponent(uniprotQuery);
     const response = await fetch("https://rest.uniprot.org/uniprotkb/search?query=" + query + "&format=json&size=100",{next:{revalidate:3600}});
     if (!response.ok) return NextResponse.json({error:"UniProt returned " + response.status},{status:502});
     const data = await response.json() as Json;
@@ -51,7 +55,7 @@ export async function POST(req: Request) {
     }));
     targets.sort((a:any,b:any)=>b.druggabilityScore-a.druggabilityScore);
     return NextResponse.json({pathogenName,pathogenType,source:"UniProt REST API",retrievedAt:new Date().toISOString(),suggestedTargets:targets.slice(0,12),
-      recommendedLibraryPack:pathogenType==="virus"?"broad_spectrum_antivirals":pathogenType==="bacterium"?"who_essential_antibacterials":"antimalarial_antiparasitic_panel",
+      recommendedLibraryPack:pathogenType==="virus"?"broad_spectrum_antivirals":pathogenType==="bacterium"?"who_essential_antibacterials":pathogenType==="parasite"?"antimalarial_antiparasitic_panel":null,
       caveat:"Keyword and structure availability are triage signals, not validated druggability. Confirm taxonomy, essentiality, selectivity, structure quality and biological relevance before target nomination."});
   } catch(e) { return NextResponse.json({error:e instanceof Error?e.message:"Target discovery failed."},{status:500}); }
 }
