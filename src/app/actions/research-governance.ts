@@ -63,8 +63,16 @@ export async function createProgrammeReview(input:{programmeId:string;reviewDate
 export async function submitStageGate(input:{programmeId:string;fromStage:string;toStage:string;versionReference:Record<string,unknown>&{compoundId?:string};gateOutcome?:string;rationale?:string;conditions?:string}){
  const c=await ctx();if("error"in c)return{ok:false as const,message:c.error};
  if(!allowed(c.role,["owner","admin","principal_investigator","researcher"]))return{ok:false as const,message:"Your workspace role cannot submit a stage gate."};
- const stageOrder=["discovery","target_assessment","hit_identification","hit_to_lead","lead_optimisation","preclinical"];if(!input.programmeId||stageOrder.indexOf(input.toStage)!==stageOrder.indexOf(input.fromStage)+1)return{ok:false as const,message:"Stage-gate requests must follow the next sequential research stage."};
- const ids=input.versionReference?.recordVersionIds;if(!Array.isArray(ids)||ids.length<1||ids.length>50||ids.some(id=>typeof id!=="string"))return{ok:false as const,message:"Pin at least one and no more than 50 immutable record versions before submitting a stage gate."};
+ const stageOrder=["discovery","target_assessment","hit_identification","hit_to_lead","lead_optimisation","preclinical"];
+ if(!input.programmeId||stageOrder.indexOf(input.toStage)!==stageOrder.indexOf(input.fromStage)+1)return{ok:false as const,message:"Stage-gate requests must follow the next sequential research stage."};
+ const outcomes=["Advance to Wet-Lab Validation","Advance to Next Discovery Stage","Conditional Hold (More Evidence Required)","No-Go / Archive"];
+ if(!input.gateOutcome||!outcomes.includes(input.gateOutcome)||!input.rationale||input.rationale.trim().length<5)return{ok:false as const,message:"Choose a gate outcome and provide a scientific rationale of at least five characters."};
+ const ids=input.versionReference?.recordVersionIds;
+ if(!Array.isArray(ids)||ids.length<1||ids.length>50||ids.some(id=>typeof id!=="string"))return{ok:false as const,message:"Pin at least one and no more than 50 immutable record versions before submitting a stage gate."};
+ const {data:members,error:membersError}=await c.supabase.from("organisation_memberships").select("user_id,role").eq("organisation_id",c.org);
+ if(membersError||!members?.length)return{ok:false as const,message:"Could not verify workspace membership for stage-gate governance."};
+ const soloOwner=members.length===1&&members[0].user_id===c.user.id&&members[0].role==="owner";
+ if(members.length===1&&!soloOwner)return{ok:false as const,message:"Only the sole workspace owner can ratify a solo-workspace stage gate."};
  if(input.versionReference.compoundId){
   const compoundTable=c.supabase.from("compounds" as never) as unknown as {select:(columns:string)=>{eq:(column:string,value:string)=>{eq:(column:string,value:string)=>{maybeSingle:()=>Promise<{data:unknown;error:unknown}>}}}};
   const {data:compound,error:compoundError}=await compoundTable.select("id,programme_id").eq("id",input.versionReference.compoundId).eq("organisation_id",c.org).maybeSingle();
@@ -72,20 +80,23 @@ export async function submitStageGate(input:{programmeId:string;fromStage:string
   const candidate=compound as {id:string;programme_id?:string};
   if(candidate.programme_id&&candidate.programme_id!==input.programmeId)return{ok:false as const,message:"The selected candidate does not belong to this research programme."};
  }
-
- const versionsTable=c.supabase.from("record_versions" as never) as unknown as {select:(columns:string)=>{eq:(column:string,value:string)=>{in:(column:string,values:string[])=>Promise<{data:Record<string,unknown>[]|null;error:unknown}>}}};const {data:pinned,error:pinnedError}=await versionsTable.select("id,entity_type,entity_id,version_number,operation,changed_at,snapshot").eq("organisation_id",c.org).in("id",ids as string[]);
- if(pinnedError||!pinned||pinned.length!==new Set(ids).size)return{ok:false as const,message:"One or more pinned record versions are unavailable in this workspace."};const programmeVersion=pinned.some((v:any)=>v.entity_type==="programmes"&&v.entity_id===input.programmeId);const linkedVersion=pinned.some((v:any)=>String((v.snapshot as Record<string,unknown>|null)?.programme_id??"")===input.programmeId);if(!programmeVersion&&!linkedVersion)return{ok:false as const,message:"Pin at least one immutable version from the selected programme or one of its linked records."};
- const unrelated=pinned.filter((v:any)=>!(v.entity_type==="programmes"&&v.entity_id===input.programmeId)&&((v.snapshot as Record<string,unknown>|null)?.programme_id!==input.programmeId));
- if(unrelated.length)return{ok:false as const,message:"Pinned snapshots must belong to the selected programme. Include the programme snapshot or a record explicitly linked to it."};
- const programmeTable=c.supabase.from("programmes" as never) as unknown as {select:(columns:string)=>{eq:(column:string,value:string)=>{eq:(column:string,value:string)=>{maybeSingle:()=>Promise<{data:unknown;error:unknown}>}}}};const {data:programme,error:programmeError}=await programmeTable.select("id,discovery_stage").eq("id",input.programmeId).eq("organisation_id",c.org).maybeSingle();const currentProgramme=programme as {id:string;discovery_stage:string}|null;
+ const versionsTable=c.supabase.from("record_versions" as never) as unknown as {select:(columns:string)=>{eq:(column:string,value:string)=>{in:(column:string,values:string[])=>Promise<{data:Record<string,unknown>[]|null;error:unknown}>}}};
+ const {data:pinned,error:pinnedError}=await versionsTable.select("id,entity_type,entity_id,version_number,operation,changed_at,snapshot").eq("organisation_id",c.org).in("id",ids as string[]);
+ if(pinnedError||!pinned||pinned.length!==new Set(ids).size)return{ok:false as const,message:"One or more pinned record versions are unavailable in this workspace."};
+ const programmeVersion=pinned.some(v=>v.entity_type==="programmes"&&v.entity_id===input.programmeId);
+ const linkedVersion=pinned.some(v=>String((v.snapshot as Record<string,unknown>|null)?.programme_id??"")===input.programmeId);
+ if(!programmeVersion&&!linkedVersion)return{ok:false as const,message:"Pin at least one immutable version from the selected programme or one of its linked records."};
+ const unrelated=pinned.filter(v=>!(v.entity_type==="programmes"&&v.entity_id===input.programmeId)&&((v.snapshot as Record<string,unknown>|null)?.programme_id!==input.programmeId));
+ if(unrelated.length)return{ok:false as const,message:"Pinned snapshots must belong to the selected programme."};
+ const programmeTable=c.supabase.from("programmes" as never) as unknown as {select:(columns:string)=>{eq:(column:string,value:string)=>{eq:(column:string,value:string)=>{maybeSingle:()=>Promise<{data:unknown;error:unknown}>}}}};
+ const {data:programme,error:programmeError}=await programmeTable.select("id,discovery_stage").eq("id",input.programmeId).eq("organisation_id",c.org).maybeSingle();
+ const currentProgramme=programme as {id:string;discovery_stage:string}|null;
  if(programmeError||!currentProgramme||currentProgramme.discovery_stage!==input.fromStage)return{ok:false as const,message:"The programme's current stage has changed. Refresh before submitting."};
- const gateTable=c.supabase.from("stage_gate_decisions" as never) as unknown as {insert:(values:Record<string,unknown>)=>{select:(columns:string)=>{single:()=>Promise<{data:unknown;error:unknown}>}}};const {data,error}=await gateTable.insert({organisation_id:c.org,programme_id:input.programmeId,from_stage:input.fromStage,to_stage:input.toStage,status:"pending",submitted_version_reference:{recordVersionIds:ids,compoundId:input.versionReference.compoundId??null,pinnedVersions:pinned.map((v:any)=>({id:v.id,entity_type:v.entity_type,entity_id:v.entity_id,version_number:v.version_number,operation:v.operation,changed_at:v.changed_at})),submittedAt:new Date().toISOString()},gate_outcome:input.gateOutcome??null,decision_rationale:input.rationale?.trim()??"",conditions:input.conditions??"",created_by:c.user.id}).select("*").single();
+ const gateTable=c.supabase.from("stage_gate_decisions" as never) as unknown as {insert:(values:Record<string,unknown>)=>{select:(columns:string)=>{single:()=>Promise<{data:unknown;error:unknown}>}}};
+ const {data,error}=await gateTable.insert({organisation_id:c.org,programme_id:input.programmeId,from_stage:input.fromStage,to_stage:input.toStage,status:"pending",submitted_version_reference:{recordVersionIds:ids,compoundId:input.versionReference.compoundId??null,pinnedVersions:pinned.map(v=>({id:v.id,entity_type:v.entity_type,entity_id:v.entity_id,version_number:v.version_number,operation:v.operation,changed_at:v.changed_at})),submittedAt:new Date().toISOString()},gate_outcome:input.gateOutcome,decision_rationale:input.rationale.trim(),conditions:input.conditions??"",created_by:c.user.id}).select("*").single();
  if(error)return{ok:false as const,message:"Could not submit stage-gate review."};
- const {data:members,error:membersError}=await c.supabase.from("organisation_memberships").select("user_id,role").eq("organisation_id",c.org);
- if(membersError||!members?.length)return{ok:false as const,message:"Could not verify workspace membership for stage-gate governance."};
  let savedRecord=data;
- if(members.length===1&&members[0].user_id===c.user.id&&members[0].role==="owner"){
-  if(!input.gateOutcome||!input.rationale||input.rationale.trim().length<5)return{ok:false as const,message:"A gate outcome and scientific rationale of at least five characters are required for solo-owner ratification."};
+ if(soloOwner){
   const status=input.gateOutcome==="Conditional Hold (More Evidence Required)"?"held":input.gateOutcome==="No-Go / Archive"?"rejected":"approved";
   const rpcClient=c.supabase as unknown as {rpc:(name:string,args:Record<string,unknown>)=>Promise<{error:unknown}>};
   const {error:ratificationError}=await rpcClient.rpc("decide_stage_gate",{p_decision_id:(data as {id:string}).id,p_status:status,p_rationale:input.rationale.trim(),p_conditions:input.conditions??"",p_gate_outcome:input.gateOutcome});
