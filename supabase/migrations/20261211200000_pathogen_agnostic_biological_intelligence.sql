@@ -38,9 +38,9 @@ create table if not exists public.organism_contexts (
   created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique(id, organisation_id),
-  unique(organisation_id,taxon_id,coalesce(strain,''),coalesce(isolate,''))
+  unique(id, organisation_id)
 );
+create unique index if not exists organism_contexts_identity_uidx on public.organism_contexts(organisation_id,taxon_id,coalesce(strain,''),coalesce(isolate,''));
 create index if not exists organism_contexts_org_taxon_idx on public.organism_contexts(organisation_id,taxon_id);
 alter table public.organism_contexts enable row level security;
 create policy organism_contexts_member_read on public.organism_contexts for select to authenticated using (private.is_org_member(organisation_id));
@@ -151,6 +151,7 @@ insert into public.organism_capability_profiles(profile_key,version,organism_gro
 values
 ('viral-research','1.0.0','virus',array['taxonomy','nucleotide','protein','structure','chemical','bioactivity','literature'],'{"requires_reference_strain_context":true,"supports_segmented_genomes":true}'::jsonb,array['bacterial_essentiality_screen'],'{"strain and lineage specificity required","host dependence and genome segmentation must be represented"}'::jsonb,'{"workflow":"viral_genome_protein_target_assessment"}'::jsonb),
 ('bacterial-archaeal-research','1.0.0','bacterium',array['taxonomy','nucleotide','protein','structure','chemical','bioactivity','literature'],'{"assembly_and_strain_context":true,"plasmid_context":true}'::jsonb,array['viral_polyprotein_processing'],'{"species-level data must not silently substitute for strain-level data"}'::jsonb,'{"workflow":"prokaryotic_genome_target_assessment"}'::jsonb),
+('archaeal-research','1.0.0','archaeon',array['taxonomy','nucleotide','protein','structure','chemical','bioactivity','literature'],'{"assembly_and_strain_context":true}'::jsonb,array['viral_polyprotein_processing'],'{"archaeal biology must not be inferred from bacterial assumptions"}'::jsonb,'{"workflow":"archaeal_genome_target_assessment"}'::jsonb),
 ('protozoan-helminth-research','1.0.0','protozoan',array['taxonomy','nucleotide','protein','structure','chemical','bioactivity','literature'],'{"life_stage_context_recommended":true,"host_context_recommended":true}'::jsonb,array['viral_polyprotein_processing'],'{"life-stage and host context can alter expression and essentiality"}'::jsonb,'{"workflow":"parasite_stage_aware_target_assessment"}'::jsonb),
 ('helminth-research','1.0.0','helminth',array['taxonomy','nucleotide','protein','structure','chemical','bioactivity','literature'],'{"life_stage_context_recommended":true,"host_context_recommended":true}'::jsonb,array['viral_polyprotein_processing'],'{"life-stage and host context can alter expression and essentiality"}'::jsonb,'{"workflow":"helminth_stage_aware_target_assessment"}'::jsonb),
 ('fungal-research','1.0.0','fungus',array['taxonomy','nucleotide','protein','structure','chemical','bioactivity','literature'],'{"strain_context_recommended":true,"ploidy_context_when_relevant":true}'::jsonb,array['viral_polyprotein_processing'],'{"ploidy and assembly context may affect interpretation"}'::jsonb,'{"workflow":"fungal_target_assessment"}'::jsonb),
