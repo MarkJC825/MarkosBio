@@ -61,13 +61,15 @@ export async function POST(_request:Request,{params}:{params:Promise<{runId:stri
    const prepResponse=await fetch(chemistryUrl+"/v1/ligands/analyse",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+chemistryToken},body:JSON.stringify({smiles:item.canonical_smiles,generate_3d:true,include_2d:false,random_seed:config.seed||2026}),cache:"no-store",signal:AbortSignal.timeout(45000)});
    const prep=await prepResponse.json(),ligandPdbqt=prep?.docking_preparation?.pdbqt;
    if(!prepResponse.ok||typeof ligandPdbqt!=="string"||!ligandPdbqt.trim())throw new Error("RDKit/Meeko ligand preparation failed.");
+   const source=valid.find(x=>compoundIds.get(x.row_id)===item.compound_id);
+   const original=source?sources[Number(source.row_id)-1]:null;
+   const {error:resultError}=await db.from("batch_screening_results").insert({organisation_id:org,batch_run_id:runId,compound_id:item.compound_id,ordinal:item.ordinal,validation_status:"valid",execution_status:"queued",screening_batch_item_id:item.id,evidence_snapshot:{source:original,screening_batch_id:batchId,ranking_status:"awaiting_computation"}});
+   if(resultError)throw new Error("Could not create the Outbreak result manifest before queueing the worker.");
    const {data:job,error:jobError}=await db.from("scientific_engine_jobs").insert({organisation_id:org,programme_id:programmeId,engine_key:"autodock_vina",status:"queued",input_snapshot:{receptor_pdbqt:receptor,ligand_pdbqt:ligandPdbqt,center,size,screening_batch_id:batchId,screening_batch_item_id:item.id},parameters:{center,size,exhaustiveness:config.exhaustiveness||8,num_modes:config.num_modes||9,energy_range:config.energy_range||3,seed:config.seed||2026},created_by:user.id,submitted_at:new Date().toISOString()}).select("id").single();
    if(jobError||!job)throw new Error("Could not create durable Vina job.");
    await db.from("screening_batch_items").update({scientific_engine_job_id:job.id,execution_status:"queued"}).eq("id",item.id).eq("organisation_id",org);
-   const source=valid.find(x=>compoundIds.get(x.row_id)===item.compound_id);
-   const original=source?sources[Number(source.row_id)-1]:null;
-   const {error:resultError}=await db.from("batch_screening_results").insert({organisation_id:org,batch_run_id:runId,compound_id:item.compound_id,ordinal:item.ordinal,validation_status:"valid",execution_status:"queued",docking_job_id:null,screening_batch_item_id:item.id,evidence_snapshot:{source:original,screening_batch_id:batchId,scientific_engine_job_id:job.id,ranking_status:"awaiting_computation"}});
-   if(resultError)throw new Error("Could not link the Vina job to the Outbreak result manifest.");
+   const {error:resultLinkError}=await db.from("batch_screening_results").update({docking_job_id:job.id,evidence_snapshot:{source:original,screening_batch_id:batchId,scientific_engine_job_id:job.id,ranking_status:"awaiting_computation"}}).eq("batch_run_id",runId).eq("screening_batch_item_id",item.id).eq("organisation_id",org);
+   if(resultLinkError)throw new Error("Could not link the Vina job to the Outbreak result manifest.");
    queued++;
   }catch(e){const msg=e instanceof Error?e.message:"Queue failure";failures.push(item.ligand_label+": "+msg);await db.from("screening_batch_items").update({execution_status:"failed",worker_error:msg,completed_at:new Date().toISOString()}).eq("id",item.id).eq("organisation_id",org);await db.from("batch_screening_results").update({execution_status:"failed",failure_reason:msg}).eq("batch_run_id",runId).eq("compound_id",item.compound_id).eq("organisation_id",org);}
  }
