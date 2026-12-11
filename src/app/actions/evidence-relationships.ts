@@ -130,7 +130,7 @@ export async function createEvidenceRelationship(input: RelationshipInput) {
     relationship:input.relationship,confidence:input.confidence,rationale:input.rationale?.trim()||"",
     source_reference:input.sourceReference?.trim()||null,created_by:ctx.user.id
   }).select("*").single();
-  if(error)return {ok:false as const,message:error.message || "Could not save this relationship. It may already exist or your role may not permit changes."};
+  if(error){const databaseError=error as {message?:string};return {ok:false as const,message:databaseError.message || "Could not save this relationship. It may already exist or your role may not permit changes."};}
   revalidatePath("/evidence-relationships");
   revalidatePath("/candidate-dossier");
   return {ok:true as const,record:data};
