@@ -53,6 +53,7 @@ export async function GET(request: Request) {
       const response = await fetch(`${CHEMBL_API}?${query.toString()}`, {
         next: {revalidate: 3600},
         headers: {Accept: "application/json"},
+        signal: AbortSignal.timeout(8000),
       });
       if (!response.ok) {
         return NextResponse.json({error: `ChEMBL returned HTTP ${response.status}.`}, {status: 502});
