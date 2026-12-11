@@ -1,3 +1,6 @@
+drop function if exists public.decide_stage_gate(uuid,text,text,text);
+drop function if exists private.decide_stage_gate(uuid,text,text,text);
+
 -- Stage-gate outcomes, rationale, and auditable solo-owner ratification.
 alter table public.stage_gate_decisions
   add column if not exists gate_outcome text,
