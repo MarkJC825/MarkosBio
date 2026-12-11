@@ -71,7 +71,10 @@ create policy qsar_prediction_runs_member_read on public.qsar_prediction_runs
   for select to authenticated using (private.is_org_member(organisation_id));
 create policy qsar_prediction_runs_member_insert on public.qsar_prediction_runs
   for insert to authenticated with check (private.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']));
-grant select, insert on public.qsar_prediction_runs to authenticated;
+create policy qsar_prediction_runs_member_update on public.qsar_prediction_runs
+  for update to authenticated using (private.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']))
+  with check (private.has_org_role(organisation_id,array['owner','admin','principal_investigator','researcher']));
+grant select, insert, update on public.qsar_prediction_runs to authenticated;
 comment on table public.target_validation_assessments is
   'Versioned evidence triage reports. Scores summarize source coverage and do not establish biological validation.';
 comment on table public.qsar_prediction_runs is
