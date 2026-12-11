@@ -46,11 +46,11 @@ async function getContext() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Authentication required." as const };
   const { data: membershipRows, error } = await supabase.from("organisation_memberships")
-    .select("organisation_id").eq("user_id", user.id);
-  const memberships = (membershipRows ?? []) as unknown as { organisation_id: string }[];
+    .select("organisation_id,role").eq("user_id", user.id);
+  const memberships = (membershipRows ?? []) as unknown as { organisation_id: string; role: string }[];
   if (error || !memberships?.length) return { error: "No accessible research workspace." as const };
   if (memberships.length !== 1) return { error: "Select one active research workspace before managing evidence relationships." as const };
-  return { supabase, user, organisationId: memberships[0].organisation_id };
+  return { supabase, user, organisationId: memberships[0].organisation_id, role: memberships[0].role };
 }
 
 async function verifyEntity(ctx: {supabase: Awaited<ReturnType<typeof createClient>>; organisationId: string}, type: EntityType, id: string, expectedProgrammeId?: string) {
@@ -105,8 +105,8 @@ export async function createEvidenceRelationship(input: RelationshipInput) {
   if(!input.sourceId||!input.targetId||!Object.prototype.hasOwnProperty.call(entityTables,input.sourceType)||!Object.prototype.hasOwnProperty.call(entityTables,input.targetType))
     return {ok:false as const,message:"Select both records and their valid types."};
   const [source,target]=await Promise.all([
-    verifyEntity(ctx,input.sourceType,input.sourceId),
-    verifyEntity(ctx,input.targetType,input.targetId)
+    verifyEntity(ctx,input.sourceType,input.sourceId,input.programmeId),
+    verifyEntity(ctx,input.targetType,input.targetId,input.programmeId)
   ]);
   if(!source||!target)return {ok:false as const,message:"Both linked records must exist in this research organisation."};
   if(input.sourceType===input.targetType&&input.sourceId===input.targetId)
@@ -179,6 +179,7 @@ export async function createEvidenceRelationshipsBatch(inputs: BatchRelationship
   const ctx=await getContext();
   if("error" in ctx)return {ok:false as const,message:ctx.error};
   if(!Array.isArray(inputs)||inputs.length===0||inputs.length>200)return {ok:false as const,message:"Select between 1 and 200 evidence links."};
+  if(!["owner","admin","principal_investigator","researcher"].includes(ctx.role))return {ok:false as const,message:"Your workspace role does not permit creating evidence relationships."};
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL, key=process.env.SUPABASE_SERVICE_ROLE_KEY;
   if(!url||!key)return {ok:false as const,message:"Evidence service is not configured."};
   const admin=createAdminClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}});
