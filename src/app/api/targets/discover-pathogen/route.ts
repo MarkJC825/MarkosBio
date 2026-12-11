@@ -79,6 +79,8 @@ export async function PUT(req: Request) {
   if(!investigationId) return NextResponse.json({error:"Select a saved disease investigation before registering a pathogen target."},{status:400});
   const {data:investigation,error:investigationError}=await (supabase as any).from("disease_investigations").select("id,programme_id").eq("id",investigationId).eq("organisation_id",membership.organisation_id).maybeSingle();
   if(investigationError||!investigation) return NextResponse.json({error:"The selected disease investigation does not belong to this workspace."},{status:403});
+  const {data:programmeLink,error:linkError}=await (supabase as any).from("disease_investigation_programmes").select("id").eq("disease_investigation_id",investigationId).eq("programme_id",programmeId).eq("organisation_id",membership.organisation_id).maybeSingle();
+  if(linkError||(!programmeLink&&investigation.programme_id!==programmeId)) return NextResponse.json({error:"The selected programme is not linked to this disease investigation."},{status:403});
   const sequenceHash=await sha256(sequence);
   const pdbId=typeof body.recommendedPdb?.pdbId==="string"?body.recommendedPdb.pdbId.toUpperCase():null;
   const targetPayload={
