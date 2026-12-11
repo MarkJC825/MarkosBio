@@ -84,8 +84,20 @@ export default function CandidateDossier() {
   const curves: Row[] = scoped("doseResponseCurves").filter((c: Row) => experimentIds.has(c.experiment_id) || c.compound_id === selected?.id);
   const screening: Row[] = scoped("screening").filter((s: Row) => s.compound_id === selected?.id || s.ligand_compound_id === selected?.id
     || (s.compound_id == null && dossierExperiments.some((e: Row) => e.target_id && e.target_id === s.target_id)));
+  const curveIds = new Set<string>(curves.map((curve: Row) => curve.id));
+  const screeningIds = new Set<string>(screening.map((job: Row) => job.id));
+  const candidateIds = new Set<string>(scoped("scientificCandidates").filter((candidate: Row) => candidate.source_compound_id === selected?.id).map((candidate: Row) => candidate.id));
+  const linkedLiteratureIds = new Set<string>((data?.literatureSourceLinks ?? []).filter((link: Row) =>
+    (link.entity_type === "compound" && link.entity_id === selected?.id)
+    || (link.entity_type === "target" && dossierExperiments.some((experiment: Row) => experiment.target_id === link.entity_id))
+    || (link.entity_type === "experiment" && experimentIds.has(link.entity_id))
+  ).map((link: Row) => link.literature_source_id));
   const relationships: Row[] = scoped("relationships").filter((r: Row) =>
     (r.source_type === "compound" && r.source_id === selected?.id) || (r.target_type === "compound" && r.target_id === selected?.id)
+    || (r.source_type === "dose_response_curve" && curveIds.has(r.source_id)) || (r.target_type === "dose_response_curve" && curveIds.has(r.target_id))
+    || (r.source_type === "screening_workflow" && screeningIds.has(r.source_id)) || (r.target_type === "screening_workflow" && screeningIds.has(r.target_id))
+    || (r.source_type === "scientific_candidate" && candidateIds.has(r.source_id)) || (r.target_type === "scientific_candidate" && candidateIds.has(r.target_id))
+    || (r.source_type === "literature_source" && linkedLiteratureIds.has(r.source_id)) || (r.target_type === "literature_source" && linkedLiteratureIds.has(r.target_id))
     || experimentIds.has(r.source_id) || experimentIds.has(r.target_id));
   const targetIds = new Set<string>();
   dossierExperiments.forEach((e: Row) => { if (e.target_id) targetIds.add(e.target_id); });
