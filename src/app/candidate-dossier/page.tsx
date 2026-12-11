@@ -38,7 +38,7 @@ const sourceLink = (compound: Row) => {
 export default function CandidateDossier() {
   const [data, setData] = useState<any>(null), [error, setError] = useState("");
   const [loading, setLoading] = useState(true), [programmeId, setProgrammeId] = useState("all");
-  const [compoundId, setCompoundId] = useState(""), [showObservations, setShowObservations] = useState(false);
+  const [compoundId, setCompoundId] = useState(""), [showObservations, setShowObservations] = useState(false), [showBibliography, setShowBibliography] = useState(false);
   useEffect(() => {
     let live = true;
     getActiveProgrammePreference().then(r => { if (live && r.ok) setProgrammeId(r.programmeId || "all"); });
@@ -128,10 +128,32 @@ export default function CandidateDossier() {
     ...observations.flatMap((o: Row) => Array.isArray(manifestOf(o).evidence) ? manifestOf(o).evidence : []),
     ...dossierExperiments.flatMap((e: Row) => Array.isArray(manifestOf(e).evidence) ? manifestOf(e).evidence : []),
   ];
-  const bibliography = [
-    ...linkedLiterature.map((l: Row) => ({ title: l.title, authors: l.authors, year: l.publication_year, identifier: l.doi ? "DOI: " + l.doi : l.pmid ? "PMID: " + l.pmid : l.source_url ?? "—" })),
-    ...manifestEvidence.map((m: Row) => ({ title: m.citation ?? m.title ?? m.source ?? "ChEMBL / PubChem activity record", authors: m.authors ?? "", year: m.year ?? "", identifier: m.doi ? "DOI: " + m.doi : m.sourceId ?? m.sourceUrl ?? "—" })),
+  const bibliographyCandidates = [
+    ...linkedLiterature.map((l: Row) => ({
+      title: l.title ?? l.citation ?? "Primary literature source", authors: l.authors ?? "", year: l.publication_year ?? l.year ?? "",
+      doi: l.doi, pmid: l.pmid, sourceId: l.source_id ?? l.sourceId ?? l.chembl_id ?? l.chemblId,
+      assayId: l.assay_chembl_id ?? l.assayChemblId, url: l.source_url ?? l.sourceUrl,
+    })),
+    ...manifestEvidence.map((m: Row) => ({
+      title: m.citation ?? m.title ?? m.source ?? "ChEMBL / PubChem activity record", authors: m.authors ?? "", year: m.year ?? "",
+      doi: m.doi, pmid: m.pmid ?? m.pubmed_id ?? m.pubmedId, sourceId: m.source_id ?? m.sourceId ?? m.chembl_id ?? m.chemblId,
+      assayId: m.assay_chembl_id ?? m.assayChemblId, url: m.source_url ?? m.sourceUrl,
+    })),
   ];
+  const bibliographyMap = new Map<string, Row>();
+  for (const item of bibliographyCandidates) {
+    const doi = String(item.doi ?? "").trim().toLowerCase();
+    const pmid = String(item.pmid ?? "").trim();
+    const sourceId = String(item.sourceId ?? "").trim().toUpperCase();
+    const assayId = String(item.assayId ?? "").trim().toUpperCase();
+    const key = doi ? "doi:" + doi : sourceId ? "source:" + sourceId : assayId ? "assay:" + assayId : pmid ? "pmid:" + pmid : "title:" + String(item.title ?? "").trim().toLowerCase();
+    if (!key || key === "title:") continue;
+    if (!bibliographyMap.has(key)) bibliographyMap.set(key, {
+      title: item.title, authors: item.authors, year: item.year,
+      identifier: doi ? "DOI: " + item.doi : sourceId ? sourceId : assayId ? assayId : pmid ? "PubMed " + pmid : item.url ?? "—",
+    });
+  }
+  const bibliography = [...bibliographyMap.values()];
   const stageGates: Row[] = scoped("stageGateDecisions").sort((a: Row, b: Row) =>
     new Date(b.decided_at ?? b.created_at ?? 0).getTime() - new Date(a.decided_at ?? a.created_at ?? 0).getTime());
   const latestGate = stageGates[0];
@@ -211,17 +233,21 @@ export default function CandidateDossier() {
             <p><b>Latest programme stage-gate:</b> {latestGate ? [latestGate.status, latestGate.from_stage && latestGate.to_stage ? latestGate.from_stage + " → " + latestGate.to_stage : latestGate.to_stage, latestGate.decision_rationale, latestGate.conditions].filter(Boolean).join(" · ") : "No stage-gate decision is recorded for this programme."}</p></div>
         </section>
 
-        <section className="dossier-section dossier-full"><small>SECTION 6 · SUPPORTING LITERATURE & RAW OBSERVATION APPENDIX</small><h3>Compiled bibliography</h3>
-          {bibliography.length ? <ol className="dossier-bibliography">{bibliography.map((b: Row, i: number) => <li key={i}><b>{b.title}</b>{b.authors ? " · " + b.authors : ""}{b.year ? " · " + b.year : ""} · {b.identifier}</li>)}</ol>
-            : <p>No linked primary literature citations were found in target, protocol, compound or ChEMBL/PubChem simulation records.</p>}
-          <div className={"dossier-observation-log" + (showObservations ? " expanded" : "")}><div className="dossier-observation-summary"><b>{observations.length} persisted observations across {dossierExperiments.length} experiments</b>
-            <span>Measured and simulated records remain labelled by provenance.</span><button type="button" onClick={() => setShowObservations(v => !v)}>{showObservations ? "Collapse ▴" : "Show all " + observations.length + " well-level observations ▾"}</button></div>
-            {showObservations && <div className="dossier-table-wrap dossier-observation-table"><table className="dossier-table"><thead><tr><th>Experiment</th><th>Well</th><th>Endpoint</th><th>Response</th><th>Concentration</th><th>Replicate</th><th>Provenance / seed</th></tr></thead>
+        <section className="dossier-section dossier-full"><small>SECTION 6 · SUPPORTING LITERATURE & RAW OBSERVATION APPENDIX</small><h3>Supporting evidence appendix</h3>
+          <details className="dossier-appendix-drawer" open={showBibliography} onToggle={e => setShowBibliography((e.currentTarget as HTMLDetailsElement).open)}>
+            <summary>Show compiled bibliography ({bibliography.length} unique sources) ▾</summary>
+            {bibliography.length ? <ol className="dossier-bibliography">{bibliography.map((b: Row, i: number) => <li key={i}><b>{b.title}</b>{b.authors ? " · " + b.authors : ""}{b.year ? " · " + b.year : ""} · {b.identifier}</li>)}</ol>
+              : <p>No linked primary literature citations were found in target, protocol, compound or ChEMBL/PubChem simulation records.</p>}
+          </details>
+          <details className={"dossier-appendix-drawer dossier-observation-log" + (showObservations ? " expanded" : "")} open={showObservations} onToggle={e => setShowObservations((e.currentTarget as HTMLDetailsElement).open)}>
+            <summary>Show raw observation appendix ({observations.length} rows) ▾</summary>
+            <p className="dossier-appendix-note">{observations.length} persisted observations across {dossierExperiments.length} experiments · measured and simulated records labelled by provenance.</p>
+            <div className="dossier-table-wrap dossier-observation-table"><table className="dossier-table"><thead><tr><th>Experiment</th><th>Well</th><th>Endpoint</th><th>Response</th><th>Concentration</th><th>Replicate</th><th>Provenance / seed</th></tr></thead>
               <tbody>{observations.map((o: Row) => <tr key={o.id}><td>{experimentFor(o.experiment_id)?.name ?? "Experiment record"}</td><td>{o.well_coordinate ?? o.well_id ?? o.sample_id ?? "Well not identified"}</td>
                 <td>{o.endpoint ?? experimentFor(o.experiment_id)?.sample_manifest?.endpoint ?? "Endpoint defined by parent experiment"}</td><td>{sig(o.value_numeric)} {o.unit ?? ""}</td>
                 <td>{o.concentration_numeric ?? "—"} {o.concentration_unit ?? ""}</td><td>{o.replicate_number ?? o.replicate_label ?? "—"}</td>
-                <td>{o.provenance_type ?? "Measured provenance not classified"}{o.is_synthetic ? " · Simulated" : " · Measured"} · {seedFor(o)}</td></tr>)}</tbody></table></div>}
-          </div>
+                <td>{o.provenance_type ?? "Measured provenance not classified"}{o.is_synthetic ? " · Simulated" : " · Measured"} · {seedFor(o)}</td></tr>)}</tbody></table></div>
+          </details>
         </section>
       </>}
     </>}
