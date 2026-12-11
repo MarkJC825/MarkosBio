@@ -90,13 +90,13 @@ export default function EvidenceRelationships() {
     if (!pid) return;
     setLoading(true);
     const [synthesis, relationships] = await Promise.all([getEvidenceSynthesis(pid), listEvidenceRelationships()]);
-    if (!synthesis.ok) setError(synthesis.message);
+    if (!synthesis.ok) setError(synthesis.message ?? "Could not load programme evidence.");
     else {
       setData(synthesis);
       setProgrammeName(asText(synthesis.programme?.name, "Active programme"));
       setError("");
     }
-    if (!relationships.ok) setError(relationships.message);
+    if (!relationships.ok) setError(relationships.message ?? "Could not load evidence relationships.");
     else setLinks(relationships.records as Row[]);
     setLoading(false);
   }, []);
@@ -284,7 +284,7 @@ export default function EvidenceRelationships() {
     if (!selectedSuggestions.length) return;
     setBusy(true); setError(""); setNotice("");
     const result = await createEvidenceRelationshipsBatch(selectedSuggestions.map(({ id, title, detail, selected, tier, ...input }) => input));
-    if (!result.ok) setError(result.message);
+    if (!result.ok) setError(result.message ?? "The evidence operation could not be completed.");
     else {
       setNotice("Linked " + result.inserted + " new relationships. " + (result.requested - result.inserted) + " were already present.");
       await refresh(programmeId);
