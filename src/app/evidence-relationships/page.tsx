@@ -1,20 +1,374 @@
 "use client";
-import {useEffect,useMemo,useState,type FormEvent} from "react";
-import {GitBranch,Plus,Trash2,Download,AlertTriangle,Search} from "lucide-react";
-import {type EvidenceLink} from "@/components/demo-provider";
-import {listResearchRecords} from "@/app/actions/research-records";
-import {listCountermeasureRecords} from "@/app/actions/countermeasure-research";
-import {listAssayObservations} from "@/app/actions/assay-results";
-import {listDoseResponseCurves} from "@/app/actions/dose-response";
-import {listEvidenceRelationships,createEvidenceRelationship,deleteEvidenceRelationship,listRecordVersions} from "@/app/actions/evidence-relationships";
-import {getActiveProgrammePreference} from "@/app/actions/workspace-preferences";
-import {WorkspaceShell} from "@/components/workspace-modules";
+
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { GitBranch, Plus, Trash2, RefreshCw, Link2, Search, CheckCircle2, AlertTriangle, ChevronDown } from "lucide-react";
+import { WorkspaceShell } from "@/components/workspace-modules";
+import { getActiveProgrammePreference } from "@/app/actions/workspace-preferences";
+import {
+  createEvidenceRelationship,
+  createEvidenceRelationshipsBatch,
+  deleteEvidenceRelationship,
+  getEvidenceSynthesis,
+  listEvidenceRelationships,
+  type BatchRelationshipInput,
+} from "@/app/actions/evidence-relationships";
 import "./evidence-relationships.css";
-type Relationship="supports"|"contradicts"|"contextualizes"|"informs";
-type Kind="programme"|"target"|"compound"|"evidence"|"experiment"|"assay_observation"|"screen_job"|"candidate_assessment"|"vaccine_candidate"|"immunoinformatics_analysis"|"diagnostic_research"|"dose_curve";
-const labels:Record<Kind,string>={programme:"Programme",target:"Biological target",compound:"Compound",evidence:"Research source",experiment:"Experiment",assay_observation:"Assay observation",screen_job:"Screening workflow",candidate_assessment:"Candidate assessment",vaccine_candidate:"Vaccine candidate",immunoinformatics_analysis:"Immunoinformatics analysis",diagnostic_research:"Diagnostic research",dose_curve:"Saved 4PL curve"};
-const relationOptions:Relationship[]=["supports","contradicts","contextualizes","informs"];
-export default function EvidenceRelationships(){const [programmeId,setProgrammeId]=useState("all");const [activeProgrammeId,setActiveProgrammeId]=useState("");const [sourceType,setSourceType]=useState<Kind>("compound");const [sourceId,setSourceId]=useState("");const [targetType,setTargetType]=useState<Kind>("target");const [targetId,setTargetId]=useState("");const [relationship,setRelationship]=useState<Relationship>("supports");const [confidence,setConfidence]=useState<EvidenceLink["confidence"]>("unassessed");const [rationale,setRationale]=useState("");const [reference,setReference]=useState("");const [sourceVersionId,setSourceVersionId]=useState("");const [targetVersionId,setTargetVersionId]=useState("");const [showProvenance,setShowProvenance]=useState(false);const [curveRecords,setCurveRecords]=useState<Record<string,any>[]>([]);const [query,setQuery]=useState("");const [error,setError]=useState("");const [notice,setNotice]=useState("");const [loading,setLoading]=useState(true);const [programmes,setProgrammes]=useState<{id:string;name:string}[]>([]);const [records,setRecords]=useState<Record<Kind,{id:string;label:string;programmeId:string}[]>>({programme:[],target:[],compound:[],evidence:[],experiment:[],assay_observation:[],screen_job:[],candidate_assessment:[],vaccine_candidate:[],immunoinformatics_analysis:[],diagnostic_research:[],dose_curve:[]});const [links,setLinks]=useState<Record<string,unknown>[]>([]);const [assayEvidence,setAssayEvidence]=useState<Record<string,any>[]>([]);const [sourceVersions,setSourceVersions]=useState<Record<string,unknown>[]>([]);const [targetVersions,setTargetVersions]=useState<Record<string,unknown>[]>([]);useEffect(()=>{const syncProgramme=(event:Event)=>{const value=(event as CustomEvent<string>).detail||"all";setProgrammeId(value||"all");setSourceId("");setTargetId("");};window.addEventListener("markos-active-programme-change",syncProgramme);return()=>window.removeEventListener("markos-active-programme-change",syncProgramme);},[]);useEffect(()=>{let active=true;Promise.all([listResearchRecords("programmes"),listResearchRecords("targets"),listResearchRecords("compounds"),listResearchRecords("evidence"),listResearchRecords("experiments"),listAssayObservations(),listResearchRecords("screenJobs"),listResearchRecords("candidateAssessments"),listEvidenceRelationships(),listCountermeasureRecords("vaccine"),listCountermeasureRecords("immunoinformatics"),listCountermeasureRecords("diagnostics"),getActiveProgrammePreference(),listDoseResponseCurves()]).then(([p,t,c,e,x,a,s,d,l,vaccine,immuno,diagnostics,preference,curves])=>{if(!active)return;const map=(rows:Record<string,unknown>[],label:(r:Record<string,unknown>)=>string)=>rows.map(r=>({id:String(r.id),label:label(r),programmeId:String(r.programme_id??"")}));if(p.ok){setProgrammes(p.records.map((r:Record<string,unknown>)=>({id:String(r.id),name:String(r.name)})));}if(preference.ok){setActiveProgrammeId(preference.programmeId);setProgrammeId(preference.programmeId||"all");}setRecords({programme:p.ok?(p.records as Record<string,unknown>[]).map(r=>({id:String(r.id),label:String(r.name),programmeId:String(r.id)})):[],target:t.ok?map(t.records as Record<string,unknown>[],r=>String(r.preferred_name)):[],compound:c.ok?map(c.records as Record<string,unknown>[],r=>String(r.preferred_name)):[],evidence:e.ok?map(e.records as Record<string,unknown>[],r=>String(r.title)):[],experiment:x.ok?map(x.records as Record<string,unknown>[],r=>String(r.name)):[],assay_observation:a.ok?map(a.records as Record<string,unknown>[],r=>String(r.endpoint)+" · "+String(r.value_numeric??r.value_text??"")+" "+String(r.unit??"")):[],screen_job:s.ok?map(s.records as Record<string,unknown>[],r=>String(r.name)):[],candidate_assessment:d.ok?map(d.records as Record<string,unknown>[],r=>String(r.decision)+" · "+String(r.assessment_stage)):[],vaccine_candidate:vaccine.ok?map(vaccine.records as Record<string,unknown>[],r=>String(r.antigen_name)):[],immunoinformatics_analysis:immuno.ok?map(immuno.records as Record<string,unknown>[],r=>String(r.analysis_type)+" · "+String(r.tool_name)):[],diagnostic_research:diagnostics.ok?map(diagnostics.records as Record<string,unknown>[],r=>String(r.biomarker_name)):[],dose_curve:curves.ok?map(curves.records as Record<string,unknown>[],r=>"v"+String(r.version_number??"")+" · "+String(r.response_definition??"")+" · EC50 "+String((r.fit_parameters as any)?.EC50??"")+" "+String(r.concentration_unit??"")):[]});if(curves.ok)setCurveRecords(curves.records as Record<string,any>[]);if(a.ok)setAssayEvidence(a.records as unknown as Record<string,any>[]);if(l.ok)setLinks(l.records as unknown as Record<string,unknown>[]);else setNotice(l.message ?? "Could not load evidence relationships.");}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[]);useEffect(()=>{let active=true;if(!sourceId){setSourceVersions([]);return()=>{active=false;};}listRecordVersions(sourceType,sourceId).then(result=>{if(active&&result.ok)setSourceVersions(result.records as Record<string,unknown>[]);});return()=>{active=false;};},[sourceType,sourceId]);useEffect(()=>{let active=true;if(!targetId){setTargetVersions([]);return()=>{active=false;};}listRecordVersions(targetType,targetId).then(result=>{if(active&&result.ok)setTargetVersions(result.records as Record<string,unknown>[]);});return()=>{active=false;};},[targetType,targetId]);const sourceOptions=records[sourceType].filter(x=>programmeId==="all"||x.programmeId===programmeId);const targetOptions=records[targetType].filter(x=>programmeId==="all"||x.programmeId===programmeId);const namesById=new Map(Object.values(records).flat().map(x=>[x.id,x.label]));const displayRecord=(kind:string,id:string)=>namesById.get(id)||"Record unavailable";const provenanceRows=assayEvidence.filter(row=>String(row.provenance_type||"").startsWith("simulated_")&&(programmeId==="all"||String(row.programme_id||"")===programmeId));const suggestedCurves=curveRecords.filter(row=>(programmeId==="all"||String(row.programme_id||"")===programmeId)&&!links.some(link=>link.source_type==="dose_curve"&&link.source_id===String(row.id)));const orphanedLinks=links.filter(x=>!(records[x.source_type as Kind]||[]).some(y=>y.id===x.source_id)||!(records[x.target_type as Kind]||[]).some(y=>y.id===x.target_id));const visibleLinks=links.filter(x=>programmeId==="all"||x.programme_id===programmeId).filter(x=>{const s=(records[x.source_type as Kind]||[]).find(y=>y.id===x.source_id);const t=(records[x.target_type as Kind]||[]).find(y=>y.id===x.target_id);if(!s||!t)return false;return s.label.toLowerCase().includes(query.toLowerCase())||t.label.toLowerCase().includes(query.toLowerCase())||String(x.relationship).includes(query.toLowerCase())});function name(kind:string,id:string){return (records[kind as Kind]||[]).find(x=>x.id===id)?.label||"Missing or deleted record"}async function submit(e:FormEvent){e.preventDefault();setError("");if(!sourceId||!targetId){setError("Choose both a source record and a target record.");return}if(sourceType===targetType&&sourceId===targetId){setError("A record cannot be linked to itself.");return}const src=sourceOptions.find(x=>x.id===sourceId),dst=targetOptions.find(x=>x.id===targetId);if(!src||!dst){setError("The selected records are not in the chosen programme filter.");return}const pid=programmeId==="all"?(src.programmeId===dst.programmeId?src.programmeId:""):programmeId;if(src.programmeId!==dst.programmeId){setError("Choose records from the same programme. Cross-programme links are not enabled in this build.");return}if(programmeId!=="all"&&(src.programmeId!==programmeId||dst.programmeId!==programmeId)){setError("The selected records are not in the chosen programme filter.");return}const saved=await createEvidenceRelationship({programmeId:pid||undefined,sourceType,sourceId,targetType,targetId,sourceVersionId:sourceVersionId||undefined,targetVersionId:targetVersionId||undefined,relationship,rationale:rationale.trim(),confidence:confidence as "unassessed"|"low"|"moderate"|"high",sourceReference:reference.trim()});if(!saved.ok){setError(saved.message ?? "Could not save the evidence relationship.");return;}
-const refreshed=await listEvidenceRelationships();
-if(!refreshed.ok){setError(refreshed.message ?? "Relationship saved, but the relationship register could not be refreshed.");return;}
-setLinks(refreshed.records as unknown as Record<string,unknown>[]);setRationale("");setReference("");setSourceVersionId("");setTargetVersionId("");setError("");setNotice("Evidence relationship saved. The relationship map and register have been refreshed.");}function exportJson(){const blob=new Blob([JSON.stringify({generatedAt:new Date().toISOString(),relationships:visibleLinks,notice:"Relationship register exports user-entered links; it does not validate scientific truth."},null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="markos-bio-evidence-relationships.json";a.click();URL.revokeObjectURL(url)}return <WorkspaceShell active="Evidence relationships" dataMode="supabase"><main className="rel-page"><section className="rel-hero"><small>PROVENANCE · TRACEABILITY · RELATIONSHIP REGISTER</small><h1>Evidence relationships</h1><p>Create explicit, reviewable links between individual records. A relationship describes how two records are connected; it does not certify that the scientific claim is true.</p></section><section className="rel-form-wrap"><div className="rel-form-heading"><GitBranch size={18}/><div><b>Register a relationship</b><small>Connect two existing records in the same discovery programme.</small></div></div><form onSubmit={submit}><label>Programme scope<select value={programmeId} onChange={e=>{setProgrammeId(e.target.value);setSourceId("");setTargetId("");}}><option value="all">All programmes</option>{programmes.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label><div className="rel-pair"><div className="rel-entity"><label>Source record type<select value={sourceType} onChange={e=>{setSourceType(e.target.value as Kind);setSourceId("");setSourceVersionId("");}}>{Object.entries(labels).filter(([k])=>k!=="programme").map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label>Source record<select required value={sourceId} onChange={e=>{setSourceId(e.target.value);setSourceVersionId("");}}><option value="">Select source…</option>{sourceOptions.map(x=><option key={x.id} value={x.id}>{x.label}</option>)}</select></label></div><div className="rel-arrow"><GitBranch size={19}/></div><div className="rel-entity"><label>Target record type<select value={targetType} onChange={e=>{setTargetType(e.target.value as Kind);setTargetId("");setTargetVersionId("");}}>{Object.entries(labels).filter(([k])=>k!=="programme").map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label>Target record<select required value={targetId} onChange={e=>{setTargetId(e.target.value);setTargetVersionId("");}}><option value="">Select target…</option>{targetOptions.map(x=><option key={x.id} value={x.id}>{x.label}</option>)}</select></label></div></div><details className="rel-version-pair"><summary>Advanced version pinning ▾</summary><div><label>Source record version<select value={sourceVersionId} onChange={e=>setSourceVersionId(e.target.value)}><option value="">No specific version pinned</option>{sourceVersions.map(v=><option key={String(v.id)} value={String(v.id)}>v{String(v.version_number)} · {String(v.operation)} · {new Date(String(v.changed_at)).toLocaleDateString()}</option>)}</select></label><label>Target record version<select value={targetVersionId} onChange={e=>setTargetVersionId(e.target.value)}><option value="">No specific version pinned</option>{targetVersions.map(v=><option key={String(v.id)} value={String(v.id)}>v{String(v.version_number)} · {String(v.operation)} · {new Date(String(v.changed_at)).toLocaleDateString()}</option>)}</select></label></div></details><div className="rel-fields"><label>Relationship<select value={relationship} onChange={e=>setRelationship(e.target.value as Relationship)}>{relationOptions.map(x=><option key={x} value={x}>{x.replaceAll("_"," ")}</option>)}</select></label><label>Evidence confidence<select value={confidence} onChange={e=>setConfidence(e.target.value as EvidenceLink["confidence"])}><option value="unassessed">Not assessed</option><option value="low">Low</option><option value="moderate">Moderate</option><option value="high">High</option></select></label></div><label>Why are these records linked?<textarea value={rationale} onChange={e=>setRationale(e.target.value)} placeholder="State the documented relationship, not an inferred conclusion." rows={3}/></label><label>Supporting reference / locator<input value={reference} onChange={e=>setReference(e.target.value)} placeholder="DOI, dataset accession, file ID, page, figure or raw-data path"/></label>{error&&<p className="rel-error">{error}</p>}<button className="rel-submit" type="submit"><Plus size={15}/> Add relationship</button></form></section><section className="rel-register"><div className="rel-register-head"><div><h2>Suggested links from your runs</h2><p>Saved curves not yet present in the relationship register.</p></div></div>{suggestedCurves.length===0?<div className="rel-empty">No unlinked saved curves in this programme.</div>:<div className="rel-list">{suggestedCurves.map(row=><article key={String(row.id)}><div className="rel-link-top"><b>v{String(row.version_number??"")} · {String(row.response_definition??"Saved 4PL curve")}</b><span>{String(row.provenance_type??"")}</span></div><div className="rel-link-meta"><span>Compound: {displayRecord("compound",String(row.compound_id||""))}</span><span>Target: {displayRecord("target",String(row.target_id||""))}</span><span>EC50: {String((row.fit_parameters as any)?.EC50??"not recorded")} {String(row.concentration_unit||"")}</span></div><button type="button" className="rel-submit" onClick={()=>{const targetKind=row.target_id?"target":"compound";const targetId=String(row.target_id||row.compound_id||"");if(!targetId){setError("This curve has no linked target or compound.");return;}setSourceType("dose_curve");setSourceId(String(row.id));setTargetType(targetKind);setTargetId(targetId);setRelationship("supports");setRationale("Saved 4PL curve linked to its registered biological target or compound. Confirm the interpretation before relying on this relationship.");setNotice("Suggested source and target prefilled. Review and add the relationship.");}}>+ Link</button></article>)}</div>}</section><section className="rel-register" style={{marginBottom:18}}><div className="rel-register-head"><div><h2>Evidence relationship map</h2><p>Visual index of the currently filtered links. Edges represent recorded relationships, not validated causal claims.</p></div></div>{visibleLinks.length===0?<div className="rel-empty">Add relationships to build the evidence map.</div>:<div style={{overflowX:"auto"}}><svg role="img" aria-label="Evidence relationship network" viewBox={`0 0 760 ${Math.max(180,Math.min(visibleLinks.length,12)*76+36)}`} style={{width:"100%",minWidth:560,height:"auto"}}>{visibleLinks.slice(0,12).map((link,i)=>{const y=38+i*76;return <g key={String(link.id)}><path d={`M 235 ${y} C 290 ${y}, 320 ${y}, 365 ${y}`} stroke="#64748b" strokeWidth="2" fill="none"/><rect x="18" y={y-23} width="217" height="46" rx="7" fill="#0f2740" stroke="#2563eb"/><text x="29" y={y-4} fill="#e2e8f0" fontSize="11">{name(String(link.source_type),String(link.source_id)).slice(0,32)}</text><text x="29" y={y+11} fill="#93c5fd" fontSize="9">{String(link.source_type).replaceAll("_"," ")}</text><rect x="365" y={y-23} width="217" height="46" rx="7" fill="#132b25" stroke="#059669"/><text x="376" y={y-4} fill="#e2e8f0" fontSize="11">{name(String(link.target_type),String(link.target_id)).slice(0,32)}</text><text x="376" y={y+11} fill="#6ee7b7" fontSize="9">{String(link.target_type).replaceAll("_"," ")}</text><text x="300" y={y-7} fill="#fbbf24" fontSize="9" textAnchor="middle">{String(link.relationship).replaceAll("_"," ")}</text></g>})}</svg>{visibleLinks.length>12&&<p className="rel-empty">Showing first 12 of {visibleLinks.length} filtered relationships. Refine the filter to inspect a smaller network.</p>}</div>}</section><section className="rel-register"><div className="rel-register-head"><div><h2>Simulation provenance and citation graph</h2><p>Automatically derived from persisted assay observations and their immutable simulation manifests. These are provenance links, not manually asserted scientific conclusions.</p></div></div>{provenanceRows.length===0?<div className="rel-empty">No simulated assay manifests are available in this programme scope.</div>:<div className="rel-list">{(showProvenance?provenanceRows:provenanceRows.slice(0,3)).map(row=>{const manifest=(row.simulation_manifest||row.provenance_metadata?.simulationManifest||{}) as Record<string,any>;const evidence=Array.isArray(manifest.evidence)?manifest.evidence:[];return <article key={String(row.id)}><div className="rel-link-top"><span>Assay observation</span><b>{String(row.endpoint)} · {String(row.well_coordinate||row.well_id||row.sample_id||row.id)}</b><i>derived from</i><span>Simulation manifest</span><b>{String(row.provenance_type)}</b></div><div className="rel-link-meta"><span>Compound {row.compound_id?displayRecord("compound",String(row.compound_id)):"not linked"}</span><span>Target {row.target_id?displayRecord("target",String(row.target_id)):"not linked"}</span><span>Experiment {displayRecord("experiment",String(row.experiment_id))}</span><span>Value {Number(row.value_numeric).toFixed(2)} {String(row.unit||"")}</span><span>Seed {String(manifest.seed??"not recorded")}</span><span>Model {String(manifest.equation??"not recorded")}</span></div>{evidence.map((source:any,i:number)=><p key={String(source.sourceId||i)}><b>{String(source.source||"Source")}</b> · {String(source.endpoint||"")}: {String(source.value??"")} {String(source.unit||"")} · {String(source.targetName||"target unspecified")} · {String(source.citation||"citation not supplied")} {source.sourceUrl&&<a href={String(source.sourceUrl)} target="_blank" rel="noreferrer">Open source record</a>}</p>)}</article>})}</div>}{provenanceRows.length>3&&<button type="button" className="rel-submit" onClick={()=>setShowProvenance(v=>!v)}>{showProvenance?"Collapse ▴":`Show all ${provenanceRows.length} provenance items ▾`}</button>}</section><section className="rel-register"><div className="rel-register-head"><div><h2>Relationship register</h2><p>{visibleLinks.length} recorded links · {links.length} total in organisation{orphanedLinks.length?` · ${orphanedLinks.length} orphaned links hidden`:""}</p></div><div className="rel-tools"><label><Search size={14}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Filter records…"/></label><button onClick={exportJson} disabled={!links.length}><Download size={14}/> Export JSON</button></div></div>{loading?<div className="rel-empty">Loading organisation evidence relationships…</div>:visibleLinks.length===0?<div className="rel-empty"><GitBranch size={28}/><b>No evidence relationships recorded</b><p>Start by linking a compound to a literature source, an assay observation to its experiment, or a screening run to its target.</p></div>:<div className="rel-list">{visibleLinks.map(x=><article key={String(x.id)}><div className="rel-link-top"><span>{labels[x.source_type as Kind]||String(x.source_type)}</span><b>{name(String(x.source_type),String(x.source_id))}</b><i>{String(x.relationship).replaceAll("_"," ")}</i><span>{labels[x.target_type as Kind]||String(x.target_type)}</span><b>{name(String(x.target_type),String(x.target_id))}</b><button disabled={false} onClick={async()=>{const result=await deleteEvidenceRelationship(String(x.id));if(result.ok)setLinks(previous=>previous.filter(item=>item.id!==x.id));else setError(result.message ?? "Could not delete the evidence relationship.");}} aria-label="Delete relationship" title={"Delete relationship"}><Trash2 size={14}/></button></div><div className="rel-link-meta"><span>Confidence: {String(x.confidence)}</span><span>Created {new Date(String(x.created_at)).toLocaleDateString()}</span>{Boolean(x.source_reference)&&<span>Reference: {String(x.source_reference)}</span>}{Boolean(x.source_version_id)&&<span>Source version pinned: {String(x.source_version_id).slice(0,8)}</span>}{Boolean(x.target_version_id)&&<span>Target version pinned: {String(x.target_version_id).slice(0,8)}</span>}</div>{Boolean(x.rationale)&&<p>{String(x.rationale)}</p>}</article>)}</div>}</section>{notice&&<p className="rel-note">{notice}</p>}{error&&<p className="rel-error">{error}</p>}</main></WorkspaceShell>}
+
+type EntityType = "biological_target" | "compound" | "screening_workflow" | "experiment" | "dose_response_curve" | "literature_source" | "scientific_candidate";
+type Relationship = "supports" | "contradicts" | "contextualizes" | "derived_from" | "validates";
+type Confidence = "low" | "moderate" | "high";
+type Row = Record<string, any>;
+type Option = { id: string; label: string; programmeId: string; meta?: Row };
+type Suggestion = BatchRelationshipInput & { id: string; title: string; detail: string; selected: boolean; tier: string };
+
+const entityLabels: Record<EntityType, string> = {
+  biological_target: "Biological target",
+  compound: "Compound",
+  screening_workflow: "Molecular docking run",
+  experiment: "Experiment",
+  dose_response_curve: "Saved 4PL curve",
+  literature_source: "Literature source",
+  scientific_candidate: "Scientific candidate",
+};
+const relationshipOptions: { value: Relationship; label: string; description: string }[] = [
+  { value: "supports", label: "Supports", description: "Evidence supports activity, binding, or target engagement." },
+  { value: "contradicts", label: "Contradicts", description: "Evidence refutes activity or indicates resistance / loss of potency." },
+  { value: "contextualizes", label: "Contextualizes", description: "Provides a comparative baseline or structural reference." },
+  { value: "derived_from", label: "Derived from", description: "A computational simulation or curve is derived from a prior evidence anchor." },
+  { value: "validates", label: "Validates", description: "Wet-lab measurement confirms an earlier computational prediction." },
+];
+
+const asText = (value: unknown, fallback = "") => value == null || value === "" ? fallback : String(value);
+const fourSig = (value: unknown) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toPrecision(4).replace(/(?:\.0+|(?:(\.\d*?)0+))$/, "$1") : "not recorded";
+};
+const curvePotency = (curve: Row) => {
+  const fit = curve.fit_parameters ?? {};
+  return fit.IC50 ?? fit.EC50 ?? fit.Ki ?? fit.Kd ?? fit.potency ?? null;
+};
+const curveEndpoint = (curve: Row) => asText(curve.response_definition, "Potency endpoint");
+const curveConfidence = (curve: Row): Confidence => {
+  const provenance = asText(curve.provenance_type);
+  const r2 = Number(curve.fit_parameters?.R2 ?? curve.fit_parameters?.rSquared);
+  if (provenance === "measured_wet_lab" && r2 >= 0.9 && curve.is_provisional !== true && curve.fit_parameters?.converged !== false) return "high";
+  if (provenance === "simulated_tier1_literature") return "moderate";
+  return "low";
+};
+const curveTier = (curve: Row) => {
+  const value = asText(curve.provenance_type, "unclassified");
+  if (value === "measured_wet_lab") return "Measured wet-lab";
+  if (value === "simulated_tier1_literature") return "Tier 1 literature-anchored simulation";
+  return value.replaceAll("_", " ");
+};
+
+export default function EvidenceRelationships() {
+  const [programmeId, setProgrammeId] = useState("");
+  const [programmeName, setProgrammeName] = useState("Active programme");
+  const [data, setData] = useState<Row | null>(null);
+  const [links, setLinks] = useState<Row[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [query, setQuery] = useState("");
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [sourceType, setSourceType] = useState<EntityType>("dose_response_curve");
+  const [sourceId, setSourceId] = useState("");
+  const [targetType, setTargetType] = useState<EntityType>("compound");
+  const [targetId, setTargetId] = useState("");
+  const [relationship, setRelationship] = useState<Relationship>("supports");
+  const [confidence, setConfidence] = useState<Confidence>("moderate");
+  const [rationale, setRationale] = useState("");
+  const [reference, setReference] = useState("");
+  const [showProvenance, setShowProvenance] = useState(false);
+
+  const refresh = useCallback(async (pid: string) => {
+    if (!pid) return;
+    setLoading(true);
+    const [synthesis, relationships] = await Promise.all([getEvidenceSynthesis(pid), listEvidenceRelationships()]);
+    if (!synthesis.ok) setError(synthesis.message);
+    else {
+      setData(synthesis);
+      setProgrammeName(asText(synthesis.programme?.name, "Active programme"));
+      setError("");
+    }
+    if (!relationships.ok) setError(relationships.message);
+    else setLinks(relationships.records as Row[]);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getActiveProgrammePreference().then(preference => {
+      if (!active) return;
+      if (preference.ok && preference.programmeId) {
+        setProgrammeId(preference.programmeId);
+        void refresh(preference.programmeId);
+      } else {
+        setError("Select an active programme to synthesise its evidence.");
+        setLoading(false);
+      }
+    }).catch(() => { if (active) { setError("Could not load the active programme."); setLoading(false); } });
+    const sync = (event: Event) => {
+      const next = (event as CustomEvent<string>).detail;
+      if (next) { setProgrammeId(next); setData(null); setSuggestions([]); void refresh(next); }
+    };
+    window.addEventListener("markos-active-programme-change", sync);
+    return () => { active = false; window.removeEventListener("markos-active-programme-change", sync); };
+  }, [refresh]);
+
+  const records = useMemo(() => {
+    if (!data) return {} as Record<EntityType, Option[]>;
+    const map = (rows: Row[], label: (row: Row) => string): Option[] => rows.map(row => ({
+      id: String(row.id), label: label(row), programmeId: String(row.programme_id ?? programmeId), meta: row,
+    }));
+    const target = map(data.targets ?? [], row => [asText(row.preferred_name, "Biological target"), asText(row.variant_construct), asText(row.structure_accession)].filter(Boolean).join(" · "));
+    const compound = map(data.compounds ?? [], row => asText(row.preferred_name, "Compound"));
+    const experiment = map(data.experiments ?? [], row => asText(row.name, "Experiment"));
+    const curves = map(data.curves ?? [], row => {
+      const experimentRow = (data.experiments ?? []).find((item: Row) => item.id === row.experiment_id);
+      const compoundRow = (data.compounds ?? []).find((item: Row) => item.id === row.compound_id);
+      const value = curvePotency(row);
+      return [
+        asText(experimentRow?.name, "Experiment"),
+        asText(compoundRow?.preferred_name, "Compound"),
+        curveEndpoint(row),
+        value == null ? "IC50 / EC50 not recorded" : "IC50 = " + fourSig(value) + " " + asText(row.concentration_unit, "µM"),
+        "(" + curveTier(row) + ")",
+      ].join(" · ");
+    });
+    const docking = map(data.docking ?? [], row => {
+      const targetRow = (data.targets ?? []).find((item: Row) => item.id === row.target_id);
+      const compoundRow = (data.compounds ?? []).find((item: Row) => item.id === row.compound_id);
+      return [asText(targetRow?.preferred_name, "Target"), asText(targetRow?.variant_construct), row.structure_accession ? "(" + row.structure_accession + ")" : "", asText(compoundRow?.preferred_name, "Compound"), "Affinity = " + asText(row.top_affinity_kcal, "not recorded") + " kcal/mol"].filter(Boolean).join(" ");
+    });
+    const candidates = map(data.candidates ?? [], row => asText(row.label, asText(row.candidate_key, "Scientific candidate")));
+    const literature = map(data.literature ?? [], row => [asText(row.title, "Literature source"), asText(row.doi), row.pmid ? "PMID " + row.pmid : "", row.accession].filter(Boolean).join(" · "));
+    return { biological_target: target, compound, screening_workflow: docking, experiment, dose_response_curve: curves, literature_source: literature, scientific_candidate: candidates };
+  }, [data, programmeId]);
+
+  const optionIndex = useMemo(() => {
+    const index = new Map<string, Option>();
+    Object.entries(records).forEach(([kind, rows]) => rows.forEach(row => index.set(kind + ":" + row.id, row)));
+    return index;
+  }, [records]);
+
+  const activeLinks = useMemo(() => links.filter(link => link.programme_id === programmeId), [links, programmeId]);
+  const existingKeys = useMemo(() => new Set(activeLinks.map(link => [link.source_type, link.source_id, link.target_type, link.target_id, link.relationship].join("|"))), [activeLinks]);
+
+  const trackEnabled = useMemo(() => {
+    const enabled = new Set((data?.tracks ?? []).filter((track: Row) => track.enabled).map((track: Row) => String(track.track_key)));
+    return enabled;
+  }, [data]);
+  const trackIsEnabled = (keys: string[]) => keys.some(key => trackEnabled.has(key));
+
+  useEffect(() => {
+    if (!data || !programmeId) return;
+    const next: Suggestion[] = [];
+    const compound = (data.compounds ?? [])[0];
+    const add = (input: Omit<Suggestion, "id" | "selected">, key: string) => {
+      if (!existingKeys.has(key) && !next.some(item => item.id === key)) next.push({ ...input, id: key, selected: true });
+    };
+    (data.curves ?? []).forEach((curve: Row) => {
+      const compoundId = curve.compound_id || (data.experiments ?? []).find((exp: Row) => exp.id === curve.experiment_id)?.compound_id || compound?.id;
+      if (!compoundId || !optionIndex.has("compound:" + compoundId)) return;
+      const exp = (data.experiments ?? []).find((item: Row) => item.id === curve.experiment_id);
+      const key = ["dose_response_curve", curve.id, "compound", compoundId, "supports"].join("|");
+      const val = curvePotency(curve);
+      add({
+        programmeId, sourceType: "dose_response_curve", sourceId: curve.id, targetType: "compound", targetId: compoundId,
+        relationship: "supports", confidence: curveConfidence(curve),
+        rationale: "Persisted dose-response fit linked to its registered compound. Confidence is suggested from provenance and fit QC; scientific interpretation remains reviewable.",
+        sourceReference: asText(curve.provenance_type),
+        title: "Saved 4PL curve → supports → " + (compound?.preferred_name ?? "Compound"),
+        detail: [asText(exp?.name), curveEndpoint(curve), val == null ? "Potency not recorded" : "IC50 / EC50 " + fourSig(val) + " " + asText(curve.concentration_unit, "µM")].join(" · "),
+        tier: curveTier(curve),
+      }, key);
+    });
+    (data.docking ?? []).forEach((job: Row) => {
+      const compoundId = job.compound_id || compound?.id;
+      if (!compoundId || !optionIndex.has("compound:" + compoundId)) return;
+      const targetRow = (data.targets ?? []).find((item: Row) => item.id === job.target_id);
+      const key = ["screening_workflow", job.id, "compound", compoundId, "supports"].join("|");
+      add({
+        programmeId, sourceType: "screening_workflow", sourceId: job.id, targetType: "compound", targetId: compoundId,
+        relationship: "supports", confidence: "low",
+        rationale: "Completed molecular docking output is a computational prioritisation signal, not measured binding evidence.",
+        sourceReference: [asText(job.structure_accession), asText(job.engine_name), "seed " + asText(job.random_seed)].filter(Boolean).join(" · "),
+        title: "Docking " + asText(job.structure_accession, "structure") + " → supports → " + asText(compound?.preferred_name, "Compound"),
+        detail: [asText(targetRow?.preferred_name), asText(targetRow?.variant_construct), "Affinity " + asText(job.top_affinity_kcal, "not recorded") + " kcal/mol"].filter(Boolean).join(" · "),
+        tier: "Low · Exploratory / In Silico",
+      }, key);
+    });
+    (data.literatureLinks ?? []).forEach((link: Row) => {
+      const literature = (data.literature ?? []).find((item: Row) => item.id === link.literature_source_id);
+      const entityType = link.entity_type === "target" ? "biological_target" : link.entity_type === "compound" ? "compound" : link.entity_type === "experiment" ? "experiment" : null;
+      if (!literature || !entityType || !optionIndex.has(entityType + ":" + link.entity_id)) return;
+      const targetEntity = entityType === "experiment" ? compound?.id : link.entity_id;
+      const finalTargetType: EntityType = entityType === "experiment" ? "compound" : entityType;
+      if (!targetEntity || !optionIndex.has(finalTargetType + ":" + targetEntity)) return;
+      const key = ["literature_source", literature.id, finalTargetType, targetEntity, "contextualizes"].join("|");
+      add({
+        programmeId, sourceType: "literature_source", sourceId: literature.id, targetType: finalTargetType, targetId: targetEntity,
+        relationship: "contextualizes", confidence: "moderate",
+        rationale: "Primary literature is linked to this programme record; the citation provides source context and is not itself a new experimental measurement.",
+        sourceReference: literature.doi ? "DOI: " + literature.doi : literature.pmid ? "PMID: " + literature.pmid : literature.accession ?? undefined,
+        title: "Literature source → contextualizes → " + asText(literature.title, "programme evidence"),
+        detail: [asText(literature.authors), asText(literature.publication_year), asText(literature.doi || literature.pmid || literature.accession)].filter(Boolean).join(" · "),
+        tier: "Moderate · Primary literature",
+      }, key);
+    });
+    setSuggestions(next);
+  }, [data, programmeId, optionIndex, existingKeys]);
+
+  const sourceOptions = records[sourceType] ?? [];
+  const targetOptions = records[targetType] ?? [];
+  const selectedSuggestions = suggestions.filter(item => item.selected);
+  const filteredLinks = activeLinks.filter(link => {
+    const source = optionIndex.get(link.source_type + ":" + link.source_id);
+    const target = optionIndex.get(link.target_type + ":" + link.target_id);
+    const text = [source?.label, target?.label, link.relationship, link.rationale].join(" ").toLowerCase();
+    return text.includes(query.toLowerCase());
+  });
+
+  const handleBatch = async () => {
+    if (!selectedSuggestions.length) return;
+    setBusy(true); setError(""); setNotice("");
+    const result = await createEvidenceRelationshipsBatch(selectedSuggestions.map(({ id, title, detail, selected, tier, ...input }) => input));
+    if (!result.ok) setError(result.message);
+    else {
+      setNotice("Linked " + result.inserted + " new relationships. " + (result.requested - result.inserted) + " were already present.");
+      await refresh(programmeId);
+    }
+    setBusy(false);
+  };
+
+  const handleManualSubmit = async (event: FormEvent) => {
+    event.preventDefault(); setBusy(true); setError(""); setNotice("");
+    const result = await createEvidenceRelationship({
+      programmeId, sourceType: sourceType as any, sourceId, targetType: targetType as any, targetId,
+      relationship: relationship as any, confidence: confidence as any, rationale, sourceReference: reference,
+    });
+    if (!result.ok) setError(result.message);
+    else { setNotice("Evidence relationship saved and Candidate Dossier Section 5 refreshed."); setSourceId(""); setTargetId(""); setRationale(""); setReference(""); await refresh(programmeId); }
+    setBusy(false);
+  };
+
+  const toggleSuggestion = (id: string) => setSuggestions(items => items.map(item => item.id === id ? { ...item, selected: !item.selected } : item));
+  const allSelected = suggestions.length > 0 && suggestions.every(item => item.selected);
+  const relationshipColor = (kind: string) => kind === "supports" ? "#36b37e" : kind === "contradicts" ? "#e06b6b" : kind === "contextualizes" ? "#58a6e7" : kind === "validates" ? "#b18ce3" : "#d6a85d";
+
+  const nodeNames = useMemo(() => {
+    const keys = new Set<string>();
+    filteredLinks.forEach(link => { keys.add(link.source_type + ":" + link.source_id); keys.add(link.target_type + ":" + link.target_id); });
+    return [...keys].map(key => ({ key, label: optionIndex.get(key)?.label ?? "Evidence record", kind: key.split(":")[0] }));
+  }, [filteredLinks, optionIndex]);
+
+  return (
+    <WorkspaceShell active="Evidence relationships" dataMode="supabase">
+      <main className="rel-page rel-unified">
+        <section className="rel-hero">
+          <small>SCIENTIFIC PROVENANCE · EVIDENCE SYNTHESIS · TRACEABLE CLAIMS</small>
+          <h1>Unified Evidence Synthesis</h1>
+          <p>Completed research workflows are assembled into a programme-scoped evidence graph. Suggested links are provenance-aware and reviewable; they do not turn computational predictions into experimental validation.</p>
+          <div className="rel-programme-chip"><span>ACTIVE PROGRAMME</span><b>{programmeName}</b><button type="button" onClick={() => void refresh(programmeId)} disabled={loading}><RefreshCw size={13}/> Refresh</button></div>
+        </section>
+
+        {error && <div className="rel-alert rel-alert-error"><AlertTriangle size={16}/><span>{error}</span></div>}
+        {notice && <div className="rel-alert rel-alert-success"><CheckCircle2 size={16}/><span>{notice}</span></div>}
+
+        <section className="rel-synthesis-banner">
+          <div className="rel-section-heading">
+            <div><small>UNLINKED EVIDENCE DETECTOR</small><h2>Auto-synthesise programme evidence</h2><p>Completed docking runs, persisted 4PL fits and literature already linked to programme entities.</p></div>
+            <span className="rel-count">{suggestions.length} suggestions</span>
+          </div>
+          {loading ? <div className="rel-loading">Scanning programme records…</div> : suggestions.length === 0 ? (
+            <div className="rel-empty"><CheckCircle2 size={20}/><b>No unlinked evidence detected</b><p>All eligible completed workflows and linked literature already have a recorded relationship, or need a compound association before they can be suggested.</p></div>
+          ) : (
+            <>
+              <div className="rel-suggestion-tools"><label><input type="checkbox" checked={allSelected} onChange={event => setSuggestions(items => items.map(item => ({ ...item, selected: event.target.checked })))}/> Select all</label><span>{selectedSuggestions.length} selected</span></div>
+              <div className="rel-suggestions">
+                {suggestions.map(item => <article key={item.id} className="rel-suggestion">
+                  <label className="rel-suggestion-check"><input type="checkbox" checked={item.selected} onChange={() => toggleSuggestion(item.id)}/></label>
+                  <div className="rel-suggestion-body"><b>{item.title}</b><p>{item.detail}</p><div><span className={"rel-claim rel-claim-" + item.relationship}>{item.relationship.replaceAll("_", " ")}</span><span className={"rel-confidence rel-confidence-" + item.confidence}>{item.confidence}</span><span>{item.tier}</span></div></div>
+                </article>)}
+              </div>
+              <button className="rel-primary-action" type="button" onClick={() => void handleBatch()} disabled={busy || !selectedSuggestions.length}><Link2 size={15}/>{busy ? "Linking evidence…" : "Link Selected Evidence (1-Click)"}</button>
+            </>
+          )}
+        </section>
+
+        <section className="rel-form-wrap rel-manual">
+          <div className="rel-section-heading"><div><small>MANUAL REVIEW · CURATED SCIENTIFIC CLAIM</small><h2>Register an evidence relationship</h2><p>Use this when the automatic detector cannot infer a defensible connection.</p></div></div>
+          <form onSubmit={handleManualSubmit}>
+            <div className="rel-manual-grid">
+              <div className="rel-entity">
+                <label>Evidence source<select value={sourceType} onChange={event => { setSourceType(event.target.value as EntityType); setSourceId(""); }}>
+                  {Object.entries(entityLabels).filter(([kind]) => kind !== "scientific_candidate" || trackIsEnabled(["small_molecule_discovery","vaccine","diagnostics"])).map(([kind,label]) => <option key={kind} value={kind}>{label}</option>)}
+                </select></label>
+                <label>Source record<select required value={sourceId} onChange={event => setSourceId(event.target.value)}><option value="">Select evidence source…</option>{sourceOptions.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+              </div>
+              <div className="rel-manual-arrow"><GitBranch size={18}/></div>
+              <div className="rel-entity">
+                <label>Target entity<select value={targetType} onChange={event => { setTargetType(event.target.value as EntityType); setTargetId(""); }}>
+                  <option value="compound">Compound</option><option value="biological_target">Biological target</option><option value="experiment">Experiment</option><option value="scientific_candidate">Scientific candidate</option><option value="literature_source">Literature source</option>
+                </select></label>
+                <label>Target record<select required value={targetId} onChange={event => setTargetId(event.target.value)}><option value="">Select target entity…</option>{targetOptions.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+              </div>
+            </div>
+            <div className="rel-manual-grid rel-claim-grid">
+              <label>Relationship type<select value={relationship} onChange={event => setRelationship(event.target.value as Relationship)}>{relationshipOptions.map(item => <option key={item.value} value={item.value}>{item.label} — {item.description}</option>)}</select></label>
+              <label>Evidence confidence<select value={confidence} onChange={event => setConfidence(event.target.value as Confidence)}><option value="high">High</option><option value="moderate">Moderate</option><option value="low">Low (Exploratory / In Silico)</option></select></label>
+            </div>
+            <label className="rel-full-field">Scientific rationale<textarea value={rationale} onChange={event => setRationale(event.target.value)} rows={3} placeholder="Describe the recorded evidence relationship and its limitations."/></label>
+            <label className="rel-full-field">Supporting reference / locator<input value={reference} onChange={event => setReference(event.target.value)} placeholder="DOI, ChEMBL / PubMed ID, PDB accession, run ID…"/></label>
+            <button className="rel-primary-action" type="submit" disabled={busy || !sourceId || !targetId}><Plus size={15}/> Add relationship</button>
+          </form>
+        </section>
+
+        <section className="rel-register rel-graph-panel">
+          <div className="rel-section-heading"><div><small>PROGRAMME EVIDENCE GRAPH</small><h2>Visual Evidence Map</h2><p>Edges are colour-coded by the recorded scientific relationship. Select a node to filter the register.</p></div><span className="rel-count">{filteredLinks.length} links</span></div>
+          {filteredLinks.length === 0 ? <div className="rel-empty"><GitBranch size={20}/><b>No relationships in this programme yet</b><p>Use the one-click detector or add a curated relationship above.</p></div> : (
+            <div className="rel-graph-layout">
+              <div className="rel-graph-nodes">
+                {nodeNames.map(node => <button key={node.key} type="button" onClick={() => setQuery(optionIndex.get(node.key)?.label ?? "")} className="rel-graph-node"><span>{entityLabels[node.kind as EntityType] ?? node.kind}</span><b>{node.label}</b></button>)}
+              </div>
+              <div className="rel-graph-edges">
+                {filteredLinks.map(link => {
+                  const source = optionIndex.get(link.source_type + ":" + link.source_id);
+                  const target = optionIndex.get(link.target_type + ":" + link.target_id);
+                  return <article key={link.id} className="rel-graph-edge">
+                    <div><b>{source?.label ?? "Evidence source"}</b><span>{entityLabels[link.source_type as EntityType] ?? link.source_type}</span></div>
+                    <div className="rel-edge-claim" style={{ borderColor: relationshipColor(link.relationship), color: relationshipColor(link.relationship) }}>{String(link.relationship).replaceAll("_", " ")}</div>
+                    <div><b>{target?.label ?? "Target entity"}</b><span>{entityLabels[link.target_type as EntityType] ?? link.target_type} · {asText(link.confidence, "unassessed")} confidence</span></div>
+                    <button type="button" aria-label="Delete relationship" onClick={async () => { if (!window.confirm("Delete this evidence relationship?")) return; const result = await deleteEvidenceRelationship(String(link.id)); if (!result.ok) setError(result.message); else { setNotice("Relationship removed."); await refresh(programmeId); } }}><Trash2 size={13}/></button>
+                  </article>;
+                })}
+              </div>
+            </div>
+          )}
+          <div className="rel-legend"><span><i style={{ background: "#36b37e" }}/> Supports</span><span><i style={{ background: "#e06b6b" }}/> Contradicts</span><span><i style={{ background: "#58a6e7" }}/> Contextualizes</span><span><i style={{ background: "#d6a85d" }}/> Derived from</span><span><i style={{ background: "#b18ce3" }}/> Validates</span></div>
+        </section>
+
+        <section className="rel-register rel-register-panel">
+          <div className="rel-section-heading"><div><small>VALIDATED REGISTER</small><h2>Relationship register</h2><p>Persisted links in the active programme. These same records are consumed by Candidate Evidence Dossier Section 5.</p></div>
+            <label className="rel-search"><Search size={14}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Filter relationships…"/></label>
+          </div>
+          {filteredLinks.length === 0 ? <div className="rel-empty">No matching relationships.</div> : <div className="rel-register-table-wrap"><table className="rel-register-table"><thead><tr><th>Evidence source</th><th>Relationship</th><th>Target entity</th><th>Confidence</th><th>Rationale</th><th/></tr></thead><tbody>{filteredLinks.map(link => <tr key={link.id}><td><b>{optionIndex.get(link.source_type + ":" + link.source_id)?.label ?? link.source_type}</b><small>{entityLabels[link.source_type as EntityType] ?? link.source_type}</small></td><td><span className="rel-claim" style={{ color: relationshipColor(link.relationship) }}>{String(link.relationship).replaceAll("_", " ")}</span></td><td><b>{optionIndex.get(link.target_type + ":" + link.target_id)?.label ?? link.target_type}</b><small>{entityLabels[link.target_type as EntityType] ?? link.target_type}</small></td><td>{asText(link.confidence, "unassessed")}</td><td>{asText(link.rationale, "No rationale recorded")}</td><td><button type="button" onClick={async () => { const result = await deleteEvidenceRelationship(String(link.id)); if (!result.ok) setError(result.message); else await refresh(programmeId); }} aria-label="Delete relationship"><Trash2 size={13}/></button></td></tr>)}</tbody></table></div>}
+        </section>
+
+        <section className="rel-register rel-provenance-panel">
+          <details open={showProvenance} onToggle={event => setShowProvenance(event.currentTarget.open)}>
+            <summary><div><small>SIMULATION TRACEABILITY</small><b>Show well-level simulation provenance manifest ({(data?.observations ?? []).filter((row: Row) => String(row.provenance_type ?? "").startsWith("simulated_")).length} wells across {new Set((data?.observations ?? []).filter((row: Row) => String(row.provenance_type ?? "").startsWith("simulated_")).map((row: Row) => row.experiment_id)).size} runs) ▾</b><span>Persisted well records remain available for audit without dominating the evidence graph.</span></div><ChevronDown size={16}/></summary>
+            <div className="rel-provenance-list">{(data?.observations ?? []).filter((row: Row) => String(row.provenance_type ?? "").startsWith("simulated_")).map((row: Row) => {
+              const manifest = row.simulation_manifest ?? row.provenance_metadata?.simulationManifest ?? {};
+              const experiment = (data?.experiments ?? []).find((item: Row) => item.id === row.experiment_id);
+              return <article key={row.id}><b>{asText(experiment?.name, "Simulation experiment")} · {asText(row.well_coordinate ?? row.well_id ?? row.sample_id, "Well")}</b><span>{asText(row.endpoint)} · {asText(row.value_numeric)} {asText(row.unit)} · {asText(row.provenance_type)} · seed {asText(manifest.seed ?? manifest.randomSeed, "not recorded")}</span></article>;
+            })}</div>
+          </details>
+        </section>
+      </main>
+    </WorkspaceShell>
+  );
+}
