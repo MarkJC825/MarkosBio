@@ -359,8 +359,6 @@ export async function promoteOutbreakTopHits(input:{runId:string;resultIds?:stri
   const {error:edgeError}=await c.supabase.from("evidence_relationships").upsert(edges,{onConflict:"organisation_id,source_type,source_id,target_type,target_id,relationship"});
   if(edgeError)return {ok:false as const,message:"Evidence relationship linking failed for "+compound.preferred_name+": "+String(edgeError.message??"")};
   promoted.push(candidateId);twinExperimentIds.push(twinId);
-  const {error:markError}=await c.supabase.from("batch_screening_results").update({promoted_experiment_id:twinId,promoted_candidate_assessment_id:assessment.id}).eq("id",result.id).eq("organisation_id",c.organisationId);
-  if(markError)return {ok:false as const,message:"Candidate saved, but promotion status could not be finalised for "+compound.preferred_name+"."};
  }
  revalidatePath("/experiments");revalidatePath("/assay-results");revalidatePath("/assay-analysis");revalidatePath("/dose-response");revalidatePath("/scientific-candidates");revalidatePath("/candidate-dossier");revalidatePath("/research-reporting");revalidatePath("/evidence-relationships");
  return {ok:true as const,sourceExperimentIds,twinExperimentIds,curveIds,candidateIds:promoted,hitCount:results.length,wellCount:96,simulatedObservationCount:results.length*27};
