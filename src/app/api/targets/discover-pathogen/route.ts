@@ -55,7 +55,13 @@ export async function PUT(req: Request) {
   if(!["owner","admin","principal_investigator","researcher"].includes(membership.role)) return NextResponse.json({error:"Insufficient workspace role."},{status:403});
   const body=await req.json();
   if(!body?.accession || !body?.proteinName || !body?.organism) return NextResponse.json({error:"A resolved UniProt accession, protein name and organism are required."},{status:400});
-  const target = {organisation_id:membership.organisation_id,preferred_name:body.proteinName,organism:body.organism,
+  const programmeId=typeof body.programmeId==="string"?body.programmeId:null;
+  if(!programmeId) return NextResponse.json({error:"Select an active research programme before registering a pathogen target."},{status:400});
+  const {data:programme,error:programmeError}=await supabase.from("programmes").select("id").eq("id",programmeId).eq("organisation_id",membership.organisation_id).maybeSingle();
+  if(programmeError||!programme) return NextResponse.json({error:"The selected programme does not belong to this workspace."},{status:403});
+  const investigationId=typeof body.diseaseInvestigationId==="string"?body.diseaseInvestigationId:null;
+  if(investigationId){const {data:investigation,error:investigationError}=await (supabase as any).from("disease_investigations").select("id").eq("id",investigationId).eq("organisation_id",membership.organisation_id).maybeSingle();if(investigationError||!investigation)return NextResponse.json({error:"The selected disease investigation does not belong to this workspace."},{status:403});}
+  const target = {organisation_id:membership.organisation_id,programme_id:programmeId,disease_investigation_id:investigationId,preferred_name:body.proteinName,organism:body.organism,
     taxon_id:body.taxonId || null,uniprot_accession:body.accession,protein_sequence:body.sequence || null,
     target_class:"pathogen protein",structure_accession:body.recommendedPdb?.pdbId || null,
     structure_source:body.recommendedPdb?"RCSB PDB via UniProt cross-reference":null,
