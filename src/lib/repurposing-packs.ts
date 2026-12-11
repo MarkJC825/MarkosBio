@@ -6,10 +6,10 @@ export const REPURPOSING_PACKS: Record<string,RepurposingPack> = {
  who_essential_antibacterials:{key:"who_essential_antibacterials",name:"WHO Essential Antibacterials",pathogenClass:"bacterium",description:"Antibacterial reference panel; spectrum, resistance and clinical context must be assessed for each organism.",compounds:["Ciprofloxacin","Levofloxacin","Moxifloxacin","Amoxicillin","Ampicillin","Ceftriaxone","Meropenem","Azithromycin","Erythromycin","Clarithromycin","Doxycycline","Tetracycline","Gentamicin","Amikacin","Linezolid","Vancomycin","Rifampicin","Isoniazid","Metronidazole","Trimethoprim"]}
 };
 export async function resolvePubChem(name:string) {
- const url="https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/"+encodeURIComponent(name)+"/property/CanonicalSMILES,IsomericSMILES,MolecularFormula,MolecularWeight/JSON";
+ const url="https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/"+encodeURIComponent(name)+"/property/CanonicalSMILES,IsomericSMILES,MolecularFormula,MolecularWeight,InChIKey/JSON";
  const res=await fetch(url,{next:{revalidate:86400}});
  if(!res.ok) return {name,verified:false,cid:null,canonicalSmiles:null,isomericSmiles:null};
  const data=await res.json();
  const row=data.PropertyTable?.Properties?.[0];
- return row?{name,verified:true,cid:row.CID,canonicalSmiles:row.CanonicalSMILES??null,isomericSmiles:row.IsomericSMILES??null,molecularFormula:row.MolecularFormula??null,molecularWeight:row.MolecularWeight??null}:{name,verified:false,cid:null,canonicalSmiles:null,isomericSmiles:null};
+ return row?{name,verified:true,cid:row.CID,canonicalSmiles:row.CanonicalSMILES??null,isomericSmiles:row.IsomericSMILES??null,inchiKey:row.InChIKey??null,molecularFormula:row.MolecularFormula??null,molecularWeight:row.MolecularWeight??null}:{name,verified:false,cid:null,canonicalSmiles:null,isomericSmiles:null};
 }
