@@ -327,6 +327,15 @@ export async function promoteOutbreakTopHits(input:{runId:string;resultIds?:stri
   if(assessmentError||!assessment)return {ok:false as const,message:"Candidate registered, but its evidence assessment failed for "+compound.preferred_name+"."};
   const {error:linkError}=await c.supabase.from("batch_screening_results").update({promoted_experiment_id:experiment.id,promoted_candidate_assessment_id:assessment.id}).eq("id",result.id).eq("organisation_id",c.organisationId);
   if(linkError)return {ok:false as const,message:"Candidate and assay were created, but result provenance linking failed."};
+  const sourceRef={batch_run_id:run.id,batch_result_id:result.id,candidate_id:candidateId,experiment_id:experiment.id,assessment_id:assessment.id};
+  const evidenceEdges=[
+   {organisation_id:c.organisationId,programme_id:run.programme_id,source_type:"scientific_candidate",source_id:candidateId,target_type:"compound",target_id:compound.id,relationship:"candidate_is_compound",confidence:"computational",rationale:"Candidate was promoted from this compound's completed virtual-screen result.",source_reference:JSON.stringify(sourceRef),created_by:c.user.id},
+   {organisation_id:c.organisationId,programme_id:run.programme_id,source_type:"scientific_candidate",source_id:candidateId,target_type:"biological_target",target_id:run.target_id,relationship:"candidate_screened_against_target",confidence:"computational",rationale:"Candidate screening provenance links the candidate to the selected biological target.",source_reference:JSON.stringify(sourceRef),created_by:c.user.id},
+   {organisation_id:c.organisationId,programme_id:run.programme_id,source_type:"scientific_candidate",source_id:candidateId,target_type:"experiment",target_id:experiment.id,relationship:"candidate_followup_simulation",confidence:"computational",rationale:"Candidate is linked to its proposed sandbox follow-up experiment; no assay observations are implied.",source_reference:JSON.stringify(sourceRef),created_by:c.user.id},
+   {organisation_id:c.organisationId,programme_id:run.programme_id,source_type:"screening_workflow",source_id:run.id,target_type:"scientific_candidate",target_id:candidateId,relationship:"screening_promoted_candidate",confidence:"computational",rationale:"Completed virtual-screen workflow promoted this scientific candidate.",source_reference:JSON.stringify(sourceRef),created_by:c.user.id},
+  ];
+  const {error:edgeError}=await c.supabase.from("evidence_relationships").upsert(evidenceEdges,{onConflict:"organisation_id,source_type,source_id,target_type,target_id,relationship"});
+  if(edgeError)return {ok:false as const,message:"Candidate and follow-up design were created, but evidence relationship linking failed for "+compound.preferred_name+"."};
   if(!candidateId)return {ok:false as const,message:"Candidate promotion did not return a candidate identifier."};
   promoted.push(candidateId);
  }
