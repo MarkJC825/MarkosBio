@@ -15,6 +15,7 @@ import { useActiveWorkspace } from "@/components/active-workspace-context";
 import { assessTargetStructureCompatibility, extractPdbSeqres } from "@/lib/biology/target-structure-compatibility";
 import { OutbreakDiscoveryPanel } from "@/components/outbreak-discovery-panel";
 import { OutbreakBatchScreening } from "@/components/outbreak-batch-screening";
+import { OutbreakScientificAssessment } from "@/components/outbreak-scientific-assessment";
 const Molecule3DViewer = dynamic(() => import("@/components/visualizers/Molecule3DViewer"), { ssr: false, loading: () => <div className="molecule-viewer-loading">Loading 3D protein structure…</div> });
 
 type Investigation = { id:string; name:string; disease:string; pathogen:string|null; pathogen_type:string; };
@@ -266,6 +267,7 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
     <div className="target-workflow-steps"><Link href="/disease-intelligence">01 Disease intelligence</Link><span className="current">02 Biological targets</span><Link href="/biological-intelligence">03 Target readiness hub</Link></div>
     <OutbreakDiscoveryPanel investigationId={investigationId} programmeId={activeProgrammeId} />
     <OutbreakBatchScreening targetId={activeTarget?.id ?? ""} programmeId={activeProgrammeId} />
+    <OutbreakScientificAssessment targetId={activeTarget?.id ?? ""} />
     {notice&&<div className="workspace-transfer-notice" role="status">{notice}<button onClick={()=>setNotice("")}>Dismiss</button></div>}
     <section className="target-panel">
       <div className="target-panel-heading"><span>A</span><div><h2>Target identity & public database import</h2><p>Start with a UniProt accession or PDB entry. Imported metadata remains editable and source-labelled.</p></div></div>
