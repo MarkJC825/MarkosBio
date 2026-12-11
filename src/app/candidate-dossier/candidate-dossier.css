@@ -116,3 +116,28 @@
   .dossier-page .dossier-table th:nth-child(9){width:13%}
   .dossier-page .dossier-table th:nth-child(10){width:5%}
 }
+
+@media print{
+  .dossier-page .dossier-bibliography-drawer:not([open])>:not(summary){display:block!important}
+  .dossier-page table.dossier-pharmacology-table th:nth-child(1){width:12%}
+  .dossier-page table.dossier-pharmacology-table th:nth-child(2){width:12%}
+  .dossier-page table.dossier-pharmacology-table th:nth-child(3){width:10%}
+  .dossier-page table.dossier-pharmacology-table th:nth-child(4){width:10%}
+  .dossier-page table.dossier-pharmacology-table th:nth-child(5){width:10%}
+  .dossier-page table.dossier-pharmacology-table th:nth-child(6){width:10%}
+  .dossier-page table.dossier-pharmacology-table th:nth-child(7){width:7%}
+  .dossier-page table.dossier-pharmacology-table th:nth-child(8){width:5%}
+  .dossier-page table.dossier-pharmacology-table th:nth-child(9){width:16%}
+  .dossier-page table.dossier-pharmacology-table th:nth-child(10){width:5%}
+  .dossier-page table.dossier-target-table th:nth-child(1){width:22%}
+  .dossier-page table.dossier-target-table th:nth-child(2){width:18%}
+  .dossier-page table.dossier-target-table th:nth-child(3){width:18%}
+  .dossier-page table.dossier-target-table th:nth-child(4){width:14%}
+  .dossier-page table.dossier-target-table th:nth-child(5){width:28%}
+  .dossier-page table.dossier-docking-table th:nth-child(1){width:18%}
+  .dossier-page table.dossier-docking-table th:nth-child(2){width:12%}
+  .dossier-page table.dossier-docking-table th:nth-child(3){width:18%}
+  .dossier-page table.dossier-docking-table th:nth-child(4){width:20%}
+  .dossier-page table.dossier-docking-table th:nth-child(5){width:18%}
+  .dossier-page table.dossier-docking-table th:nth-child(6){width:14%}
+}
