@@ -5,7 +5,7 @@ export const revalidate = 3600;
 
 const CHEMBL_API = "https://www.ebi.ac.uk/chembl/api/data/molecule.json";
 const PAGE_SIZE = 100;
-const MAX_PAGES = 20;
+const MAX_PAGES = 3;
 
 type ChemblMolecule = {
   molecule_chembl_id?: string;
@@ -41,6 +41,7 @@ export async function GET(request: Request) {
   let offset = 0;
   let pagesFetched = 0;
   try {
+    const deadline = AbortSignal.timeout(8000);
     while (matches.length < limit && pagesFetched < MAX_PAGES) {
       const query = new URLSearchParams({
         max_phase__gte: "1",
@@ -53,7 +54,7 @@ export async function GET(request: Request) {
       const response = await fetch(`${CHEMBL_API}?${query.toString()}`, {
         next: {revalidate: 3600},
         headers: {Accept: "application/json"},
-        signal: AbortSignal.timeout(8000),
+        signal: deadline,
       });
       if (!response.ok) {
         return NextResponse.json({error: `ChEMBL returned HTTP ${response.status}.`}, {status: 502});
