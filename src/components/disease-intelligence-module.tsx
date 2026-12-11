@@ -7,6 +7,7 @@ import { useDemo, type DiseaseInvestigation } from "@/components/demo-provider";
 import { useActiveWorkspace } from "@/components/active-workspace-context";
 import { WorkspaceShell } from "@/components/workspace-modules";
 import { RecordDeleteButton } from "@/components/record-delete-button";
+import { OutbreakDiscoveryPanel } from "@/components/outbreak-discovery-panel";
 import { getActiveProgrammePreference } from "@/app/actions/workspace-preferences";
 import {
   createDiseaseInvestigation,
@@ -203,6 +204,7 @@ export function DiseaseIntelligenceModule() {
         <p>This workspace structures research questions and sourced evidence. It does not monitor live outbreaks, issue alerts or replace national public-health surveillance systems.</p>
       </div>
     </div>
+    <OutbreakDiscoveryPanel programmeId={activeProgrammeId} />
     {activeProgrammeReady && !activeProgrammeId && <div className="workspace-callout" role="status">
       <ShieldCheck size={20}/>
       <div><b>Select an Active Programme</b><p>Choose a programme in the top navigation before saving or transferring disease investigations. The selection will be synchronized automatically.</p></div>
