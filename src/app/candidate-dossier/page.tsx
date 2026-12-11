@@ -253,7 +253,7 @@ export default function CandidateDossier() {
         [t.preferred_name, "Gene: " + (t.gene_symbol ?? "—"), "Organism: " + (t.organism ?? "—"),
          "PDB/UniProt: " + (t.structure_accession ?? t.uniprot_accession ?? "—"),
          "Rationale: " + (t.biological_rationale ?? t.therapeutic_rationale ?? "Not supplied")].join(" | ")) },
-      { heading: "3. Computational structure-based evidence", lines(portfolio ? (data?.screening ?? []) : screening, (r: Row) =>
+      { heading: "3. Computational structure-based evidence", lines: lines(portfolio ? (data?.screening ?? []) : screening, (r: Row) =>
         [r.name ?? "Docking run", "Target: " + (r.target_id ?? "—"), "Structure: " + (r.structure_accession ?? r.pdb_id ?? "—"),
          "Affinity: " + (r.top_affinity_kcal ?? "—") + " kcal/mol", "Engine: " + (r.engine_name ?? r.software_name ?? "—"),
          "Status: " + (r.status ?? "—"), "Receptor SHA-256: " + (r.receptor_sha256 ?? "—"),
