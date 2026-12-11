@@ -233,13 +233,37 @@ export default function CandidateDossier() {
   const targetFor = (id?: string) => targetRegister.find((t: Row) => t.id === id) ?? targets.find((t: Row) => t.id === id);
   const seedFor = (r: Row) => manifestOf(r).seed ?? r.diagnostics?.seed ?? r.fit_parameters?.seed ?? "—";
   const exportDossier = () => {
-    if (!selected) return;
-    const payload = { generatedAt: new Date().toISOString(), compound: selected, programme, targets: targetRegister, experiments: dossierExperiments,
-      observations, curves, dockingRuns: screening, relationships: [...relationships, ...biologicalTargetLinks], bibliography, latestStageGate: latestGate,
+    // Download is intentionally independent of candidate selection. If no compound is
+    // selected, export the current programme/workspace portfolio rather than doing nothing.
+    const programmeCompounds = (data?.compounds ?? []).filter((c: Row) => programmeId === "all" || c.programme_id === programmeId);
+    const payload = {
+      generatedAt: new Date().toISOString(),
+      exportScope: selected ? "candidate" : "programme_portfolio",
+      compound: selected ?? null,
+      compounds: selected ? [selected] : programmeCompounds,
+      programme: programme ?? (programmeId === "all" ? null : programmes.find((p: Row) => p.id === programmeId) ?? null),
+      programmes: programmeId === "all" ? programmes : programmes.filter((p: Row) => p.id === programmeId),
+      targets: selected ? targetRegister : data?.targets ?? [],
+      experiments: selected ? dossierExperiments : data?.experiments ?? [],
+      observations: selected ? observations : data?.observations ?? [],
+      curves: selected ? curves : data?.doseResponseCurves ?? [],
+      dockingRuns: selected ? screening : data?.screening ?? [],
+      relationships: selected ? [...relationships, ...biologicalTargetLinks] : data?.relationships ?? [],
+      bibliography: selected ? bibliography : data?.literatureSources ?? [],
+      latestStageGate: selected ? latestGate : data?.stageGateDecisions ?? [],
       limitations: ["Simulated observations are not wet-lab measurements.", "Docking scores are model-dependent and do not establish binding affinity.",
-        "Potency estimates require fit diagnostics and source-data review.", "This dossier does not establish clinical efficacy or regulatory validation."] };
+        "Potency estimates require fit diagnostics and source-data review.", "This dossier does not establish clinical efficacy or regulatory validation."]
+    };
     const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
-    const a = document.createElement("a"); a.href = url; a.download = "candidate-evidence-dossier-" + selected.id + ".json"; a.click(); URL.revokeObjectURL(url);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = selected
+      ? "candidate-evidence-dossier-" + selected.id + ".json"
+      : "markos-bio-" + (programmeId === "all" ? "workspace" : "programme-portfolio") + ".json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
   };
 
   return <WorkspaceShell active="Candidate Evidence Dossier" dataMode="supabase"><main className="dossier-page">
@@ -251,7 +275,7 @@ export default function CandidateDossier() {
       <section className="dossier-select">
         <label>Programme<select value={programmeId} onChange={e => { setProgrammeId(e.target.value); setCompoundId(""); }}><option value="all">All programmes</option>{programmes.map((p: Row) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label>Candidate compound<select value={selected?.id ?? ""} onChange={e => setCompoundId(e.target.value)}><option value="">Select compound</option>{candidates.map((c: Row) => <option key={c.id} value={c.id}>{c.preferred_name}</option>)}</select></label>
-        <div className="dossier-actions"><button onClick={exportDossier} disabled={!selected}><Download size={14} /> Export dossier JSON</button><button onClick={() => window.print()} disabled={!selected}><Printer size={14} /> Print / Save PDF</button></div>
+        <div className="dossier-actions"><button onClick={exportDossier} disabled={loading || !data}><Download size={14} /> Download dossier data</button><button onClick={() => window.print()} disabled={loading || !data}><Printer size={14} /> Print / Save PDF</button></div>
       </section>
       {!selected ? <section className="dossier-empty">No compound is registered in this programme. <Link href="/compounds">Open compound registry</Link></section> : <>
         <section className="dossier-section dossier-full dossier-profile">
