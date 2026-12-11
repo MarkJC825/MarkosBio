@@ -220,7 +220,13 @@ export default function CandidateDossier() {
     const params = new URLSearchParams(window.location.search);
     if (params.get("autoprint") !== "true" || params.get("compoundId") !== selected.id) return;
     autoPrintStarted.current = true;
-    window.setTimeout(() => window.print(), 700);
+    const timer = window.setTimeout(() => {
+      window.print();
+      const next = new URL(window.location.href);
+      next.searchParams.delete("autoprint");
+      window.history.replaceState(window.history.state, "", next.pathname + next.search + next.hash);
+    }, 600);
+    return () => window.clearTimeout(timer);
   }, [selected?.id, data]);
   const experimentFor = (id: string) => dossierExperiments.find((e: Row) => e.id === id);
   const targetFor = (id?: string) => targetRegister.find((t: Row) => t.id === id) ?? targets.find((t: Row) => t.id === id);
