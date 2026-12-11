@@ -24,7 +24,7 @@ async function verifyMembers(c:{supabase:Awaited<ReturnType<typeof createClient>
 }
 export async function getProgrammeGovernanceData(){
  const c=await ctx();if("error"in c)return{ok:false as const,message:c.error};
- const tables=[["programmes","created_at"],["programme_governance_charters","created_at"],["programme_milestones","created_at"],["programme_reviews","created_at"],["stage_gate_decisions","created_at"],["organisation_memberships","created_at"],["record_versions","changed_at"]] as const;
+ const tables=[["programmes","created_at"],["compounds","created_at"],["programme_governance_charters","created_at"],["programme_milestones","created_at"],["programme_reviews","created_at"],["stage_gate_decisions","created_at"],["organisation_memberships","created_at"],["record_versions","changed_at"]] as const;
  const values=await Promise.all(tables.map(async([table,orderColumn])=>{const {data,error}=await loadOrgRows(c.supabase,table,c.org,orderColumn,500);return{table,data:data??[],error};}));
  const failed=values.find(x=>x.error);if(failed)return{ok:false as const,message:"Could not load complete programme governance records."};
  const result=Object.fromEntries(values.map(x=>[x.table,x.data]));
