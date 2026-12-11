@@ -214,7 +214,7 @@ export default function CandidateDossier() {
     new Date(b.decided_at ?? b.created_at ?? 0).getTime() - new Date(a.decided_at ?? a.created_at ?? 0).getTime());
   const latestGate = stageGates[0];
   const gateDecisionRecorded = Boolean(latestGate && latestGate.status !== "pending");
-  const gateOutcome = latestGate?.status === "approved" ? "Approved" : latestGate?.status === "held" ? "Held" : latestGate?.status === "rejected" ? "Rejected" : null;
+  const gateOutcome = latestGate?.gate_outcome ?? (latestGate?.status === "approved" ? "Approved" : latestGate?.status === "held" ? "Held" : latestGate?.status === "rejected" ? "Rejected" : null);
   useEffect(() => {
     if (!selected || !data || autoPrintStarted.current) return;
     const params = new URLSearchParams(window.location.search);
