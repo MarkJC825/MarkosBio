@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { GitBranch, Plus, Trash2, RefreshCw, Link2, Search, CheckCircle2, AlertTriangle, ChevronDown } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-modules";
+import { DualTrackTabs } from "@/components/dual-track-tabs";
 import { getActiveProgrammePreference } from "@/app/actions/workspace-preferences";
 import {
   createEvidenceRelationship,
@@ -316,6 +317,7 @@ export default function EvidenceRelationships() {
   return (
     <WorkspaceShell active="Evidence relationships" dataMode="supabase">
       <main className="rel-page rel-unified">
+        <DualTrackTabs programmeId={programmeId||undefined} active="therapeutics" therapeuticsHref="/evidence-relationships" vaccinesHref="/vaccines" />
         <section className="rel-hero">
           <small>SCIENTIFIC PROVENANCE · EVIDENCE SYNTHESIS · TRACEABLE CLAIMS</small>
           <h1>Unified Evidence Synthesis</h1>
@@ -353,7 +355,7 @@ export default function EvidenceRelationships() {
             <div className="rel-manual-grid">
               <div className="rel-entity">
                 <label>Evidence source<select value={sourceType} onChange={event => { setSourceType(event.target.value as EntityType); setSourceId(""); }}>
-                  {Object.entries(entityLabels).filter(([kind]) => kind !== "scientific_candidate" || trackIsEnabled(["small_molecule_discovery","vaccine","diagnostics"])).map(([kind,label]) => <option key={kind} value={kind}>{label}</option>)}
+                  {Object.entries(entityLabels).filter(([kind]) => kind !== "scientific_candidate" || trackIsEnabled(["small_molecule_discovery","vaccine_immunoinformatics","diagnostic_research"])).map(([kind,label]) => <option key={kind} value={kind}>{label}</option>)}
                 </select></label>
                 <label>Source record<select required value={sourceId} onChange={event => setSourceId(event.target.value)}><option value="">Select evidence source…</option>{sourceOptions.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
               </div>

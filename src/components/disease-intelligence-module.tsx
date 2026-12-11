@@ -8,6 +8,7 @@ import { useActiveWorkspace } from "@/components/active-workspace-context";
 import { WorkspaceShell } from "@/components/workspace-modules";
 import { RecordDeleteButton } from "@/components/record-delete-button";
 import { OutbreakDiscoveryPanel } from "@/components/outbreak-discovery-panel";
+import { DualTrackTabs } from "@/components/dual-track-tabs";
 import { getActiveProgrammePreference } from "@/app/actions/workspace-preferences";
 import {
   createDiseaseInvestigation,
@@ -190,6 +191,8 @@ export function DiseaseIntelligenceModule() {
 
 
   return <WorkspaceShell active="Disease intelligence">
+    <main className="mx-auto max-w-7xl space-y-6 bg-slate-950 px-4 py-6 text-slate-100 sm:px-6">
+    <DualTrackTabs programmeId={activeProgrammeId||undefined} active="therapeutics" therapeuticsHref="/disease-intelligence" vaccinesHref="/vaccines" />
     <div className="workspace-eyebrow">DISEASE AND PATHOGEN RESEARCH</div>
     <div className="workspace-title-row">
       <div>
@@ -198,25 +201,13 @@ export function DiseaseIntelligenceModule() {
       </div>
       <button className="workspace-primary" onClick={() => setOpen(!open)}><Plus size={15}/> New investigation</button>
     </div>
-    <div className="workspace-callout">
-      <ShieldCheck size={20}/>
-      <div><b>Research intelligence, not an outbreak surveillance system</b>
-        <p>This workspace structures research questions and sourced evidence. It does not monitor live outbreaks, issue alerts or replace national public-health surveillance systems.</p>
-      </div>
-    </div>
+    <p className="text-sm text-slate-400">Research intelligence and sourced evidence. This workspace is not a live outbreak surveillance system.</p>
     <OutbreakDiscoveryPanel programmeId={activeProgrammeId} />
-    {activeProgrammeReady && !activeProgrammeId && <div className="workspace-callout" role="status">
-      <ShieldCheck size={20}/>
-      <div><b>Select an Active Programme</b><p>Choose a programme in the top navigation before saving or transferring disease investigations. The selection will be synchronized automatically.</p></div>
-    </div>}
+    {activeProgrammeReady && !activeProgrammeId && <p className="text-sm text-amber-300" role="status">
+      Select an Active Programme. Choose a programme in the top navigation before saving or transferring disease investigations.
+    </p>}
     {notice && <div className="workspace-transfer-notice" role="status">{notice}<button onClick={() => setNotice("")}>Dismiss</button></div>}
-    {ready && data.diseaseInvestigations.length > 0 && remoteRecords !== null && <div className="workspace-callout">
-      <CloudUpload size={20}/>
-      <div><b>{data.diseaseInvestigations.length} browser-stored investigation(s) awaiting transfer</b>
-        <p>Transfer these legacy records into your authenticated MARKOS BIO organisation. Their original UUIDs and creation timestamps are preserved. Existing remote IDs are not overwritten.</p>
-        <button className="workspace-primary" disabled={busy} onClick={transferLegacyRecords}><CloudUpload size={14}/> {busy ? "Transferring…" : "Transfer legacy records to Supabase"}</button>
-      </div>
-    </div>}
+    {ready && data.diseaseInvestigations.length > 0 && remoteRecords !== null && <div className="flex flex-wrap items-center gap-3 text-sm text-cyan-200"><CloudUpload size={16}/><b>{data.diseaseInvestigations.length} browser-stored investigation(s) awaiting transfer</b><span>Legacy records can be transferred to the authenticated organisation.</span><button className="workspace-primary" disabled={busy} onClick={transferLegacyRecords}><CloudUpload size={14}/> {busy ? "Transferring…" : "Transfer legacy records to Supabase"}</button></div>}
     <div className="workspace-toolbar">
       <div><b>{records.length}</b> investigations in this workspace</div>
       <label><Search size={15}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search disease investigations…"/></label>
@@ -266,5 +257,6 @@ export function DiseaseIntelligenceModule() {
     </div>
     <div className="workspace-section-heading"><h2>Research sequence</h2><p>Each saved investigation leads directly to target selection, sequence validation and structure inspection in the next workspace.</p></div>
     <p className="workspace-disclaimer">Database-backed mode requires an authenticated account with a MARKOS BIO research workspace. Browser-stored legacy records remain available until their transfer is verified.</p>
+    </main>
   </WorkspaceShell>;
 }
