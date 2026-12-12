@@ -18,6 +18,27 @@ test("mismatches reduce identity", () => {
 test("missing reference blocks execution instead of inventing a result", () => {
   assert.equal(runOrganismWorkflow({ organismGroup: "virus", sequence: "ACGT" }).status, "blocked");
 });
+test("insertions and deletions report query and reference coverage independently", () => {
+  const insertion = alignSequences("ACGTT", "ACGT");
+  assert.equal(insertion.queryCoverage, 1);
+  assert.equal(insertion.referenceCoverage, 1);
+  assert.equal(insertion.gaps, 1);
+  const deletion = alignSequences("ACGT", "ACGTT");
+  assert.equal(deletion.queryCoverage, 1);
+  assert.equal(deletion.referenceCoverage, 1);
+  assert.equal(deletion.gaps, 1);
+});
+test("organism-specific workflows expose context gaps without claiming strain identity", () => {
+  const hiv = runOrganismWorkflow({ organismGroup: "virus", sequence: "ACGT", referenceSequence: "ACGT" });
+  assert.equal(hiv.workflowKey, "viral-reference-sequence-assessment");
+  assert.ok(hiv.outputs.contextGaps.includes("strain or isolate context"));
+  const tb = runOrganismWorkflow({ organismGroup: "bacterium", sequence: "ACGT", referenceSequence: "ACGT", isolate: "H37Rv", metadata: { assemblyAccession: "GCF_000195955.2" } });
+  assert.equal(tb.workflowKey, "bacterial-isolate-sequence-assessment");
+  assert.deepEqual(tb.outputs.contextGaps, []);
+  const malaria = runOrganismWorkflow({ organismGroup: "protozoan", sequence: "ACGT", referenceSequence: "ACGT", strain: "3D7" });
+  assert.ok(malaria.outputs.contextGaps.includes("life-stage context for stage-specific interpretation"));
+  assert.match(malaria.outputs.identityInterpretation, /does not independently establish|requires curated/i);
+});
 test("oversized sequence is rejected safely", () => {
   assert.throws(() => alignSequences("A".repeat(5001), "A", "dna"), /bounded alignment limit/);
 });
