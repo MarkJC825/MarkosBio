@@ -10,7 +10,7 @@ const COFACTORS = new Set(["NDP","NAP","FAD","FMN","HEM","MG","ZN","CA","CL","SO
 const EXECUTION_ROLES = new Set(["owner","admin","principal_investigator","researcher"]);
 
 export async function POST(request: Request) {
-  const db = await createClient();
+  const db = (await createClient()) as any;
   const { data: { user } } = await db.auth.getUser();
   if (!user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
   const { data: memberships, error: membershipError } = await db.from("organisation_memberships").select("organisation_id,role").eq("user_id", user.id);
