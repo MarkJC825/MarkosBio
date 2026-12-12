@@ -123,7 +123,7 @@ export async function POST(req: Request) {
   }
 
   const roles = new Set(["owner", "admin", "principal_investigator", "researcher"]);
-  const eligibleMembership = memberships.find((membership) => roles.has(membership.role));
+  const eligibleMembership = (memberships as Array<{ organisation_id: string; role: string }>).find((membership) => roles.has(membership.role));
   if (!eligibleMembership) {
     return NextResponse.json({ error: "Insufficient role" }, { status: 403 });
   }
