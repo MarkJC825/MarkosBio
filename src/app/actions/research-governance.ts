@@ -60,7 +60,7 @@ export async function createProgrammeReview(input:{programmeId:string;reviewDate
  const reviewTable=c.supabase.from("programme_reviews" as never) as unknown as {insert:(values:Record<string,unknown>)=>{select:(columns:string)=>{single:()=>Promise<{data:unknown;error:unknown}>}}};const {data,error}=await reviewTable.insert({organisation_id:c.org,programme_id:input.programmeId,reviewer_id:c.user.id,review_date:input.reviewDate,review_type:input.reviewType,decision:input.decision,rationale:input.rationale.trim(),actions:input.actions,next_review_date:input.nextReviewDate}).select("*").single();
  if(error)return{ok:false as const,message:"Could not save programme review."};revalidatePath("/research-governance");revalidatePath("/research-reporting");return{ok:true as const,record:data};
 }
-export async function submitStageGate(input:{programmeId:string;fromStage:string;toStage:string;versionReference:Record<string,unknown>&{compoundId?:string};gateOutcome?:string;rationale?:string;conditions?:string}){
+export async function submitStageGate(input:{programmeId:string;fromStage:string;toStage:string;candidateId?:string|null;versionReference:Record<string,unknown>&{compoundId?:string};gateOutcome?:string;rationale?:string;conditions?:string}){
  const c=await ctx();if("error"in c)return{ok:false as const,message:c.error};
  if(!allowed(c.role,["owner","admin","principal_investigator","researcher"]))return{ok:false as const,message:"Your workspace role cannot submit a stage gate."};
  const stageOrder=["discovery","target_assessment","hit_identification","hit_to_lead","lead_optimisation","preclinical"];
@@ -74,12 +74,10 @@ export async function submitStageGate(input:{programmeId:string;fromStage:string
  if(membersError||!members?.length)return{ok:false as const,message:"Could not verify workspace membership for stage-gate governance."};
  const soloOwner=members.length===1&&members[0].user_id===c.user.id&&members[0].role==="owner";
  if(members.length===1&&!soloOwner)return{ok:false as const,message:"Only the sole workspace owner can ratify a solo-workspace stage gate."};
- if(input.versionReference.compoundId){
-  const compoundTable=c.supabase.from("compounds" as never) as unknown as {select:(columns:string)=>{eq:(column:string,value:string)=>{eq:(column:string,value:string)=>{maybeSingle:()=>Promise<{data:unknown;error:unknown}>}}}};
-  const {data:compound,error:compoundError}=await compoundTable.select("id,programme_id").eq("id",input.versionReference.compoundId).eq("organisation_id",c.org).maybeSingle();
-  if(compoundError||!compound)return{ok:false as const,message:"The dossier candidate is not available in this organisation."};
-  const candidate=compound as {id:string;programme_id?:string};
-  if(candidate.programme_id&&candidate.programme_id!==input.programmeId)return{ok:false as const,message:"The selected candidate does not belong to this research programme."};
+ if(input.candidateId){
+  const candidateTable=c.supabase.from("scientific_candidates" as never) as unknown as {select:(columns:string)=>{eq:(column:string,value:string)=>{eq:(column:string,value:string)=>{eq:(column:string,value:string)=>{maybeSingle:()=>Promise<{data:unknown;error:unknown}>}}}}};
+  const {data:candidate,error:candidateError}=await candidateTable.select("id,programme_id").eq("id",input.candidateId).eq("organisation_id",c.org).eq("programme_id",input.programmeId).maybeSingle();
+  if(candidateError||!candidate)return{ok:false as const,message:"The selected scientific candidate is not available in this organisation and programme."};
  }
  const versionsTable=c.supabase.from("record_versions" as never) as unknown as {select:(columns:string)=>{eq:(column:string,value:string)=>{in:(column:string,values:string[])=>Promise<{data:Record<string,unknown>[]|null;error:unknown}>}}};
  const {data:pinned,error:pinnedError}=await versionsTable.select("id,entity_type,entity_id,version_number,operation,changed_at,snapshot").eq("organisation_id",c.org).in("id",ids as string[]);
@@ -94,7 +92,7 @@ export async function submitStageGate(input:{programmeId:string;fromStage:string
  const currentProgramme=programme as {id:string;discovery_stage:string}|null;
  if(programmeError||!currentProgramme||currentProgramme.discovery_stage!==input.fromStage)return{ok:false as const,message:"The programme's current stage has changed. Refresh before submitting."};
  const gateTable=c.supabase.from("stage_gate_decisions" as never) as unknown as {insert:(values:Record<string,unknown>)=>{select:(columns:string)=>{single:()=>Promise<{data:unknown;error:unknown}>}}};
- const {data,error}=await gateTable.insert({organisation_id:c.org,programme_id:input.programmeId,from_stage:input.fromStage,to_stage:input.toStage,status:"pending",submitted_version_reference:{recordVersionIds:ids,compoundId:input.versionReference.compoundId??null,pinnedVersions:pinned.map(v=>({id:v.id,entity_type:v.entity_type,entity_id:v.entity_id,version_number:v.version_number,operation:v.operation,changed_at:v.changed_at})),submittedAt:new Date().toISOString()},gate_outcome:input.gateOutcome,decision_rationale:input.rationale.trim(),conditions:input.conditions??"",created_by:c.user.id}).select("*").single();
+ const {data,error}=await gateTable.insert({organisation_id:c.org,programme_id:input.programmeId,candidate_id:input.candidateId??null,from_stage:input.fromStage,to_stage:input.toStage,status:"pending",submitted_version_reference:{recordVersionIds:ids,candidateId:input.candidateId??null,compoundId:input.versionReference.compoundId??null,pinnedVersions:pinned.map(v=>({id:v.id,entity_type:v.entity_type,entity_id:v.entity_id,version_number:v.version_number,operation:v.operation,changed_at:v.changed_at})),submittedAt:new Date().toISOString()},gate_outcome:input.gateOutcome,decision_rationale:input.rationale.trim(),conditions:input.conditions??"",created_by:c.user.id}).select("*").single();
  if(error)return{ok:false as const,message:"Could not submit stage-gate review."};
  let savedRecord=data;
  if(soloOwner){
