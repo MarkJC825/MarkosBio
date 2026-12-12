@@ -18,18 +18,26 @@ export function assessDiscriminatoryLoci(loci: LocusObservation[]) {
     throw new Error("Provide 2–20 independently defined discriminatory loci.");
   }
   const labels = new Set<string>();
+  const locusNames = new Set<string>();
+  const accessionLabels = new Map<string,string>();
   const perLocus = loci.map((locus) => {
     const name = locus.locus.trim();
-    if (!name || !locus.observedSequence || locus.references.length < 2 || locus.references.length > 12) {
-      throw new Error("Each locus requires a name, observed sequence and 2–12 reference sequences.");
+    if (!name || locusNames.has(name.toLowerCase()) || !locus.observedSequence || !Array.isArray(locus.references) || locus.references.length < 2 || locus.references.length > 12) {
+      throw new Error("Each locus requires a unique name, observed sequence and 2–12 reference sequences.");
     }
+    locusNames.add(name.toLowerCase());
     const references = locus.references.map((reference) => {
       if (!reference.accession || !reference.strainLabel || !reference.sequence) {
         throw new Error("Every reference requires accession, strain label and sequence.");
       }
-      labels.add(reference.strainLabel);
+      const accession = reference.accession.trim().toUpperCase();
+      const label = reference.strainLabel.trim();
+      const priorLabel = accessionLabels.get(accession);
+      if (priorLabel && priorLabel !== label) throw new Error("A reference accession cannot be assigned conflicting strain labels.");
+      accessionLabels.set(accession,label);
+      labels.add(label);
       const metrics = alignSequences(locus.observedSequence, reference.sequence, "dna");
-      return { accession: reference.accession, strainLabel: reference.strainLabel,
+      return { accession, strainLabel: label,
         taxonomyId: reference.taxonomyId ?? null, metrics };
     }).sort((a,b) => b.metrics.identity*b.metrics.queryCoverage-a.metrics.identity*a.metrics.queryCoverage);
     const score = (x: {metrics:AlignmentMetrics}) => x.metrics.identity*x.metrics.queryCoverage;
@@ -39,9 +47,12 @@ export function assessDiscriminatoryLoci(loci: LocusObservation[]) {
     const sortedLabels=[...betweenLabelScores.entries()].sort((a,b)=>b[1]-a[1]);
     return { locus:name, references, bestReference:best.accession, bestStrainLabel:best.strainLabel,
       bestScore:score(best), secondBestScore:score(second), bestVsSecondDelta:score(best)-score(second),
+      bestIdentity:best.metrics.identity,bestQueryCoverage:best.metrics.queryCoverage,bestReferenceCoverage:best.metrics.referenceCoverage,
       competingStrainLabel:sortedLabels[1]?.[0]??null,
       betweenStrainScoreDelta:sortedLabels.length>1?sortedLabels[0][1]-sortedLabels[1][1]:null,
-      discriminatoryForSuppliedPanel:sortedLabels.length>1 && sortedLabels[0][1]-sortedLabels[1][1]>=0.05 };
+      discriminatoryForSuppliedPanel:sortedLabels.length>1 && sortedLabels[0][1]-sortedLabels[1][1]>=0.05,
+      sufficientlyCovered:best.metrics.queryCoverage>=0.9 && best.metrics.referenceCoverage>=0.9,
+      highIdentityMatch:best.metrics.identity>=0.95 };
   });
   const labelVotes = new Map<string,number>();
   for(const item of perLocus) labelVotes.set(item.bestStrainLabel,(labelVotes.get(item.bestStrainLabel)??0)+1);
@@ -53,7 +64,18 @@ export function assessDiscriminatoryLoci(loci: LocusObservation[]) {
     referenceStrainLabels:[...labels],
     loci:perLocus,
     crossLocusBestMatchVotes:Object.fromEntries(votes),
-    concordantTopLabel: votes.length===1 || (votes[0]?.[1]??0)>(votes[1]?.[1]??0),
+    concordantTopLabel: votes.length===1 && perLocus.every(x=>x.bestStrainLabel===votes[0][0]),
+    attributionAssessment: (() => {
+      const top=votes[0]?.[0]??null;
+      const concordant=Boolean(top)&&perLocus.every(x=>x.bestStrainLabel===top);
+      const quality=perLocus.every(x=>x.sufficientlyCovered&&x.highIdentityMatch);
+      const discriminatory=perLocus.filter(x=>x.discriminatoryForSuppliedPanel).length>=2;
+      return {status:concordant&&quality&&discriminatory?"candidate_supported_by_supplied_panel":"insufficient_or_ambiguous",
+        leadingStrainLabel:top,concordantAcrossAllLoci:concordant,allLociMeetCoverageAndIdentity:quality,
+        atLeastTwoDiscriminatoryLoci:discriminatory,
+        minimumIdentity:0.95,minimumQueryAndReferenceCoverage:0.9,
+        note:"Thresholds are conservative triage gates, not validated diagnostic cutoffs."};
+    })(),
     taxonomyIds,
     interpretation:"Discriminatory-locus evidence summary for the supplied reference panel only. It does not assign a validated strain or isolate identity.",
     limitations:[
