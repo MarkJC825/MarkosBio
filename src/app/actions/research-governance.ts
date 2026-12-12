@@ -24,7 +24,7 @@ async function verifyMembers(c:{supabase:Awaited<ReturnType<typeof createClient>
 }
 export async function getProgrammeGovernanceData(){
  const c=await ctx();if("error"in c)return{ok:false as const,message:c.error};
- const tables=[["programmes","created_at"],["compounds","created_at"],["programme_governance_charters","created_at"],["programme_milestones","created_at"],["programme_reviews","created_at"],["stage_gate_decisions","created_at"],["organisation_memberships","created_at"],["record_versions","changed_at"]] as const;
+ const tables=[["programmes","created_at"],["compounds","created_at"],["scientific_candidates","created_at"],["programme_governance_charters","created_at"],["programme_milestones","created_at"],["programme_reviews","created_at"],["stage_gate_decisions","created_at"],["organisation_memberships","created_at"],["record_versions","changed_at"]] as const;
  const values=await Promise.all(tables.map(async([table,orderColumn])=>{const {data,error}=await loadOrgRows(c.supabase,table,c.org,orderColumn,500);return{table,data:data??[],error};}));
  const failed=values.find(x=>x.error);if(failed)return{ok:false as const,message:"Could not load complete programme governance records."};
  const result=Object.fromEntries(values.map(x=>[x.table,x.data]));
@@ -60,7 +60,7 @@ export async function createProgrammeReview(input:{programmeId:string;reviewDate
  const reviewTable=c.supabase.from("programme_reviews" as never) as unknown as {insert:(values:Record<string,unknown>)=>{select:(columns:string)=>{single:()=>Promise<{data:unknown;error:unknown}>}}};const {data,error}=await reviewTable.insert({organisation_id:c.org,programme_id:input.programmeId,reviewer_id:c.user.id,review_date:input.reviewDate,review_type:input.reviewType,decision:input.decision,rationale:input.rationale.trim(),actions:input.actions,next_review_date:input.nextReviewDate}).select("*").single();
  if(error)return{ok:false as const,message:"Could not save programme review."};revalidatePath("/research-governance");revalidatePath("/research-reporting");return{ok:true as const,record:data};
 }
-export async function submitStageGate(input:{programmeId:string;fromStage:string;toStage:string;candidateId?:string|null;versionReference:Record<string,unknown>&{compoundId?:string};gateOutcome?:string;rationale?:string;conditions?:string}){
+export async function submitStageGate(input:{programmeId:string;fromStage:string;toStage:string;candidateId:string;versionReference:Record<string,unknown>&{compoundId?:string};gateOutcome?:string;rationale?:string;conditions?:string}){
  const c=await ctx();if("error"in c)return{ok:false as const,message:c.error};
  if(!allowed(c.role,["owner","admin","principal_investigator","researcher"]))return{ok:false as const,message:"Your workspace role cannot submit a stage gate."};
  const stageOrder=["discovery","target_assessment","hit_identification","hit_to_lead","lead_optimisation","preclinical"];
@@ -74,6 +74,7 @@ export async function submitStageGate(input:{programmeId:string;fromStage:string
  if(membersError||!members?.length)return{ok:false as const,message:"Could not verify workspace membership for stage-gate governance."};
  const soloOwner=members.length===1&&members[0].user_id===c.user.id&&members[0].role==="owner";
  if(members.length===1&&!soloOwner)return{ok:false as const,message:"Only the sole workspace owner can ratify a solo-workspace stage gate."};
+ if(!input.candidateId)return{ok:false as const,message:"Select a scientific candidate before submitting a candidate-specific stage gate."};
  if(input.candidateId){
   const candidateTable=c.supabase.from("scientific_candidates" as never) as unknown as {select:(columns:string)=>{eq:(column:string,value:string)=>{eq:(column:string,value:string)=>{eq:(column:string,value:string)=>{maybeSingle:()=>Promise<{data:unknown;error:unknown}>}}}}};
   const {data:candidate,error:candidateError}=await candidateTable.select("id,programme_id").eq("id",input.candidateId).eq("organisation_id",c.org).eq("programme_id",input.programmeId).maybeSingle();
