@@ -56,7 +56,7 @@ function runSharedAcceptance(organism) {
     {reviewer_status:"reviewed",evidence_direction:"supports"},
     {reviewer_status:"reviewed",evidence_direction:"contradicts"},
   ]);
-  const structure=assessTargetStructureCompatibility("MKWVTFISLL".repeat(6),"GGGMKWVTFISLL".repeat(6)+"AAA");
+  const structure=assessTargetStructureCompatibility("MKWVTFISLL".repeat(6),"MKWVTFISLL".repeat(4));
   const concentrations=[0.001,0.003,0.01,0.03,0.1,0.3,1,3,10];
   const assignments=concentrations.flatMap((concentration,i)=>[1,2,3].map(replicate=>({
     wellCoordinate:String.fromCharCode(65+Math.floor((i*3+replicate-1)/12))+String((i*3+replicate-1)%12+1),
