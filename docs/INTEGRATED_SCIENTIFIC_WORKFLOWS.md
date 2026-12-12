@@ -46,7 +46,8 @@ Every output should become a programme-linked research artefact with checksum, M
 - Outputs include topology, trajectory, checkpoints, logs and analysis metrics. Large files belong in private object storage with checksums.
 - Docking poses do not automatically constitute valid MD starting systems. Ligand parameterisation and system validation require specialist methods.
 - The OpenMM CPU adapter is implemented and connected to the `molecular_dynamics` job key in the shared ledger. A real public Amber alanine-dipeptide CPU smoke test passes in CI and verifies minimisation, equilibration, production, DCD trajectory, final PDB and thermodynamic CSV output. This validates the simulation software path, not a therapeutic protein-ligand system.
-- The worker is not deployed, and the current web submission path limits encoded input metadata to 512 KB. Larger private-artifact uploads, automated system preparation, ligand parameterisation, reference-complex regression runs and operational worker deployment remain outstanding.
+- The Railway production environment currently has live `scientific-worker`, `vina-docking-engine` and `rdkit-cheminformatics` services. The latest deployment for each service reports `SUCCESS`; the worker is configured against the Supabase queue and the Vina/RDKit endpoints. A successful deployment is not, by itself, proof that every engine adapter or scientific use case is operational.
+- Job input metadata is limited to 512 KB. Larger inputs must be stored as private research artefacts and referenced by ID. Automated system preparation, ligand parameterisation, reference-complex regression runs and end-to-end authenticated acceptance testing remain outstanding.
 
 ## Phase 5 — Experimental validation
 - Existing experiments and assay_results tables already hold protocols, controls, replicate metadata, observations and quality flags.
@@ -64,8 +65,33 @@ Every output should become a programme-linked research artefact with checksum, M
 The following cannot be truthfully marked complete from repository code alone:
 1. A GPU-backed structure prediction worker and its model/data licensing.
 2. A complete receptor/ligand preparation pipeline and validated docking reference set.
-3. A separately hosted OpenMM/GROMACS compute worker, durable queue and object storage.
+3. Fully validated OpenMM/GROMACS production protocols, force-field coverage and reference-complex regression fixtures. The shared queue, worker service and private object storage infrastructure are deployed, but each scientific engine still requires its own validated execution fixtures.
 4. Instrument/vendor integrations, laboratory partnerships, ethics and biosafety approvals.
 5. Authenticated end-to-end acceptance testing of all jobs and artefact downloads.
 
 The codebase can provide the shared contracts, data model, interfaces and integration points. Production operation requires those external services and credentials to be provisioned and tested.
+
+
+## Workflow-job orchestration contract (December 2026)
+
+Workflow-linked scientific jobs now use a single database transaction to validate organisation, project, workflow-step ownership, engine allowlisting, prerequisites, required facts and idempotency; insert the immutable input snapshot and SHA-256 digest; and set both `scientific_engine_jobs.workflow_step_id` and `scientific_workflow_steps.engine_job_id` while moving the step to `queued`. Direct authenticated inserts are limited to standalone jobs so workflow-linked jobs cannot bypass this transaction.
+
+The worker lifecycle is mirrored back to the linked workflow step:
+- `queued → running` when a worker claims the job.
+- Retryable execution failures return the job to `queued` while the workflow step remains `running`; the job attempt counter and backoff remain authoritative.
+- `succeeded` and `review_required` jobs move the step to `review_required`, attach a job-result reference and current-attempt artifact references, and trigger downstream readiness recomputation.
+- A terminal `failed` job moves the step to `failed` with a recorded failure rationale.
+- A computational success never automatically marks a scientific review or decision as completed.
+
+Worker artifact paths include the attempt number. Artifact rows use a unique job/storage-path key and an upsert, preventing duplicate rows on replay while retaining outputs from distinct attempts. Only artefacts from the terminal successful/review-required attempt are attached to the workflow output list.
+
+The worker uses a narrowly scoped service-role transition path. Workflow identity and job links remain immutable; the service path can only synchronize the exact linked job and append its outputs. Authenticated users retain the existing role-based review, decision and waiver controls. The ratified-dossier checksum verifier now runs as SECURITY INVOKER under caller RLS rather than elevating privileges.
+
+The corresponding Supabase migrations are:
+- `20261212224109_atomic_scientific_workflow_job_orchestration`
+- `20261212224233_fix_workflow_review_required_job_outcomes`
+- `20261212224504_worker_workflow_readiness_recalculation`
+- `20261212224600_idempotent_attempt_scoped_worker_artifacts`
+- `20261212224700_invoker_safe_ratified_dossier_verification`
+
+The live Supabase schema has these migrations applied. At the time of the first post-migration integrity query, there were no workflow-linked job rows in the database, so the transaction and lifecycle path still requires a real authenticated end-to-end acceptance run against a newly created research workflow.
