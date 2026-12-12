@@ -5,7 +5,7 @@ import {createClient} from "@/lib/supabase/server";
 export const runtime="nodejs";
 export const maxDuration=60;
 
-type SourceCompound={name?:string;canonicalSmiles?:string|null;smiles?:string|null;chemblId?:string|null;source?:string};
+type SourceCompound={name?:string;preferredName?:string;canonicalSmiles?:string|null;smiles?:string|null;chemblId?:string|null;source?:string};
 export async function POST(_request:Request,{params}:{params:Promise<{runId:string}>}){
  const {runId}=await params,db=(await createClient()) as any;
  const {data:{user},error:authError}=await db.auth.getUser();
@@ -31,9 +31,23 @@ export async function POST(_request:Request,{params}:{params:Promise<{runId:stri
  if(!sources.length||sources.length>100)return NextResponse.json({error:"Run manifest must contain 1–100 compounds."},{status:422});
  const chemistryUrl=process.env.CHEMISTRY_SERVICE_URL?.replace(/\/$/,""),chemistryToken=process.env.CHEMISTRY_SERVICE_TOKEN;
  if(!chemistryUrl||!chemistryToken)return NextResponse.json({error:"RDKit cheminformatics service is not configured."},{status:503});
- const structures=sources.map((entry,i)=>({row_id:String(i+1),name:typeof entry==="string"?entry:(entry.name||entry.chemblId||"Compound "+(i+1)),smiles:typeof entry==="string"?"":(entry.canonicalSmiles||entry.smiles||"")}));
+ const structures=sources.map((entry,i)=>({row_id:String(i+1),name:typeof entry==="string"?entry:(entry.preferredName||entry.name||entry.chemblId||"Compound "+(i+1)),chemblId:typeof entry==="string"?"":(entry.chemblId||""),smiles:typeof entry==="string"?"":(entry.canonicalSmiles||entry.smiles||"")}));
  const unresolved=structures.filter(x=>!x.smiles);
- if(unresolved.length)return NextResponse.json({error:"Some manifest compounds do not include canonical SMILES. Resolve structures from ChEMBL/PubChem before submitting to docking.",unresolved:unresolved.map(x=>x.name)},{status:422});
+ const resolved=await Promise.all(unresolved.map(async item=>{
+  try{
+   if(/^CHEMBL\\d+$/i.test(item.chemblId)){
+    const response=await fetch("https://www.ebi.ac.uk/chembl/api/data/molecule/"+encodeURIComponent(item.chemblId.toUpperCase())+".json",{headers:{Accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(12000)});
+    if(response.ok){const record=await response.json();const smiles=record?.molecule_structures?.canonical_smiles;if(smiles)return {...item,smiles};}
+   }
+   const response=await fetch("https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/"+encodeURIComponent(item.name)+"/property/CanonicalSMILES/JSON",{headers:{Accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(12000)});
+   if(response.ok){const record=await response.json();const smiles=record?.PropertyTable?.Properties?.[0]?.CanonicalSMILES;if(smiles)return {...item,smiles};}
+  }catch{/* A failed external resolver remains explicitly unresolved. */}
+  return item;
+ }));
+ const resolvedById=new Map(resolved.map(item=>[item.row_id,item.smiles]));
+ for(const item of structures){const smiles=resolvedById.get(item.row_id);if(smiles)item.smiles=smiles;}
+ const stillUnresolved=structures.filter(item=>!item.smiles);
+ if(stillUnresolved.length)return NextResponse.json({error:"Some compounds could not be resolved from ChEMBL or PubChem. No docking batch has been created.",unresolved:stillUnresolved.map(item=>item.name)},{status:422});
  const existing=await db.from("compounds").select("id,inchikey,canonical_smiles").eq("organisation_id",org).limit(10000);
  if(existing.error)return NextResponse.json({error:"Could not check existing compound identities."},{status:500});
  let standard:any;
