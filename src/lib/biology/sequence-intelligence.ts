@@ -118,3 +118,31 @@ export function runOrganismWorkflow(input: WorkflowInput) {
     return { status: "failed" as const, workflowKey: profile.key, workflowVersion: "1.1.0", outputs: {}, limitations: [error instanceof Error ? error.message : "Alignment failed."] };
   }
 }
+
+
+/** Smith-Waterman local protein alignment for mapping a target onto an engineered PDB polymer construct. */
+export function alignLocalProtein(queryInput: string, referenceInput: string): AlignmentMetrics {
+  const q=queryInput.replace(/[\\s\\d]/g,"").toUpperCase(), r=referenceInput.replace(/[\\s\\d]/g,"").toUpperCase();
+  if(!q||!r||!PROTEIN.test(q)||!PROTEIN.test(r)) throw new Error("Sequences must be non-empty protein sequences using the supported residue alphabet.");
+  if(q.length>5000||r.length>5000||q.length*r.length>4_000_000) throw new Error("Sequence exceeds bounded local-alignment limits.");
+  const cols=r.length+1, dp=new Int32Array((q.length+1)*cols), trace=new Uint8Array((q.length+1)*cols);
+  let best=0,bestI=0,bestJ=0;
+  for(let i=1;i<=q.length;i++) for(let j=1;j<=r.length;j++){
+    const k=i*cols+j, diagonal=dp[(i-1)*cols+j-1]+(q[i-1]===r[j-1]?2:-1), up=dp[(i-1)*cols+j]-2, left=dp[i*cols+j-1]-2;
+    const value=Math.max(0,diagonal,up,left);dp[k]=value;trace[k]=value===0?0:value===diagonal?1:value===up?2:3;
+    if(value>best){best=value;bestI=i;bestJ=j;}
+  }
+  let i=bestI,j=bestJ,matches=0,mismatches=0,gaps=0,qAligned=0,rAligned=0;
+  const ops:string[]=[];
+  while(i>0&&j>0&&dp[i*cols+j]>0){
+    const t=trace[i*cols+j];
+    if(t===1){if(q[i-1]===r[j-1])matches++;else mismatches++;qAligned++;rAligned++;ops.push("M");i--;j--;}
+    else if(t===2){gaps++;qAligned++;ops.push("I");i--;}
+    else if(t===3){gaps++;rAligned++;ops.push("D");j--;}
+    else break;
+  }
+  const alignedLength=matches+mismatches+gaps;
+  const cigarOps=ops.reverse();const cigar:string[]=[];let n=0,last="";
+  for(const op of cigarOps){if(op===last)n++;else{if(n)cigar.push(String(n)+last);last=op;n=1;}}if(n)cigar.push(String(n)+last);
+  return {identity:alignedLength?matches/alignedLength:0,queryCoverage:q.length?qAligned/q.length:0,referenceCoverage:r.length?rAligned/r.length:0,alignedLength,matches,mismatches,gaps,queryStart:i+1,queryEnd:bestI,referenceStart:j+1,referenceEnd:bestJ,cigar:cigar.join("")};
+}
