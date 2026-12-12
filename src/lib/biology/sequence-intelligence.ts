@@ -47,8 +47,8 @@ export function alignSequences(queryInput: string, referenceInput: string, molec
   while (i || j) {
     const t = trace[i * cols + j];
     if (i && j && t === 0) { if (q[i - 1] === r[j - 1]) matches++; else mismatches++; queryAligned++; referenceAligned++; ops.push("M"); i--; j--; }
-    else if (i && (!j || t === 1)) { gaps++; ops.push("I"); i--; }
-    else { gaps++; ops.push("D"); j--; }
+    else if (i && (!j || t === 1)) { gaps++; queryAligned++; ops.push("I"); i--; }
+    else { gaps++; referenceAligned++; ops.push("D"); j--; }
   }
   const alignedLength = matches + mismatches + gaps;
   const compress = (a: string[]) => {
