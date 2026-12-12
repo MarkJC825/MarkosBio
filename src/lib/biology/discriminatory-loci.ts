@@ -1,4 +1,4 @@
-import { alignSequences, type AlignmentMetrics } from "./sequence-intelligence";
+import { alignSequences, type AlignmentMetrics } from "./sequence-intelligence.ts";
 
 export type LocusReference = {
   accession: string;
