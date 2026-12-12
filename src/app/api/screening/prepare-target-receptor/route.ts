@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { createHash } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { assessTargetStructureCompatibility, extractPdbSeqres } from "@/lib/biology/target-structure-compatibility";
 
@@ -64,12 +65,26 @@ export async function POST(request: Request) {
     const prepared = await prep.json();
     if (!prep.ok) return NextResponse.json(prepared, { status: prep.status });
     if (typeof prepared.receptor_pdbqt !== "string" || !prepared.receptor_pdbqt.includes("ATOM")) return NextResponse.json({ error: "Preparation service returned no validated receptor PDBQT." }, { status: 502 });
+    const receptorHash = createHash("sha256").update(prepared.receptor_pdbqt, "utf8").digest("hex");
+    const storagePath = memberships[0].organisation_id + "/targets/" + target.id + "/receptors/" + receptorHash + ".pdbqt";
+    const upload = await db.storage.from("scientific-artifacts").upload(storagePath, prepared.receptor_pdbqt, { contentType: "chemical/x-pdbqt", upsert: true });
+    if (upload.error) return NextResponse.json({ error: "Prepared receptor could not be persisted to private scientific storage: " + upload.error.message }, { status: 502 });
+    const manifest = {
+      schema: "markos-target-receptor-v1",
+      source: { provider: "RCSB PDB", accession: pdbId, sha256: createHash("sha256").update(pdbText, "utf8").digest("hex") },
+      selected_chain: chosen.chain, target_sequence_compatibility: chosen.assessment,
+      preparation: { engine: prepared.preparation_engine || "Meeko", atom_count: prepared.atom_count, residue_count: prepared.residue_count },
+      pocket: { method: "co-crystallised ligand centroid", ligand: reference[0], center_angstrom: center, box_size_angstrom: [20,20,20], requires_scientific_review: true },
+      receptor_sha256: receptorHash, prepared_at: new Date().toISOString(), warnings: prepared.warnings || []
+    };
+    const saved = await db.from("targets").update({ prepared_receptor_storage_path: storagePath, prepared_receptor_sha256: receptorHash, prepared_receptor_manifest: manifest }).eq("id", target.id).eq("organisation_id", memberships[0].organisation_id);
+    if (saved.error) return NextResponse.json({ error: "Receptor file was stored but target provenance could not be updated: " + saved.error.message }, { status: 502 });
     return NextResponse.json({
       status: "prepared", target_id: target.id, pdb_id: pdbId, chain: chosen.chain,
       compatibility: chosen.assessment, reference_ligand: reference[0], center, size: [20,20,20],
-      receptor_pdbqt: prepared.receptor_pdbqt, preparation_engine: prepared.preparation_engine,
-      atom_count: prepared.atom_count, residue_count: prepared.residue_count,
-      warnings: [...(prepared.warnings || []), "The docking grid was centred on the co-crystallised ligand centroid; the 20 Å search box is a default search volume and must be scientifically reviewed."]
+      receptor_pdbqt: prepared.receptor_pdbqt, receptor_sha256: receptorHash, storage_path: storagePath, provenance: manifest,
+      preparation_engine: prepared.preparation_engine, atom_count: prepared.atom_count, residue_count: prepared.residue_count,
+      warnings: [...(prepared.warnings || []), "The docking grid was centred on the co-crystallised ligand centroid; the 20 Å search box is a default search volume and requires scientific review."]
     });
   } catch {
     return NextResponse.json({ error: "Automatic target receptor preparation timed out or the preparation service was unavailable." }, { status: 504 });
