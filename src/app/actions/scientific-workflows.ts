@@ -10,6 +10,10 @@ type ProjectInput = {
   researchQuestion?: string;
   programmeId?: string;
   diseaseInvestigationId?: string;
+  domainKey?: "human_disease" | "infectious_disease" | "other_biological";
+  populationContext?: string;
+  biologicalContext?: string;
+  genotypeScope?: string;
 };
 type FactInput = {
   workflowInstanceId: string;
@@ -121,6 +125,12 @@ export async function createResearchProject(input: ProjectInput) {
     programme_id: input.programmeId || null,
     disease_investigation_id: input.diseaseInvestigationId || null,
     status: "active",
+    metadata: {
+      research_domain: input.domainKey || "other_biological",
+      population_context: input.populationContext?.trim() || null,
+      biological_context: input.biologicalContext?.trim() || null,
+      genotype_scope: input.genotypeScope?.trim() || null,
+    },
   }).select("*").single();
   if (error) return { ok: false as const, message: "Could not create the research project. Check your organisation role and linked records." };
   revalidatePath("/research-projects");
