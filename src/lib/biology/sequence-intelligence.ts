@@ -67,15 +67,54 @@ export function alignSequences(queryInput: string, referenceInput: string, molec
   };
 }
 
-export type WorkflowInput = { organismGroup: string; sequence?: string; referenceSequence?: string; molecule?: "dna" | "protein"; strain?: string | null; isolate?: string | null };
+export type WorkflowInput = { organismGroup: string; sequence?: string; referenceSequence?: string; molecule?: "dna" | "protein"; strain?: string | null; isolate?: string | null; metadata?: Record<string, unknown> };
 export function runOrganismWorkflow(input: WorkflowInput) {
-  const supported = ["virus", "bacterium", "archaeon", "fungus", "protozoan", "helminth", "other"];
-  if (!supported.includes(input.organismGroup)) return { status: "blocked" as const, workflowKey: "sequence-reference-comparison", workflowVersion: "1.0.0", outputs: {}, limitations: ["Organism group is not supported by this workflow."] };
-  if (!input.sequence || !input.referenceSequence) return { status: "blocked" as const, workflowKey: "sequence-reference-comparison", workflowVersion: "1.0.0", outputs: {}, limitations: ["Both an observed sequence and an explicitly selected reference sequence are required."] };
+  const group = input.organismGroup;
+  const profiles: Record<string, { key: string; requirements: string[]; methods: string[] }> = {
+    virus: { key: "viral-reference-sequence-assessment", requirements: ["strain or isolate context", "segment designation for segmented viruses"], methods: ["reference accession comparison", "segment-aware interpretation gate"] },
+    bacterium: { key: "bacterial-isolate-sequence-assessment", requirements: ["isolate or strain context", "assembly accession for genome-level claims"], methods: ["reference accession comparison", "isolate metadata gate"] },
+    archaeon: { key: "archaeal-isolate-sequence-assessment", requirements: ["strain or isolate context"], methods: ["reference accession comparison", "archaeal taxonomy context gate"] },
+    fungus: { key: "fungal-strain-sequence-assessment", requirements: ["strain or isolate context", "ploidy when relevant"], methods: ["reference accession comparison", "fungal context gate"] },
+    protozoan: { key: "protozoan-stage-aware-sequence-assessment", requirements: ["strain or isolate context", "life-stage context for stage-specific interpretation"], methods: ["reference accession comparison", "life-stage context gate"] },
+    helminth: { key: "helminth-stage-aware-sequence-assessment", requirements: ["strain or isolate context", "life-stage context for stage-specific interpretation"], methods: ["reference accession comparison", "life-stage context gate"] },
+    other: { key: "general-organism-reference-sequence-assessment", requirements: ["explicit taxon identity review"], methods: ["reference accession comparison", "general identity review gate"] },
+  };
+  const profile = profiles[group];
+  if (!profile) return { status: "blocked" as const, workflowKey: "sequence-reference-comparison", workflowVersion: "1.1.0", outputs: {}, limitations: ["Organism group is not supported by this workflow."] };
+  if (!input.sequence || !input.referenceSequence) return { status: "blocked" as const, workflowKey: profile.key, workflowVersion: "1.1.0", outputs: {}, limitations: ["Both an observed sequence and an explicitly selected reference sequence are required."] };
   try {
     const metrics = alignSequences(input.sequence, input.referenceSequence, input.molecule ?? "dna");
-    return { status: "completed" as const, workflowKey: "sequence-reference-comparison", workflowVersion: "1.0.0", outputs: { ...metrics, strainContextProvided: Boolean(input.strain), isolateContextProvided: Boolean(input.isolate), identityInterpretation: "Pairwise sequence similarity to the supplied reference only; strain/isolate attribution requires curated reference provenance and discriminatory loci." }, limitations: ["Global pairwise alignment is not a phylogenetic inference or taxonomic classifier.", "No strain attribution is made from percent identity alone.", "This bounded implementation is unsuitable for whole genomes and repetitive/structurally rearranged sequences."] };
+    const metadata = input.metadata ?? {};
+    const contextGaps = profile.requirements.filter((requirement) => {
+      if (requirement.includes("strain or isolate")) return !input.strain && !input.isolate;
+      if (requirement.includes("assembly accession")) return !metadata.assemblyAccession;
+      if (requirement.includes("segment designation")) return !metadata.segmentDesignation;
+      if (requirement.includes("life-stage")) return !metadata.lifeStage;
+      if (requirement.includes("ploidy")) return !metadata.ploidy;
+      return false;
+    });
+    return {
+      status: "completed" as const,
+      workflowKey: profile.key,
+      workflowVersion: "1.1.0",
+      outputs: {
+        ...metrics,
+        organismGroup: group,
+        strainContextProvided: Boolean(input.strain),
+        isolateContextProvided: Boolean(input.isolate),
+        contextRequirements: profile.requirements,
+        contextGaps,
+        methodsExecuted: profile.methods,
+        identityInterpretation: "Pairwise sequence similarity to the supplied reference only; strain/isolate attribution requires curated reference provenance and discriminatory loci.",
+      },
+      limitations: [
+        "This workflow performs reference-sequence comparison and organism-context gating; it is not a complete genome annotation, phylogenetic, or strain-classification pipeline.",
+        "Context gaps prevent stage-, segment-, assembly-, or strain-specific interpretation even when the alignment completes.",
+        "No strain attribution is made from percent identity alone.",
+        "This bounded implementation is unsuitable for whole genomes and repetitive or structurally rearranged sequences.",
+      ],
+    };
   } catch (error) {
-    return { status: "failed" as const, workflowKey: "sequence-reference-comparison", workflowVersion: "1.0.0", outputs: {}, limitations: [error instanceof Error ? error.message : "Alignment failed."] };
+    return { status: "failed" as const, workflowKey: profile.key, workflowVersion: "1.1.0", outputs: {}, limitations: [error instanceof Error ? error.message : "Alignment failed."] };
   }
 }
