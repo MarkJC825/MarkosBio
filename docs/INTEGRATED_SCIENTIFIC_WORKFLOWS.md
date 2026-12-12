@@ -35,7 +35,7 @@ Every output should become a programme-linked research artefact with checksum, M
 - Structure-based conformational B-cell prediction (ElliPro/DiscoTope) and validated antigen-processing/immunogenicity adapters remain outstanding.
 
 ## Phase 3 — Docking
-- The existing Railway molecular-informatics service includes an authenticated AutoDock Vina execution endpoint at `/v1/dock`, accepting prepared PDBQT receptor and ligand inputs. The endpoint is live on the existing RDKit/Vina service; no separate Vina service was provisioned.
+- The Railway production environment has a separately provisioned `vina-docking-engine` service exposing the authenticated AutoDock Vina execution endpoint at `/v1/dock`, accepting prepared PDBQT receptor and ligand inputs. The `rdkit-cheminformatics` service remains separate for molecular informatics and ligand preparation.
 - The current web proxy is synchronous and has a short request timeout; it is suitable only for short development runs.
 - Full docking requires validated receptor preparation, ligand protonation/tautomer/stereochemistry handling, conformer generation, PDBQT conversion, binding-site inspection, durable background execution, private output storage and pose review.
 - Open Babel/Meeko/AutoDockTools-compatible preparation should be integrated only with documented preparation decisions and tested reference structures. No automatic preparation should silently choose protonation, missing residues, cofactors or water treatment.
