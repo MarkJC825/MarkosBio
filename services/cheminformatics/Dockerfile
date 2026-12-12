@@ -6,7 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libxrender1 libxext6 libsm6 libexpat1 \
+    && apt-get install -y --no-install-recommends libxrender1 libxext6 libsm6 libexpat1 fpocket \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt ./
