@@ -4,7 +4,7 @@ import { getActiveProgrammePreference } from "@/app/actions/workspace-preference
 import { WorkspaceShell } from "@/components/workspace-modules";
 import { DualTrackTabs } from "@/components/dual-track-tabs";
 import { SectionTabs } from "@/components/section-tabs";
-import { getCandidateDossierData } from "@/app/actions/candidate-dossier";
+import { getCandidateDossierData, getRatifiedCandidateDossierSnapshot } from "@/app/actions/candidate-dossier";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Download, Printer, FileDown, AlertTriangle } from "lucide-react";
@@ -40,7 +40,7 @@ const sourceLink = (compound: Row) => {
 export default function CandidateDossier() {
   const [data, setData] = useState<any>(null), [error, setError] = useState("");
   const [loading, setLoading] = useState(true), [programmeId, setProgrammeId] = useState("all");
-  const [compoundId, setCompoundId] = useState(""), [showObservations, setShowObservations] = useState(false), [showBibliography, setShowBibliography] = useState(false);
+  const [compoundId, setCompoundId] = useState(""), [showObservations, setShowObservations] = useState(false), [showBibliography, setShowBibliography] = useState(false);\n  const [snapshotBusy,setSnapshotBusy]=useState(false),[snapshotMessage,setSnapshotMessage]=useState("");
   const autoPrintStarted = useRef(false);
   useEffect(() => {
     let live = true;
@@ -244,6 +244,33 @@ export default function CandidateDossier() {
   const experimentFor = (id: string) => dossierExperiments.find((e: Row) => e.id === id);
   const targetFor = (id?: string) => targetRegister.find((t: Row) => t.id === id) ?? targets.find((t: Row) => t.id === id);
   const seedFor = (r: Row) => manifestOf(r).seed ?? r.diagnostics?.seed ?? r.fit_parameters?.seed ?? "—";
+  const exportRatifiedSnapshotPdf = async () => {
+    const params=new URLSearchParams(window.location.search);
+    const requestedCandidateId=params.get("candidateId");
+    const candidate=(data?.scientificCandidates??[]).find((item:Row)=>
+      item.id===requestedCandidateId || (!requestedCandidateId && item.source_compound_id===selected?.id));
+    if(!candidate){setSnapshotMessage("No scientific candidate is linked to this compound.");return;}
+    setSnapshotBusy(true);setSnapshotMessage("");
+    try{
+      const result=await getRatifiedCandidateDossierSnapshot(candidate.id);
+      if(!result.ok){setSnapshotMessage(result.message);return;}
+      const snapshot=result.snapshot as Row;
+      const sections=Object.entries(snapshot).filter(([key])=>!["checksum_sha256","stage_gate_decision_id","candidate_id"].includes(key))
+        .map(([key,value])=>({heading:key.replace(/_/g," "),lines:[JSON.stringify(value,null,2)]}));
+      sections.unshift({heading:"Snapshot integrity",lines:[
+        "Candidate ID: "+candidate.id,
+        "Snapshot SHA-256: "+result.checksum,
+        "Artifact ID: "+result.artifact.id,
+        "Snapshot schema: "+String(snapshot.schema_version??"unknown"),
+        "Verified against the persisted immutable snapshot before export."
+      ]});
+      downloadDossierPdf({title:"Ratified Candidate Dossier",subtitle:String(candidate.label??selected?.preferred_name??candidate.id),
+        filename:"ratified-candidate-dossier-"+candidate.id+".pdf",sections});
+      setSnapshotMessage("Verified immutable snapshot exported.");
+    }catch{setSnapshotMessage("Could not export the ratified snapshot.");}
+    finally{setSnapshotBusy(false);}
+  };
+
   const exportDossierPdf = () => {
     const portfolio = !selected;
     const compoundsForPdf: Row[] = portfolio
@@ -357,7 +384,7 @@ export default function CandidateDossier() {
       <section className="dossier-select">
         <label>Programme<select value={programmeId} onChange={e => { setProgrammeId(e.target.value); setCompoundId(""); }}><option value="all">All programmes</option>{programmes.map((p: Row) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label>Candidate compound<select value={selected?.id ?? ""} onChange={e => setCompoundId(e.target.value)}><option value="">Select compound</option>{candidates.map((c: Row) => <option key={c.id} value={c.id}>{c.preferred_name}</option>)}</select></label>
-        <div className="dossier-actions"><button onClick={exportDossierPdf} disabled={loading || !data}><FileDown size={14} /> Download PDF</button><button onClick={exportDossier} disabled={loading || !data}><Download size={14} /> Download dossier data</button><button onClick={() => window.print()} disabled={loading || !data}><Printer size={14} /> Print / Save PDF</button></div>
+        <div className="dossier-actions"><button onClick={exportRatifiedSnapshotPdf} disabled={loading||!selected||snapshotBusy}><FileDown size={14} /> {snapshotBusy?"Verifying snapshot…":"Download ratified snapshot PDF"}</button><button onClick={exportDossierPdf} disabled={loading || !data}><FileDown size={14} /> Download draft PDF</button><button onClick={exportDossier} disabled={loading || !data}><Download size={14} /> Download dossier data</button><button onClick={() => window.print()} disabled={loading || !data}><Printer size={14} /> Print / Save PDF</button></div>
       </section>
       {!selected ? <section className="dossier-empty">No compound is registered in this programme. <Link href="/compounds">Open compound registry</Link></section> : <>
         <section className="dossier-section dossier-full dossier-profile">
