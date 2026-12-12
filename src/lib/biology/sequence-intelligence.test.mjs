@@ -39,6 +39,25 @@ test("organism-specific workflows expose context gaps without claiming strain id
   assert.ok(malaria.outputs.contextGaps.includes("life-stage context for stage-specific interpretation"));
   assert.match(malaria.outputs.identityInterpretation, /does not independently establish|requires curated/i);
 });
+test("the shared workflow resolves every supported non-viral organism class without class-specific defaults", () => {
+  const cases = [
+    ["archaeon", "archaeal-isolate-sequence-assessment"],
+    ["fungus", "fungal-strain-sequence-assessment"],
+    ["helminth", "helminth-stage-aware-sequence-assessment"],
+  ];
+  for (const [organismGroup, workflowKey] of cases) {
+    const result = runOrganismWorkflow({
+      organismGroup,
+      sequence: "ACGT",
+      referenceSequence: "ACGT",
+      isolate: "reference-isolate",
+      metadata: { lifeStage: "unspecified" },
+    });
+    assert.equal(result.workflowKey, workflowKey);
+    assert.equal(result.status, "completed");
+    assert.match(result.outputs.identityInterpretation, /does not independently establish|requires curated/i);
+  }
+});
 test("oversized sequence is rejected safely", () => {
   assert.throws(() => alignSequences("A".repeat(5001), "A", "dna"), /bounded alignment limit/);
 });
