@@ -159,7 +159,7 @@ export function ResearchProjectsModule() {
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [selectedWorkflowId, setSelectedWorkflowId] = useState("");
   const [showProjectForm, setShowProjectForm] = useState(false);
-  const [form, setForm] = useState({ title: "", objective: "", researchQuestion: "", programmeId: "", diseaseInvestigationId: "" });
+  const [form, setForm] = useState({ title: "", objective: "", researchQuestion: "", programmeId: "", diseaseInvestigationId: "", domainKey: "other_biological" as "human_disease" | "infectious_disease" | "other_biological", populationContext: "", biologicalContext: "", genotypeScope: "" });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [loadMessage, setLoadMessage] = useState("");
@@ -191,7 +191,7 @@ export function ResearchProjectsModule() {
     const result = await createResearchProject(form);
     setBusy(false);
     if (!result.ok) { setNotice(result.message ?? "The operation could not be completed."); return; }
-    setForm({ title: "", objective: "", researchQuestion: "", programmeId: "", diseaseInvestigationId: "" });
+    setForm({ title: "", objective: "", researchQuestion: "", programmeId: "", diseaseInvestigationId: "", domainKey: "other_biological", populationContext: "", biologicalContext: "", genotypeScope: "" });
     setShowProjectForm(false); setSelectedProjectId(result.project.id);
     setNotice("Research project created in Supabase.");
     await refreshWorkspace();
@@ -265,7 +265,11 @@ export function ResearchProjectsModule() {
     {showProjectForm && <section className="workflow-panel">
       <h2>Create a research project</h2>
       <form className="workflow-create-form" onSubmit={createProject}>
-        <label>Project title<input required minLength={2} maxLength={240} value={form.title} onChange={event => setForm({...form,title:event.target.value})} placeholder="e.g. Characterising a disease-relevant target"/></label>
+        <label>Project title<input required minLength={2} maxLength={240} value={form.title} onChange={event => setForm({...form,title:event.target.value})} placeholder="e.g. Renal trajectory in sickle cell disease"/></label>
+        <label>Research domain<select value={form.domainKey} onChange={event => setForm({...form,domainKey:event.target.value as typeof form.domainKey})}><option value="human_disease">Human disease / genetic disorder</option><option value="infectious_disease">Infectious disease / pathogen</option><option value="other_biological">Other biological research</option></select></label>
+        <label>Population context<input value={form.populationContext} onChange={event => setForm({...form,populationContext:event.target.value})} placeholder="e.g. Children and adults with SCD in East Africa"/></label>
+        <label>Biological context<input value={form.biologicalContext} onChange={event => setForm({...form,biologicalContext:event.target.value})} placeholder="e.g. Inherited haemoglobinopathy; HbS polymerisation"/></label>
+        <label>Genotype / subgroup scope<input value={form.genotypeScope} onChange={event => setForm({...form,genotypeScope:event.target.value})} placeholder="e.g. HbSS, HbSC, HbS/β0, HbS/β+; stratify analyses"/></label>
         <label>Research question<input value={form.researchQuestion} onChange={event => setForm({...form,researchQuestion:event.target.value})} placeholder="What do you need to establish?"/></label>
         <label className="wide">Scientific objective<textarea required minLength={2} maxLength={1200} rows={3} value={form.objective} onChange={event => setForm({...form,objective:event.target.value})} placeholder="Describe the intended research outcome and scope."/></label>
         <label>Programme (optional)<select value={form.programmeId} onChange={event => setForm({...form,programmeId:event.target.value})}><option value="">No programme linked</option>{workspace?.programmes.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
