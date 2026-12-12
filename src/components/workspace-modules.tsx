@@ -15,7 +15,7 @@ import { listResearchRecords,createResearchRecord,updateResearchRecord,deleteRes
 import { listAssayObservations } from "@/app/actions/assay-results";
 import { listProtocolRecords } from "@/app/actions/protocol-records";
 import { getOperationalInbox } from "@/app/actions/research-activity";
-import { listProgrammeResearchTracks } from "@/app/actions/programme-research-tracks";
+import { listProgrammeResearchTracks, saveProgrammeResearchTracks } from "@/app/actions/programme-research-tracks";
 import { Atom,BookOpen,Boxes,FlaskConical,FolderKanban,LayoutDashboard,Target,Workflow,ShieldCheck,Plus,Search,ArrowUpRight,Trash2,Download,Upload,ClipboardCheck,FileSpreadsheet,GitBranch,GitCommit,ClipboardList,Users,Building2,CalendarDays,ChartNoAxesCombined,History,Dna } from "lucide-react";
 type WorkspaceNavItem = readonly [string, string, typeof LayoutDashboard];
 const navGroups: { label: string; items: readonly WorkspaceNavItem[] }[] = [
@@ -121,7 +121,19 @@ export function ProgrammeModule(){
   e.preventDefault();if(busy)return;setBusy(true);
   const result=editingId?await updateResearchRecord("programmes",editingId,form):await createResearchRecord("programmes",form);
   if(!result.ok){setNotice(result.message??"The requested operation could not be completed.");setBusy(false);return;}
-  await refresh();closeForm();setNotice(editingId?"Programme details updated successfully.":"Programme saved to the MARKOS BIO research database.");setBusy(false);
+  if(!editingId && result.record && typeof result.record === "object" && "id" in result.record){
+   const newProgrammeId=String((result.record as {id:string}).id);
+   const trackSetup=await saveProgrammeResearchTracks(newProgrammeId,[
+    {trackKey:"small_molecule_discovery",enabled:true,isPrimary:true},
+    {trackKey:"vaccine_immunoinformatics",enabled:true,isPrimary:false},
+    {trackKey:"experimental_validation",enabled:true,isPrimary:false},
+    {trackKey:"literature_research",enabled:true,isPrimary:false},
+   ]);
+   if(!trackSetup.ok){setNotice("Programme created, but default research tracks need attention: "+(trackSetup.message??"track setup failed."));setBusy(false);await refresh();closeForm();return;}
+   await setActiveProgrammePreference(newProgrammeId);
+   window.dispatchEvent(new CustomEvent("markos-active-programme-change",{detail:newProgrammeId}));
+  }
+  await refresh();closeForm();setNotice(editingId?"Programme details updated successfully.":"Programme created. Small-molecule discovery, reverse vaccinology, experimental validation and literature research are enabled, and this programme is now active.");setBusy(false);
  }
  return <WorkspaceShell active="Programmes" dataMode="supabase">
   <div className="workspace-eyebrow">RESEARCH PORTFOLIO</div>
