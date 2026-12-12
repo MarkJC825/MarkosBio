@@ -1,13 +1,15 @@
 "use client";
 import {useCallback,useEffect,useState} from "react";
 import {WorkspaceShell} from "@/components/workspace-modules";
+import {useActiveWorkspace} from "@/components/active-workspace-context";
 
 type Antigen=Record<string,any>;
 type SavedAntigen=Record<string,any>;
 export default function VaccinesPage(){
+ const {activeProgrammeId,hydrated}=useActiveWorkspace();
  const [pathogen,setPathogen]=useState("");
  const [kind,setKind]=useState("virus");
- const [programmeId,setProgrammeId]=useState("");
+ const programmeId=activeProgrammeId;
  const [items,setItems]=useState<Antigen[]>([]);
  const [saved,setSaved]=useState<SavedAntigen[]>([]);
  const [assessmentState,setAssessmentState]=useState<Record<string,any>>({});
@@ -25,6 +27,8 @@ export default function VaccinesPage(){
  },[]);
 
  useEffect(()=>{void loadSaved().catch(e=>setError(e instanceof Error?e.message:"Could not load saved antigens."));},[loadSaved]);
+
+ useEffect(()=>{if(hydrated&&!activeProgrammeId)setError("Select the research programme in the top bar before registering an antigen.");else if(activeProgrammeId)setError(old=>old.includes("Select the research programme")?"":old);},[activeProgrammeId,hydrated]);
 
  useEffect(()=>{
   const pending=saved.filter(record=>{
@@ -56,7 +60,7 @@ export default function VaccinesPage(){
  }
 
  async function register(antigen:Antigen){
-  if(!programmeId.trim()){setError("Enter the programme ID to register this antigen.");return;}
+  if(!programmeId.trim()){setError("Select the research programme in the top bar before registering an antigen.");return;}
   setRegistering(String(antigen.accession));setError("");setNotice("");
   try{
    const response=await fetch("/api/vaccines/discover-antigens",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({...antigen,programmeId,accession:antigen.accession,name:antigen.name,sequence:antigen.sequence,taxonId:antigen.taxonId})});
@@ -90,10 +94,10 @@ export default function VaccinesPage(){
  return <WorkspaceShell active="Vaccine & Immunoinformatics Studio" dataMode="supabase">
   <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
    <header><p className="text-sm font-semibold uppercase tracking-wide text-teal-700">Reverse vaccinology</p><h1 className="text-3xl font-bold">Antigen discovery and prioritisation</h1><p className="mt-2 max-w-3xl text-sm text-gray-600">Retrieve pathogen proteins from UniProtKB, prioritise surface-associated proteins, inspect structural references and generate heuristic B-cell region hypotheses. Similarity analysis is computational evidence, not an immunological safety verdict.</p></header>
-   <section className="grid gap-4 rounded-xl border p-5 md:grid-cols-3">
+   <section className="grid gap-4 rounded-xl border p-5 md:grid-cols-2">
     <label className="space-y-1 text-sm">Pathogen name<input className="w-full rounded border p-2" value={pathogen} onChange={e=>setPathogen(e.target.value)} placeholder="e.g. Plasmodium falciparum"/></label>
     <label className="space-y-1 text-sm">Pathogen type<select className="w-full rounded border p-2" value={kind} onChange={e=>setKind(e.target.value)}><option value="virus">Virus</option><option value="bacterium">Bacterium</option><option value="parasite">Parasite</option><option value="fungus">Fungus</option></select></label>
-    <label className="space-y-1 text-sm">Programme ID for registration<input className="w-full rounded border p-2" value={programmeId} onChange={e=>setProgrammeId(e.target.value)} placeholder="Programme UUID"/></label>
+    <div className="rounded-lg bg-slate-50 p-3 text-sm"><p className="font-semibold text-slate-700">Active research programme</p><p className="mt-1 text-slate-600">{programmeId?"Linked automatically from the top-bar programme selector.":"No programme selected. Choose one in the top bar."}</p></div>
     <div className="md:col-span-3"><button disabled={busy||!pathogen.trim()} onClick={discover} className="rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white disabled:opacity-50">{busy?"Discovering…":"Discover antigen candidates"}</button></div>
    </section>
    {error&&<p role="alert" className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
@@ -105,7 +109,7 @@ export default function VaccinesPage(){
      <p className="text-sm"><b>Structure references:</b> {antigen.pdbStructures?.length||0} PDB · {antigen.alphafoldStructures?.length||0} AlphaFold</p>
      <p className="text-sm"><b>Heuristic B-cell windows:</b> {antigen.bCellEpitopeCandidates?.length||0} · <b>Conservation:</b> pending registration · <b>Human similarity:</b> pending registration · <b>T-cell:</b> not run</p>
      <div className="flex flex-wrap gap-3 text-sm">{(antigen.pdbStructures||[]).slice(0,3).map((p:any)=><a className="text-blue-700 underline" key={p.id} href={"https://www.rcsb.org/structure/"+p.id} target="_blank" rel="noreferrer">PDB {p.id}</a>)}{(antigen.alphafoldStructures||[]).slice(0,2).map((p:any)=><a className="text-blue-700 underline" key={p.id} href={p.url} target="_blank" rel="noreferrer">AlphaFold {p.id}</a>)}</div>
-     <button disabled={Boolean(registering)} onClick={()=>register(antigen)} className="rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50">{registering===String(antigen.accession)?"Registering & assessing…":"Register & assess sequence"}</button>
+     <button disabled={Boolean(registering)||!programmeId} onClick={()=>register(antigen)} className="rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50">{registering===String(antigen.accession)?"Registering & assessing…":"Register & assess sequence"}</button>
     </article>)}
    </section>
    <section className="space-y-4"><div><h2 className="text-xl font-semibold">Saved antigen candidates & sequence assessments</h2><p className="text-sm text-gray-500">Results are scoped to your active organisation. Refresh or wait while NCBI BLAST jobs complete.</p></div>
