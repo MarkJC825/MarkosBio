@@ -94,5 +94,6 @@ The corresponding Supabase migrations are:
 - `20261212224557_idempotent_attempt_scoped_worker_artifacts`
 - `20261212224649_invoker_safe_ratified_dossier_verification`
 - `20261212224745_make_worker_artifact_upsert_index_inferable`
+- `20261212225007_freeze_scientific_job_identity_for_workers`
 
 The live Supabase schema has these migrations applied. At the time of the first post-migration integrity query, there were no workflow-linked job rows in the database, so the transaction and lifecycle path still requires a real authenticated end-to-end acceptance run against a newly created research workflow.
