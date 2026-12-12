@@ -55,11 +55,29 @@ export async function POST(request: Request) {
     }
     const reference = [...ligandAtoms.entries()].filter(([,atoms]) => atoms.length >= 3)
       .sort((a,b) => b[1].length-a[1].length)[0];
-    if (!reference) return NextResponse.json({ error: "The structure has no non-solvent co-crystallised ligand on the target-compatible chain. Automatic pocket placement cannot be justified; docking is blocked rather than guessing a grid centre.", pdb_id: pdbId, selected_chain: chosen.chain, compatibility: chosen.assessment }, { status: 422 });
-    const center = [0,1,2].map(axis => Number((reference[1].reduce((sum,xyz)=>sum+xyz[axis],0)/reference[1].length).toFixed(3)));
+    let center: number[];
+    let pocketProvenance: Record<string, unknown>;
+    if (reference) {
+      center = [0,1,2].map(axis => Number((reference[1].reduce((sum,xyz)=>sum+xyz[axis],0)/reference[1].length).toFixed(3)));
+      pocketProvenance = { method: "co-crystallised ligand centroid", ligand: reference[0], center_angstrom: center, ranking: "experimental ligand coordinates" };
+    } else {
+      const pocketResponse = await fetch(new URL("/v1/detect-pockets", upstream), {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({ pdb_id: pdbId, pdb_text: pdbText, chain: chosen.chain }),
+        cache: "no-store", signal: AbortSignal.timeout(125000)
+      });
+      const pocketResult = await pocketResponse.json();
+      if (!pocketResponse.ok || !Array.isArray(pocketResult.pockets) || !pocketResult.pockets.length)
+        return NextResponse.json({ error: pocketResult.detail || pocketResult.error || "No validated binding pocket could be detected. Docking is blocked.", pdb_id: pdbId, selected_chain: chosen.chain }, { status: 422 });
+      const topPocket = pocketResult.pockets[0];
+      if (!Array.isArray(topPocket.center) || topPocket.center.length !== 3 || !topPocket.center.every(Number.isFinite))
+        return NextResponse.json({ error: "Pocket detector returned invalid coordinates. Docking is blocked." }, { status: 502 });
+      center = topPocket.center;
+      pocketProvenance = { method: "fpocket", version: pocketResult.version, selected_pocket_id: topPocket.pocket_id, pocket_atom_count: topPocket.atom_count, center_angstrom: center, ranking: "fpocket output order", requires_review: true };
+    }
     const prep = await fetch(new URL("/v1/prepare-receptor", upstream), {
       method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ pdb_id: pdbId, pdb_text: pdbText, chain: chosen.chain, reference_ligand: reference[0].split(":")[0] }),
+      body: JSON.stringify({ pdb_id: pdbId, pdb_text: pdbText, chain: chosen.chain, reference_ligand: reference ? reference[0].split(":")[0] : undefined }),
       cache: "no-store", signal: AbortSignal.timeout(100000)
     });
     const prepared = await prep.json();
@@ -74,17 +92,17 @@ export async function POST(request: Request) {
       source: { provider: "RCSB PDB", accession: pdbId, sha256: createHash("sha256").update(pdbText, "utf8").digest("hex") },
       selected_chain: chosen.chain, target_sequence_compatibility: chosen.assessment,
       preparation: { engine: prepared.preparation_engine || "Meeko", atom_count: prepared.atom_count, residue_count: prepared.residue_count },
-      pocket: { method: "co-crystallised ligand centroid", ligand: reference[0], center_angstrom: center, box_size_angstrom: [20,20,20], requires_scientific_review: true },
+      pocket: { ...pocketProvenance, box_size_angstrom: [20,20,20], requires_scientific_review: true },
       receptor_sha256: receptorHash, prepared_at: new Date().toISOString(), warnings: prepared.warnings || []
     };
     const saved = await db.from("targets").update({ prepared_receptor_storage_path: storagePath, prepared_receptor_sha256: receptorHash, prepared_receptor_manifest: manifest }).eq("id", target.id).eq("organisation_id", memberships[0].organisation_id);
     if (saved.error) return NextResponse.json({ error: "Receptor file was stored but target provenance could not be updated: " + saved.error.message }, { status: 502 });
     return NextResponse.json({
       status: "prepared", target_id: target.id, pdb_id: pdbId, chain: chosen.chain,
-      compatibility: chosen.assessment, reference_ligand: reference[0], center, size: [20,20,20],
+      compatibility: chosen.assessment, reference_ligand: reference ? reference[0] : null, center, size: [20,20,20], pocket: pocketProvenance,
       receptor_pdbqt: prepared.receptor_pdbqt, receptor_sha256: receptorHash, storage_path: storagePath, provenance: manifest,
       preparation_engine: prepared.preparation_engine, atom_count: prepared.atom_count, residue_count: prepared.residue_count,
-      warnings: [...(prepared.warnings || []), "The docking grid was centred on the co-crystallised ligand centroid; the 20 Å search box is a default search volume and requires scientific review."]
+      warnings: [...(prepared.warnings || []), "The docking grid uses a 20 Å search box. Pocket selection and grid dimensions require scientific review; fpocket ranking is not proof of ligand binding."]
     });
   } catch {
     return NextResponse.json({ error: "Automatic target receptor preparation timed out or the preparation service was unavailable." }, { status: 504 });
