@@ -79,10 +79,37 @@ export async function createScientificEngineJob(input: {
     }
   }
 
+  if (input.workflowStepId) {
+    const db = context.supabase as any;
+    const { data, error } = await db.rpc("submit_scientific_engine_job_for_workflow", {
+      p_organisation_id: context.organisationId,
+      p_project_id: projectId,
+      p_workflow_step_id: input.workflowStepId,
+      p_programme_id: input.programmeId || null,
+      p_engine_key: input.engineKey,
+      p_input_snapshot: input.inputSnapshot,
+      p_parameters: input.parameters ?? {},
+      p_idempotency_key: input.idempotencyKey || null,
+    });
+    if (error || !Array.isArray(data) || !data[0]) {
+      const message = typeof error?.message === "string" ? error.message : "";
+      if (message.includes("Idempotency key was already used")) {
+        return { ok: false as const, message: "This idempotency key was already used with different scientific inputs." };
+      }
+      if (message.includes("already has an active scientific job")) {
+        return { ok: false as const, message: "This workflow step already has an active scientific job. Reuse that job rather than submitting a duplicate." };
+      }
+      return { ok: false as const, message: "Could not atomically submit and link the scientific job. Check workflow readiness, project ownership and organisation permissions." };
+    }
+    revalidatePath("/scientific-jobs");
+    revalidatePath("/research-projects");
+    return { ok: true as const, job: data[0] };
+  }
+
   const row = {
     organisation_id: context.organisationId,
     project_id: projectId,
-    workflow_step_id: input.workflowStepId || null,
+    workflow_step_id: null,
     programme_id: input.programmeId || null,
     engine_key: input.engineKey,
     status: "queued",
