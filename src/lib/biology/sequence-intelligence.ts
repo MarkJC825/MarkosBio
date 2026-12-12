@@ -42,13 +42,13 @@ export function alignSequences(queryInput: string, referenceInput: string, molec
     else if (up >= left) { dp[k] = up; trace[k] = 1; }
     else { dp[k] = left; trace[k] = 2; }
   }
-  let i = q.length, j = r.length, matches = 0, mismatches = 0, gaps = 0;
+  let i = q.length, j = r.length, matches = 0, mismatches = 0, gaps = 0, queryAligned = 0, referenceAligned = 0;
   const ops: string[] = [];
   while (i || j) {
     const t = trace[i * cols + j];
-    if (i && j && t === 0) { if (q[i - 1] === r[j - 1]) matches++; else mismatches++; ops.push("M"); i--; j--; }
-    else if (i && (!j || t === 1)) { gaps++; ops.push("I"); i--; }
-    else { gaps++; ops.push("D"); j--; }
+    if (i && j && t === 0) { if (q[i - 1] === r[j - 1]) matches++; else mismatches++; queryAligned++; referenceAligned++; ops.push("M"); i--; j--; }
+    else if (i && (!j || t === 1)) { gaps++; queryAligned++; ops.push("I"); i--; }
+    else { gaps++; referenceAligned++; ops.push("D"); j--; }
   }
   const alignedLength = matches + mismatches + gaps;
   const compress = (a: string[]) => {
