@@ -109,11 +109,19 @@ Different organ complications follow partially distinct trajectories and may req
 - Required data: longitudinal kidney, cerebrovascular, retinal, pulmonary and cardiac outcomes with consistent follow-up.
 - Main risks: sparse outcomes, competing risks and site-specific measurement differences.
 
+### H5 — Multidomain renal trajectory hypothesis
+In people living with SCD, a genotype- and age-aware model combining repeated urine albumin-to-creatinine ratio (UACR), kidney function measures (eGFR and/or measured GFR where available), a tubular injury marker (such as A1M or NGAL), and clinical exposures (VOC burden, hydroxyurea, transfusions, blood pressure and nephrotoxic medication exposure) may predict subsequent renal decline or persistent renal abnormality more accurately than a single baseline filtration marker or UACR alone.
+
+- Falsifiable prediction: a prespecified longitudinal model improves external validation performance over a clinical baseline model and repeated UACR/eGFR alone.
+- Required data: repeated renal measures, genotype, age, treatment/exposure history, defined renal endpoints and an independent site or cohort.
+- Main risks: cross-sectional biomarker evidence being mistaken for prediction, age-related hyperfiltration, treatment confounding, missingness, endpoint inconsistency and insufficient events.
+- Current status: plausible and Africa-relevant, but not validated. The available DRC, Ghana and Uganda studies do not establish prospective predictive performance.
+
 ## 7. Prioritisation decision
 
 **No novel therapeutic target or compound is selected at this stage.** The evidence supports prioritising a genotype- and phenotype-aware residual-risk research programme over immediate compound screening.
 
-The strongest near-term computational work is a structured evidence extraction and cohort-data feasibility assessment for H1–H4. H1 and H2 are the leading candidates for deeper assessment because they address the gap between known disease modifiers and heterogeneous clinical outcomes. This is a research-priority decision, not proof that either hypothesis is true.
+The broad H1/H2 residual-risk questions remain important, but the most tractable Africa-centred candidate for the next feasibility cycle is H5 (renal trajectory), because recent DRC, Ghana and Uganda evidence identifies measurable renal phenotypes and a Uganda SPARCo registry platform exists. This is a prioritisation decision, not proof that H5 is true. H5 cannot proceed to model training until longitudinal renal variables, approvals and an independent validation strategy are confirmed.
 
 ## 8. Next computational and research tasks
 
@@ -137,6 +145,10 @@ The strongest near-term computational work is a structured evidence extraction a
 7. FDA. Voluntary withdrawal of Oxbryta (voxelotor), 26 September 2024. https://www.fda.gov/drugs/drug-alerts-and-statements/fda-alerting-patients-and-health-care-professionals-about-voluntary-withdrawal-oxbryta-market-due
 8. WHO. Consolidated guidelines for management of common childhood illness: SCD in children and adolescents (7 May 2026). https://www.who.int/publications/i/item/9789240122666
 9. REACH 2026 infection analysis, Lancet Haematology. DOI: 10.1016/S2352-3026(26)00246-2. https://pubmed.ncbi.nlm.nih.gov/42843398/
+10. Uganda SPARCo registry implementation (2024). https://link.springer.com/article/10.1186/s12911-024-02618-9
+11. Proximal tubulopathy in adult SCD, DRC (2026). https://pubmed.ncbi.nlm.nih.gov/42685378/
+12. NGAL and fibrinogen-to-albumin ratio in Ghanaian SCD (2025). https://pubmed.ncbi.nlm.nih.gov/40883664/
+13. Acute kidney injury in hospitalised children with SCD in Eastern Uganda. https://pubmed.ncbi.nlm.nih.gov/42032523/
 
 ## 10. Limitations of this run
 
