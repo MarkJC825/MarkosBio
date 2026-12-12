@@ -354,52 +354,38 @@ export async function promoteOutbreakTopHits(input:{runId:string;resultIds?:stri
    curve=insertedCurve.data;
   }
   curveIds.push(String(curve.id));
-  const {data:existing,error:existingError}=await c.supabase.from("scientific_candidates").select("id").eq("organisation_id",c.organisationId).eq("target_id",run.target_id).eq("source_compound_id",compound.id).maybeSingle();
-  if(existingError)return {ok:false as const,message:"Simulation saved, but candidate lookup failed for "+compound.preferred_name+"."};
-  let candidateId=existing?.id as string|undefined;
-  if(!candidateId){
-   const {data:candidate,error:candidateError}=await c.supabase.from("scientific_candidates").insert({
-    organisation_id:c.organisationId,created_by:c.user.id,programme_id:run.programme_id,target_id:run.target_id,
-    source_compound_id:compound.id,candidate_type:"small_molecule",candidate_key:compound.inchikey||compound.id,
-    label:compound.preferred_name,prioritisation_method:"outbreak_batch_virtual_screening",
-    prioritisation_explanation:"Prioritised by completed AutoDock Vina screening. Docking is computational evidence only and does not establish experimental potency.",
-    evidence_class:"computational_hypothesis",review_status:"pending",status:"preliminary_hit",docking_affinity_kcal:result.vina_affinity_kcal,
-    source_snapshot:{outbreak_run_id:run.id,batch_screening_result_id:result.id,compound_id:compound.id,inchikey:compound.inchikey,canonical_smiles:compound.canonical_smiles}
-   }).select("id").single();
-   if(candidateError||!candidate)return {ok:false as const,message:"Simulation saved, but candidate registration failed for "+compound.preferred_name+"."};
-   candidateId=candidate.id;
-  }
-  const {data:existingAssessment,error:existingAssessmentError}=await c.supabase.from("candidate_assessments").select("id")
-   .eq("organisation_id",c.organisationId).eq("programme_id",run.programme_id).eq("compound_id",compound.id)
-   .contains("evidence_summary",{result_id:result.id}).maybeSingle();
-  if(existingAssessmentError)return {ok:false as const,message:"Could not check the existing candidate assessment for "+compound.preferred_name+"."};
-  let assessment=existingAssessment;
-  if(!assessment){
-   const insertedAssessment=await c.supabase.from("candidate_assessments").insert({
-    organisation_id:c.organisationId,programme_id:run.programme_id,compound_id:compound.id,assessment_stage:"computational_triage",decision:"more_data_required",
-    rationale:"Virtual-screen docking and a simulated follow-up curve are computational hypotheses only. No experimental binding, potency, selectivity or cytotoxicity has been measured.",
-    evidence_summary:{source:"Outbreak Co-Pilot",run_id:run.id,result_id:result.id,candidate_id:candidateId,vina_affinity_kcal:result.vina_affinity_kcal,
-     qsar_prediction_pic50:result.qsar_prediction_pic50,simulation_provenance:provenanceType,simulation_seed:simulatedRows[0]?.simulation_manifest?.seed,
-     simulation_experiment_id:twinId,dose_response_curve_id:curve.id,fit_parameters:fitParameters},
-    known_liabilities:[],unresolved_questions:["Does the compound bind the target experimentally?","Is activity selective and reproducible?","What are the cytotoxicity and assay-interference profiles?"]
-   }).select("id").single();
-   if(insertedAssessment.error||!insertedAssessment.data)return {ok:false as const,message:"Candidate and curve saved, but evidence assessment failed for "+compound.preferred_name+": "+String(insertedAssessment.error?.message??"")};
-   assessment=insertedAssessment.data;
-  }
-  const {error:linkError}=await c.supabase.from("batch_screening_results").update({promoted_experiment_id:twinId,promoted_candidate_assessment_id:assessment.id}).eq("id",result.id).eq("organisation_id",c.organisationId);
-  if(linkError)return {ok:false as const,message:"Candidate created, but screening-result provenance could not be linked for "+compound.preferred_name+"."};
-  if(!candidateId)return {ok:false as const,message:"Candidate registration did not return an identifier for "+compound.preferred_name+"."};
-  const resolvedCandidateId:string=candidateId;
-  const sourceRef=JSON.stringify({batch_run_id:run.id,batch_result_id:result.id,candidate_id:resolvedCandidateId,source_experiment_id:sourceExperiment.id,experiment_id:twinId,curve_id:curve.id,assessment_id:assessment.id,simulation_provenance:provenanceType,simulation_seed:simulatedRows[0]?.simulation_manifest?.seed});
+  const candidatePayload={
+   organisation_id:c.organisationId,created_by:c.user.id,programme_id:run.programme_id,target_id:run.target_id,
+   source_compound_id:compound.id,candidate_type:"small_molecule",candidate_key:compound.inchikey||compound.id,
+   label:compound.preferred_name,prioritisation_method:"outbreak_batch_virtual_screening",
+   prioritisation_explanation:"Prioritised by completed AutoDock Vina screening. Docking is computational evidence only and does not establish experimental potency.",
+   evidence_class:"computational_hypothesis",review_status:"pending",status:"preliminary_hit",
+   docking_affinity_kcal:result.vina_affinity_kcal,
+   source_snapshot:{outbreak_run_id:run.id,batch_screening_result_id:result.id,compound_id:compound.id,inchikey:compound.inchikey,canonical_smiles:compound.canonical_smiles}
+  };
+  const fitSummary={bottom:fit.bottom,top:fit.top,log10EC50:fit.log10EC50,EC50:fit.ec50,hillSlope:fit.hillSlope,R2:fit.r2,RMSE:fit.rmse,iterations:fit.iterations,converged:fit.converged,log10EC50CiLow:fit.log10EC50CiLow,log10EC50CiHigh:fit.log10EC50CiHigh,EC50CiLow:fit.ec50CiLow,EC50CiHigh:fit.ec50CiHigh,standardErrors:fit.standardErrors};
+  const assessmentPayload={
+   assessment_stage:"computational_triage",decision:"more_data_required",
+   rationale:"Virtual-screen docking and a simulated follow-up curve are computational hypotheses only. No experimental binding, potency, selectivity or cytotoxicity has been measured.",
+   evidence_summary:{source:"Outbreak Co-Pilot",run_id:run.id,result_id:result.id,vina_affinity_kcal:result.vina_affinity_kcal,qsar_prediction_pic50:result.qsar_prediction_pic50,simulation_provenance:provenanceType,simulation_seed:simulatedRows[0]?.simulation_manifest?.seed,simulation_experiment_id:twinId,dose_response_curve_id:curve.id,fit_parameters:fitSummary},
+   known_liabilities:[],unresolved_questions:["Does the compound bind the target experimentally?","Is activity selective and reproducible?","What are the cytotoxicity and assay-interference profiles?"]
+  };
+  const sourceRef=JSON.stringify({batch_run_id:run.id,batch_result_id:result.id,source_experiment_id:sourceExperiment.id,experiment_id:twinId,curve_id:curve.id,simulation_provenance:provenanceType,simulation_seed:simulatedRows[0]?.simulation_manifest?.seed});
   const edges=[
-   {organisation_id:c.organisationId,programme_id:run.programme_id,source_type:"scientific_candidate",source_id:resolvedCandidateId,target_type:"compound",target_id:compound.id,relationship:"derived_from",confidence:"low",rationale:"Candidate promoted from a completed virtual-screen result.",source_reference:sourceRef,created_by:c.user.id},
-   {organisation_id:c.organisationId,programme_id:run.programme_id,source_type:"scientific_candidate",source_id:resolvedCandidateId,target_type:"target",target_id:run.target_id,relationship:"supports",confidence:"low",rationale:"Virtual screening was performed against this biological target.",source_reference:sourceRef,created_by:c.user.id},
-   {organisation_id:c.organisationId,programme_id:run.programme_id,source_type:"scientific_candidate",source_id:resolvedCandidateId,target_type:"experiment",target_id:twinId,relationship:"derived_from",confidence:"low",rationale:"Candidate linked to its sandbox simulation twin and simulated observations.",source_reference:sourceRef,created_by:c.user.id},
-   {organisation_id:c.organisationId,programme_id:run.programme_id,source_type:"scientific_candidate",source_id:resolvedCandidateId,target_type:"dose_response_curve",target_id:curve.id,relationship:"derived_from",confidence:"low",rationale:"Candidate linked to a 4PL curve fitted from simulated observations, not experimental potency.",source_reference:sourceRef,created_by:c.user.id},
-   {organisation_id:c.organisationId,programme_id:run.programme_id,source_type:"screening_workflow",source_id:run.id,target_type:"scientific_candidate",target_id:resolvedCandidateId,relationship:"supports",confidence:"low",rationale:"Completed virtual-screen workflow promoted this scientific candidate.",source_reference:sourceRef,created_by:c.user.id}
+   {organisation_id:c.organisationId,source_type:"scientific_candidate",target_type:"compound",target_id:compound.id,relationship:"derived_from",confidence:"low",rationale:"Candidate promoted from a completed virtual-screen result.",source_reference:sourceRef,created_by:c.user.id},
+   {organisation_id:c.organisationId,source_type:"scientific_candidate",target_type:"target",target_id:run.target_id,relationship:"supports",confidence:"low",rationale:"Virtual screening was performed against this biological target.",source_reference:sourceRef,created_by:c.user.id},
+   {organisation_id:c.organisationId,source_type:"scientific_candidate",target_type:"experiment",target_id:twinId,relationship:"derived_from",confidence:"low",rationale:"Candidate linked to its sandbox simulation twin and simulated observations.",source_reference:sourceRef,created_by:c.user.id},
+   {organisation_id:c.organisationId,source_type:"scientific_candidate",target_type:"dose_response_curve",target_id:curve.id,relationship:"derived_from",confidence:"low",rationale:"Candidate linked to a 4PL curve fitted from simulated observations, not experimental potency.",source_reference:sourceRef,created_by:c.user.id},
+   {organisation_id:c.organisationId,source_type:"screening_workflow",target_id:run.id,relationship:"supports",confidence:"low",rationale:"Completed virtual-screen workflow promoted this scientific candidate.",source_reference:sourceRef,created_by:c.user.id}
   ];
-  const {error:edgeError}=await c.supabase.from("evidence_relationships").upsert(edges,{onConflict:"organisation_id,source_type,source_id,target_type,target_id,relationship"});
-  if(edgeError)return {ok:false as const,message:"Evidence relationship linking failed for "+compound.preferred_name+": "+String(edgeError.message??"")};
+  const {data:promotion,error:promotionError}=await adminDb.rpc("commit_screening_candidate_promotion",{
+   p_organisation_id:c.organisationId,p_run_id:run.id,p_result_id:result.id,
+   p_candidate:candidatePayload,p_assessment:assessmentPayload,p_edges:edges,
+   p_simulation_experiment_id:twinId,p_curve_id:curve.id
+  });
+  if(promotionError||!promotion?.candidate_id||!promotion?.assessment_id)
+   return {ok:false as const,message:"Simulation artifacts were prepared, but the atomic candidate promotion transaction failed for "+compound.preferred_name+": "+String(promotionError?.message??"No promotion identifiers returned.")};
+  const resolvedCandidateId=String(promotion.candidate_id);
   promoted.push(resolvedCandidateId);twinExperimentIds.push(twinId);
  }
  revalidatePath("/experiments");revalidatePath("/assay-results");revalidatePath("/assay-analysis");revalidatePath("/dose-response");revalidatePath("/scientific-candidates");revalidatePath("/candidate-dossier");revalidatePath("/research-reporting");revalidatePath("/evidence-relationships");
