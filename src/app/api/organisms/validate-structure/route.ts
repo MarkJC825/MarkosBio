@@ -26,6 +26,7 @@ type CoordinateAudit = {
   nonPolymerResidues: Array<{ residueName: string; chainId: string; residueId: string }>;
   warnings: string[];
   observedChainSequences: Array<{ chainId: string; sequence: string; residueIds: string[]; unmappedResidues: string[] }>;
+  ligandStateAudit: LigandStateAudit;
 };
 
 const THREE_TO_ONE: Record<string,string> = {ALA:"A",ARG:"R",ASN:"N",ASP:"D",CYS:"C",GLN:"Q",GLU:"E",GLY:"G",HIS:"H",ILE:"I",LEU:"L",LYS:"K",MET:"M",PHE:"F",PRO:"P",SER:"S",THR:"T",TRP:"W",TYR:"Y",VAL:"V",MSE:"M",SEC:"U",PYL:"O"};
@@ -112,6 +113,45 @@ function auditBiologicalAssembly(pdbText: string): AssemblyAudit {
   };
 }
 
+
+type LigandStateAudit = Array<{
+  residueName: string; chainId: string; residueId: string; atomCount: number;
+  meanOccupancy: number | null; alternateLocationAtomCount: number;
+  minimumDistanceToProteinAngstrom: number | null;
+  interpretation: "bound_nonpolymer_candidate" | "possible_cofactor_or_ion" | "water_or_solvent" | "unclassified";
+}>;
+
+function auditLigandState(pdbText: string): LigandStateAudit {
+  const groups = new Map<string,{residueName:string;chainId:string;residueId:string;atoms:Array<{x:number;y:number;z:number;occupancy:number|null;alt:string;element:string}>}>();
+  const protein:Array<{x:number;y:number;z:number}>=[];
+  for(const line of pdbText.split(/\r?\n/)){
+    if(!/^(ATOM  |HETATM)/.test(line)||line.length<54)continue;
+    const record=line.slice(0,6).trim(),residueName=line.slice(17,20).trim(),chainId=line.slice(21,22).trim()||"_",residueId=line.slice(22,27).trim();
+    const x=Number(line.slice(30,38)),y=Number(line.slice(38,46)),z=Number(line.slice(46,54));
+    if(![x,y,z].every(Number.isFinite))continue;
+    const element=(line.slice(76,78).trim()||line.slice(12,16).trim().replace(/[0-9]/g,"").slice(0,1)).toUpperCase();
+    if(element==="H"||element==="D")continue;
+    if(record==="ATOM"){protein.push({x,y,z});continue;}
+    const key=chainId+":"+residueId+":"+residueName;
+    const group=groups.get(key)??{residueName,chainId,residueId,atoms:[]};
+    const occupancyText=line.slice(54,60).trim(),occupancy=occupancyText?Number(occupancyText):null;
+    group.atoms.push({x,y,z,occupancy:occupancy!==null&&Number.isFinite(occupancy)?occupancy:null,alt:line.slice(16,17).trim(),element});
+    groups.set(key,group);
+  }
+  return [...groups.values()].map(group=>{
+    let min=Infinity;
+    for(const atom of group.atoms)for(const p of protein){const d=Math.hypot(atom.x-p.x,atom.y-p.y,atom.z-p.z);if(d<min)min=d;}
+    const water=["HOH","DOD","WAT"].includes(group.residueName);
+    const ion=/^(NA|CL|K|MG|CA|ZN|MN|FE|CU|CO|NI)$/.test(group.residueName);
+    const mean=group.atoms.map(a=>a.occupancy).filter((x):x is number=>x!==null);
+    return {residueName:group.residueName,chainId:group.chainId,residueId:group.residueId,atomCount:group.atoms.length,
+      meanOccupancy:mean.length?mean.reduce((a,b)=>a+b,0)/mean.length:null,
+      alternateLocationAtomCount:group.atoms.filter(a=>a.alt&&a.alt!=="A").length,
+      minimumDistanceToProteinAngstrom:Number.isFinite(min)?Number(min.toFixed(3)):null,
+      interpretation:water?"water_or_solvent" as const:ion?"possible_cofactor_or_ion" as const:group.atoms.length>1&&min<5?"bound_nonpolymer_candidate" as const:"unclassified" as const};
+  });
+}
+
 function auditPdbCoordinates(pdbText: string): CoordinateAudit {
   const atoms = pdbText.split(/\r?\n/).filter((line) => /^(ATOM  |HETATM)/.test(line));
   if (!atoms.length) throw new Error("Downloaded PDB coordinate file contains no ATOM/HETATM records.");
@@ -172,7 +212,7 @@ function auditPdbCoordinates(pdbText: string): CoordinateAudit {
   if (chainAudits.some(x=>x.alternateLocationAtomCount)) warnings.push("Alternate atom locations are present; conformer selection is not inferred.");
   if (chainAudits.some(x=>x.nonFiniteCoordinateCount)) warnings.push("Invalid coordinates or occupancy values were detected.");
   if (!pdbText.includes("END")) warnings.push("PDB file has no END record.");
-  return { coordinateFormat:"PDB", atomRecordCount:atoms.length, chainAudits, observedChainSequences, nonPolymerResidues:[...ligands.values()], warnings };
+  return { coordinateFormat:"PDB", atomRecordCount:atoms.length, chainAudits, observedChainSequences, nonPolymerResidues:[...ligands.values()], ligandStateAudit:auditLigandState(pdbText), warnings };
 }
 
 export async function POST(req:Request){
