@@ -106,7 +106,7 @@ class ScientificWorkerExecutionTests(unittest.TestCase):
         self.assertIn("/attempt-2/result.json", storage_call["url"])
         self.assertIn("on_conflict=source_engine_job_id,storage_path", row_call["url"])
         self.assertIn("resolution=merge-duplicates", row_call["headers"]["Prefer"])
-        row = json.loads(row_call["body"])
+        row = row_call["body"] if isinstance(row_call["body"], dict) else json.loads(row_call["body"])
         self.assertEqual(row["metadata"]["attempt_count"], 2)
         self.assertEqual(artifact["artifact_id"], "artifact-row-2")
         self.assertEqual(len(artifact["checksum_sha256"]), 64)
