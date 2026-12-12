@@ -20,6 +20,7 @@ export function assessDiscriminatoryLoci(loci: LocusObservation[]) {
   const labels = new Set<string>();
   const locusNames = new Set<string>();
   const accessionLabels = new Map<string,string>();
+  let expectedPanelLabels: string[] | null = null;
   const perLocus = loci.map((locus) => {
     const name = locus.locus.trim();
     if (!name || locusNames.has(name.toLowerCase()) || !locus.observedSequence || !Array.isArray(locus.references) || locus.references.length < 2 || locus.references.length > 12) {
@@ -40,6 +41,12 @@ export function assessDiscriminatoryLoci(loci: LocusObservation[]) {
       return { accession, strainLabel: label,
         taxonomyId: reference.taxonomyId ?? null, metrics };
     }).sort((a,b) => b.metrics.identity*b.metrics.queryCoverage-a.metrics.identity*a.metrics.queryCoverage);
+    const panelLabels = [...new Set(references.map(reference => reference.strainLabel))].sort();
+    if (panelLabels.length < 2) throw new Error("Each locus must distinguish at least two reference strain labels.");
+    if (expectedPanelLabels && (panelLabels.length !== expectedPanelLabels.length || panelLabels.some((label,index) => label !== expectedPanelLabels![index]))) {
+      throw new Error("Every locus must use the same curated strain-label panel for cross-locus concordance.");
+    }
+    expectedPanelLabels ??= panelLabels;
     const score = (x: {metrics:AlignmentMetrics}) => x.metrics.identity*x.metrics.queryCoverage;
     const best=references[0], second=references[1];
     const betweenLabelScores = new Map<string,number>();
