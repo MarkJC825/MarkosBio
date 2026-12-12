@@ -52,3 +52,13 @@ test("single-locus attribution is rejected", () => {
     { locus: "one", observedSequence: "ACGT", references: referencePanel.slice(0, 2) }
   ]), /2–20/);
 });
+
+test("cross-locus comparison rejects inconsistent strain-label panels", () => {
+  assert.throws(() => assessDiscriminatoryLoci([
+    { locus: "locus-1", observedSequence: "ACGTACGTACGT", references: referencePanel },
+    { locus: "locus-2", observedSequence: "ACGTACGTACGT", references: [
+      { accession: "REF-A2", strainLabel: "strain-A", sequence: "ACGTACGTACGT" },
+      { accession: "REF-D2", strainLabel: "strain-D", sequence: "TTTTTTTTTTTT" },
+    ] },
+  ]), /same curated strain-label panel/);
+});
