@@ -12,6 +12,8 @@ type CoordinateAudit = {
   chainAudits: Array<{
     chainId: string;
     observedResidueCount: number;
+    incompleteBackboneResidueCount: number;
+    missingBackboneAtomCount: number;
     atomCount: number;
     alternateLocationAtomCount: number;
     meanOccupancy: number | null;
@@ -28,7 +30,7 @@ type CoordinateAudit = {
 function auditPdbCoordinates(pdbText: string): CoordinateAudit {
   const atoms = pdbText.split(/\r?\n/).filter((line) => /^(ATOM  |HETATM)/.test(line));
   if (!atoms.length) throw new Error("Downloaded PDB coordinate file contains no ATOM/HETATM records.");
-  const chains = new Map<string, { residues: Set<string>; atoms: number; alt: number; occupancies: number[]; zero: number; missing: number; invalid: number; coords: [number,number,number][] }>();
+  const chains = new Map<string, { residues: Set<string>; residueAtoms: Map<string, Set<string>>; atoms: number; alt: number; occupancies: number[]; zero: number; missing: number; invalid: number; coords: [number,number,number][] }>();
   const ligands = new Map<string, { residueName: string; chainId: string; residueId: string }>();
   const warnings: string[] = [];
   for (const line of atoms) {
@@ -41,9 +43,9 @@ function auditPdbCoordinates(pdbText: string): CoordinateAudit {
     const residueId = line.slice(22, 27).trim();
     const key = chainId + ":" + residueId;
     const x = Number(line.slice(30, 38).trim()), y = Number(line.slice(38, 46).trim()), z = Number(line.slice(46, 54).trim());
-    const group = chains.get(chainId) ?? { residues: new Set<string>(), atoms: 0, alt: 0, occupancies: [], zero: 0, missing: 0, invalid: 0, coords: [] };
+    const group = chains.get(chainId) ?? { residues: new Set<string>(), residueAtoms: new Map<string, Set<string>>(), atoms: 0, alt: 0, occupancies: [], zero: 0, missing: 0, invalid: 0, coords: [] };
     group.atoms++;
-    if (record === "ATOM") group.residues.add(residueId);
+    if (record === "ATOM") { group.residues.add(residueId); const atomSet = group.residueAtoms.get(residueId) ?? new Set<string>(); atomSet.add(line.slice(12, 16).trim()); group.residueAtoms.set(residueId, atomSet); }
     if (altLoc && altLoc !== "A") group.alt++;
     if (![x,y,z].every(Number.isFinite)) group.invalid++;
     else group.coords.push([x,y,z]);
@@ -63,7 +65,9 @@ function auditPdbCoordinates(pdbText: string): CoordinateAudit {
   const chainAudits = [...chains.entries()].map(([chainId, value]) => {
     const xs=value.coords.map(c=>c[0]),ys=value.coords.map(c=>c[1]),zs=value.coords.map(c=>c[2]);
     return {
-      chainId, observedResidueCount:value.residues.size, atomCount:value.atoms,
+      chainId, observedResidueCount:value.residues.size,
+      incompleteBackboneResidueCount:[...value.residueAtoms.values()].filter(names=>["N","CA","C","O"].some(atom=>!names.has(atom))).length,
+      missingBackboneAtomCount:[...value.residueAtoms.values()].reduce((total,names)=>total+["N","CA","C","O"].filter(atom=>!names.has(atom)).length,0), atomCount:value.atoms,
       alternateLocationAtomCount:value.alt,
       meanOccupancy:value.occupancies.length?value.occupancies.reduce((a,b)=>a+b,0)/value.occupancies.length:null,
       zeroOccupancyAtomCount:value.zero,missingOccupancyAtomCount:value.missing,
@@ -72,6 +76,7 @@ function auditPdbCoordinates(pdbText: string): CoordinateAudit {
       maximumCoordinate:value.coords.length?[Math.max(...xs),Math.max(...ys),Math.max(...zs)] as [number,number,number]:null,
     };
   });
+  if (chainAudits.some(x=>x.incompleteBackboneResidueCount)) warnings.push("Some observed polymer residues lack one or more conventional backbone atoms (N, CA, C, O); terminal chemistry and residue type require expert review.");
   if (chainAudits.some(x=>x.zeroOccupancyAtomCount)) warnings.push("Zero-occupancy atoms are present; they must not be treated as fully occupied coordinates.");
   if (chainAudits.some(x=>x.missingOccupancyAtomCount)) warnings.push("Some atom records omit occupancy values.");
   if (chainAudits.some(x=>x.alternateLocationAtomCount)) warnings.push("Alternate atom locations are present; conformer selection is not inferred.");
