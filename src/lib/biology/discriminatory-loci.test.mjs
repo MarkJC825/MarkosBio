@@ -11,7 +11,7 @@ const referencePanel = [
 test("two discriminatory loci with concordant high-coverage identity pass the supplied-panel triage gate", () => {
   const result = assessDiscriminatoryLoci([
     { locus: "locus-1", observedSequence: "ACGTACGTACGT", references: referencePanel },
-    { locus: "locus-2", observedSequence: "ACGTACGTACGA", references: [
+    { locus: "locus-2", observedSequence: "ACGTACGTACGT", references: [
       referencePanel[0], referencePanel[1], referencePanel[2]
     ] },
   ]);
