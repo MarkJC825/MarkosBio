@@ -29,6 +29,15 @@ export async function POST(req:Request){
   if(updateError)return NextResponse.json({error:"Evidence reviewed but claim status update failed.",detail:updateError.message},{status:500});
   return NextResponse.json({claimId:link.claim_id,status,reviewedEvidenceCount:reviewed.length,interpretation:"Claim status is a summary of reviewed user assessments, not an automated systematic review or independent truth determination."});
  }
+ if(action==="review_history"){
+  const claimId=String(b.claimId??"");
+  if(!claimId)return NextResponse.json({error:"Claim identifier required."},{status:400});
+  const {data:claim,error:claimError}=await (db as any).from("biological_claims").select("id").eq("id",claimId).eq("organisation_id",m.organisation_id).maybeSingle();
+  if(claimError||!claim)return NextResponse.json({error:"Claim not found in this workspace."},{status:404});
+  const {data:history,error}=await (db as any).from("biological_claim_evidence_review_audit").select("*").eq("organisation_id",m.organisation_id).eq("claim_id",claimId).order("reviewed_at",{ascending:false});
+  if(error)return NextResponse.json({error:"Review history could not be loaded.",detail:error.message},{status:500});
+  return NextResponse.json({claimId,history:history??[],immutable:true});
+ }
  if(action==="link_evidence"){
   const claimId=String(b.claimId??""),recordId=String(b.recordId??""),rationale=String(b.rationale??"").trim();
   if(rationale.length<10||rationale.length>4000)return NextResponse.json({error:"Provide a 10–4000 character evidence rationale."},{status:400});
