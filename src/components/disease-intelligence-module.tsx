@@ -39,7 +39,7 @@ type RemoteRecord = {
 };
 
 const initialForm = {
-  name: "", disease: "", pathogen: "", pathogenType: "parasite",
+  name: "", disease: "", pathogen: "", pathogenType: "unknown",
   geographicScope: "", population: "", researchQuestion: "",
   evidenceSummary: "", sourceReferences: "", confidence: "unassessed" as DiseaseInvestigation["confidence"],
   priority: "high" as DiseaseInvestigation["priority"],
@@ -217,7 +217,7 @@ export function DiseaseIntelligenceModule() {
         <label className="workspace-field"><span>Investigation title *</span><input required value={form.name} onChange={e => setForm(p => ({...p,name:e.target.value}))} placeholder="e.g. Regional investigation of emerging respiratory pathogen"/></label>
         <label className="workspace-field"><span>Disease / syndrome *</span><input required value={form.disease} onChange={e => setForm(p => ({...p,disease:e.target.value}))} placeholder="Disease or clinical syndrome"/></label>
         <label className="workspace-field"><span>Pathogen / organism *</span><input required value={form.pathogen} onChange={e => setForm(p => ({...p,pathogen:e.target.value}))} placeholder="Name, species or provisional identifier"/></label>
-        <label className="workspace-field"><span>Pathogen type *</span><select required value={form.pathogenType} onChange={e => setForm(p => ({...p,pathogenType:e.target.value}))}>{[["parasite","Protozoan / parasite"],["virus","Virus"],["bacterium","Bacterium"],["fungus","Fungus"],["unknown","Unknown / not yet classified"],["prion","Prion"],["other","Other"]].map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+        <label className="workspace-field"><span>Pathogen type *</span><select required value={form.pathogenType} onChange={e => setForm(p => ({...p,pathogenType:e.target.value}))}>{[["unknown","Unknown / not yet classified"],["virus","Virus"],["bacterium","Bacterium"],["archaeon","Archaeon"],["protozoan","Protozoan"],["helminth","Helminth"],["fungus","Fungus"],["other","Other (including prions)"]].map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
         <label className="workspace-field wide"><span>Primary research question *</span><textarea required rows={3} value={form.researchQuestion} onChange={e => setForm(p => ({...p,researchQuestion:e.target.value}))} placeholder="What does this investigation seek to understand or discover?"/></label>
         <details className="workspace-optional-context"><summary>Additional context (optional)</summary><div className="workspace-fields"><label className="workspace-field"><span>Geographic scope</span><input value={form.geographicScope} onChange={e => setForm(p => ({...p,geographicScope:e.target.value}))} placeholder="Country, region or multi-country area"/></label>
         <label className="workspace-field"><span>Population of interest</span><input value={form.population} onChange={e => setForm(p => ({...p,population:e.target.value}))} placeholder="Population or risk group under study"/></label>
