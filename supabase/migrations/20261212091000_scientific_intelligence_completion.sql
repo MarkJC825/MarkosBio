@@ -27,6 +27,7 @@ create table if not exists public.biological_claims (
   reviewed_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  unique(id,organisation_id),
   foreign key(organism_context_id,organisation_id) references public.organism_contexts(id,organisation_id) on delete set null (organism_context_id)
 );
 create index if not exists biological_claims_org_status_idx on public.biological_claims(organisation_id,status,created_at desc);
