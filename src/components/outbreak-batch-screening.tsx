@@ -23,7 +23,7 @@ export function OutbreakBatchScreening({targetId,programmeId,pathogenName="",pat
   if(c.length!==3||s.length!==3||!c.every(Number.isFinite)||!s.every(x=>Number.isFinite(x)&&x>=4&&x<=40)){setNotice("Automatic target preparation did not return a valid docking grid.");return}
   setBusy(true);
   try{
-   const r=await fetch("/api/batch-screening",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pathogenName:pathogen,pathogenClass:kind,targetId,programmeId,compounds:molecules,configuration:{center:c,size:s}})});
+   const r=await fetch("/api/batch-screening",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pathogenName:pathogen,pathogenClass:kind,targetId,programmeId,compounds:molecules.map(m=>({preferredName:m.name,canonicalSmiles:m.canonicalSmiles,chemblId:m.chemblId??null,source:m.source})),configuration:{center:c,size:s}})});
    const d=await r.json();if(!r.ok)throw Error(d.error||"Could not create screening run.");
    setRun(d.run);setResults([]);setSelectedHitIds([]);setNotice("Screening run created. Validating the compound library and starting RDKit/Vina automatically…");
    const q=await fetch("/api/batch-screening/"+encodeURIComponent(d.run.id)+"/queue",{method:"POST"});
