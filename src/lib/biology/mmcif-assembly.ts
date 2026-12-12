@@ -139,7 +139,7 @@ export function auditMmcifLigandChemistry(input:string):LigandChemistryAudit{
   if(!comp||!atom||["HOH","DOD","WAT"].includes(comp))continue;
   const group=coord.get(comp)??new Map<string,string>();group.set(atom,element);coord.set(comp,group);
  }
- const result:LigandChemistryAudit[]=[];
+ const result:LigandChemistryAudit=[];
  for(const [componentId,observed] of coord){
   const dict=compAtoms.rows.filter(r=>r["_chem_comp_atom.comp_id"]===componentId);
   const bonds=compBonds.rows.filter(r=>r["_chem_comp_bond.comp_id"]===componentId);
