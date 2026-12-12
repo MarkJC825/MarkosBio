@@ -33,12 +33,11 @@ const wrap = (value: string, limit = 96) => {
   return lines.length ? lines : [""];
 };
 
-export function downloadDossierPdf(input: {
+export function buildDossierPdfBytes(input: {
   title: string;
   subtitle: string;
-  filename: string;
   sections: DossierPdfSection[];
-}) {
+}): Uint8Array {
   const pages: string[][] = [];
   let commands: string[] = [];
   let y = 794;
@@ -101,7 +100,17 @@ export function downloadDossierPdf(input: {
   offsets.slice(1).forEach(offset => { pdf += String(offset).padStart(10, "0") + " 00000 n \n"; });
   pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
 
-  const blob = new Blob([new TextEncoder().encode(pdf)], { type: "application/pdf" });
+  return new TextEncoder().encode(pdf);
+}
+
+export function downloadDossierPdf(input: {
+  title: string;
+  subtitle: string;
+  filename: string;
+  sections: DossierPdfSection[];
+}) {
+  const bytes = buildDossierPdfBytes(input);
+  const blob = new Blob([bytes], { type: "application/pdf" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
