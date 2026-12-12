@@ -31,7 +31,7 @@ async function taxon(id:number){
 export async function POST(req:Request){
  let b:J;try{b=await req.json()}catch{return NextResponse.json({error:"Submit valid JSON."},{status:400})}
  const q=String(b.query??b.organism??"").trim().slice(0,180), chosen=b.taxonomyId?Number(b.taxonomyId):null;
- if(!q&&!(Number.isSafeInteger(chosen)&&chosen>0))return NextResponse.json({error:"Enter a scientific name, synonym or NCBI Taxonomy ID."},{status:400});
+ if(!q&&!(chosen !== null && Number.isSafeInteger(chosen)&&chosen>0))return NextResponse.json({error:"Enter a scientific name, synonym or NCBI Taxonomy ID."},{status:400});
  try{
   let ids:string[]=[];
   if(chosen)ids=[String(chosen)];
