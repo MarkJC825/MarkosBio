@@ -246,6 +246,51 @@ def create_docking_router(auth_dependency: Callable[..., Any]) -> APIRouter:
     ) -> dict[str, Any]:
         return _prepare_receptor_from_pdb(payload)
 
+    @router.post("/v1/detect-pockets")
+    def detect_pockets(
+        payload: ReceptorPreparationRequest,
+        _: None = Depends(auth_dependency),
+    ) -> dict[str, Any]:
+        executable = shutil.which("fpocket")
+        if not executable:
+            raise HTTPException(503, "fpocket is not installed in the chemistry worker image.")
+        lines = payload.pdb_text.splitlines()
+        selected = [line for line in lines if line.startswith("ATOM  ") and len(line) >= 54 and line[21:22].strip() == payload.chain and line[16:17] in (" ", "A") and line[17:20].strip().upper() in STANDARD_AMINO_ACIDS]
+        if len(selected) < 30:
+            raise HTTPException(422, "Selected chain has insufficient standard protein atoms for pocket detection.")
+        try:
+            with tempfile.TemporaryDirectory(prefix="markos-fpocket-") as directory:
+                root = Path(directory)
+                pdb = root / "target.pdb"
+                pdb.write_text("\\n".join(selected + ["END"]) + "\\n", encoding="utf-8")
+                completed = subprocess.run([executable, "-f", str(pdb)], capture_output=True, text=True, timeout=120, check=False)
+                if completed.returncode != 0:
+                    raise HTTPException(422, "fpocket failed: " + (completed.stderr or completed.stdout or "no diagnostic")[-1200:])
+                output = root / "target_out"
+                pocket_dir = output / "pockets"
+                info = output / "target_info.txt"
+                if not pocket_dir.is_dir():
+                    raise HTTPException(422, "fpocket produced no pocket directory.")
+                pockets = []
+                for atom_file in sorted(pocket_dir.glob("pocket*_atm.pdb")):
+                    coords = []
+                    for line in atom_file.read_text(encoding="utf-8", errors="replace").splitlines():
+                        if line.startswith(("ATOM  ", "HETATM")) and len(line) >= 54:
+                            try:
+                                coords.append((float(line[30:38]), float(line[38:46]), float(line[46:54])))
+                            except ValueError:
+                                continue
+                    if len(coords) < 3:
+                        continue
+                    center = [round(sum(p[i] for p in coords) / len(coords), 3) for i in range(3)]
+                    pocket_id = atom_file.stem.replace("pocket", "").replace("_atm", "")
+                    pockets.append({"pocket_id": pocket_id, "center": center, "atom_count": len(coords), "method": "fpocket"})
+                if not pockets:
+                    raise HTTPException(422, "fpocket found no geometrically supported pockets.")
+                return {"status": "detected", "method": "fpocket", "version": "runtime-reported", "pockets": pockets[:10], "selection_policy": "Ranked fpocket pocket IDs; user review is required before docking. Pocket centroid is not proof of ligand binding."}
+        except subprocess.TimeoutExpired:
+            raise HTTPException(504, "fpocket exceeded 120 seconds.") from None
+
     @router.post("/v1/dock")
     def dock(
         payload: DockRequest,
