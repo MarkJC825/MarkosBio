@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { alignSequences, runOrganismWorkflow } from "./sequence-intelligence.ts";
+import { alignSequences, alignLocalProtein, runOrganismWorkflow } from "./sequence-intelligence.ts";
 
 test("exact DNA alignment reports full identity and coverage", () => {
   const x = alignSequences("ACGTACGT", "ACGTACGT");
@@ -41,4 +41,17 @@ test("organism-specific workflows expose context gaps without claiming strain id
 });
 test("oversized sequence is rejected safely", () => {
   assert.throws(() => alignSequences("A".repeat(5001), "A", "dna"), /bounded alignment limit/);
+});
+
+test("local protein alignment maps a target subsequence to construct coordinates", () => {
+  const x = alignLocalProtein("MKWVTFISLL", "GGGMKWVTFISLLAAA");
+  assert.equal(x.identity, 1);
+  assert.equal(x.queryCoverage, 1);
+  assert.equal(x.referenceStart, 4);
+  assert.equal(x.referenceEnd, 13);
+});
+test("local protein alignment reports partial target coverage", () => {
+  const x = alignLocalProtein("MKWVTFISLL", "MKWVAAA");
+  assert.ok(x.queryCoverage < 1);
+  assert.ok(x.queryCoverage > 0);
 });
