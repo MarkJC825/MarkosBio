@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
-import { generateComputationalAssayObservations } from "@/app/actions/assay-results";
+import { generateGeneralizedObservations } from "@/lib/simulation-engine";
 import { fitFourPL } from "@/lib/dose-response";
 
 async function context() {
@@ -232,162 +232,108 @@ export async function promoteOutbreakTopHits(input:{runId:string;resultIds?:stri
  if(!writable.includes(c.role))return {ok:false as const,message:"Your workspace role cannot promote screening hits."};
  const {data:run,error:runError}=await c.supabase.from("batch_screening_runs").select("*").eq("id",input.runId).eq("organisation_id",c.organisationId).maybeSingle();
  if(runError||!run)return {ok:false as const,message:"Outbreak screening run not found in this workspace."};
- if(!run.programme_id)return {ok:false as const,message:"Assign this screening run to a research programme before creating candidate assessments."};
- const selectedIds=[...new Set((input.resultIds??[]).filter((id):id is string=>typeof id==="string"&&id.length>0))];
- if(selectedIds.length>3)return {ok:false as const,message:"Promote no more than three selected hits at once."};
- const baseQuery=c.supabase.from("batch_screening_results")
-  .select("id,compound_id,ordinal,vina_affinity_kcal,evidence_rank,evidence_snapshot,execution_status,promoted_experiment_id,promoted_candidate_assessment_id,qsar_prediction_pic50,qsar_prediction_nm,qsar_uncertainty_sd")
-  .eq("batch_run_id",input.runId).eq("organisation_id",c.organisationId)
-  .eq("execution_status","completed").not("vina_affinity_kcal","is",null).order("vina_affinity_kcal",{ascending:true});
- const {data:results,error:resultsError}=await (selectedIds.length?baseQuery.in("id",selectedIds):baseQuery.limit(3));
- if(resultsError)return {ok:false as const,message:"Could not retrieve completed Outbreak screening results."};
- if(!results?.length)return {ok:false as const,message:"No completed docking hits with recorded affinity are available yet."};
- if(selectedIds.length&&results.length!==selectedIds.length)return {ok:false as const,message:"One or more selected hits are not completed results in this screening run."};
- // Promotion is resumable: existing source assays, simulation twins, observations,
- // curves, candidates and assessments are reloaded idempotently below.
- const compoundIds=results.map((r:any)=>r.compound_id);
- const {data:compounds,error:compoundError}=await c.supabase.from("compounds").select("id,preferred_name,canonical_smiles,inchikey,molecular_formula,molecular_weight").eq("organisation_id",c.organisationId).in("id",compoundIds);
- if(compoundError||!compounds||compounds.length!==results.length)return {ok:false as const,message:"One or more screened compounds are no longer available in this workspace."};
- const byId=new Map<string,any>(compounds.map((x:any)=>[String(x.id),x]));
- const adminUrl=process.env.NEXT_PUBLIC_SUPABASE_URL,serviceKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
- if(!adminUrl||!serviceKey)return {ok:false as const,message:"Secure simulation and dose-response persistence are not configured."};
- const adminDb=createSupabaseClient(adminUrl,serviceKey,{auth:{autoRefreshToken:false,persistSession:false}});
- const concentrations=[0.001,0.003,0.01,0.03,0.1,0.3,1,3,10],plateRows="ABCDEFGH";
- const promoted:string[]=[],sourceExperimentIds:string[]=[],twinExperimentIds:string[]=[],curveIds:string[]=[];
- for(const result of results){
-  const compound=byId.get(String(result.compound_id));
+ if(!run.programme_id)return {ok:false as const,message:"Assign this screening run to a research programme before promotion."};
+ const selected=[...new Set((input.resultIds??[]).filter((x):x is string=>typeof x==="string"&&/^[0-9a-f-]{36}$/i.test(x)))];
+ if(selected.length>3||(input.resultIds??[]).length!==selected.length)return {ok:false as const,message:"Select no more than three valid screening results."};
+ const q=c.supabase.from("batch_screening_results").select("id,compound_id,vina_affinity_kcal,execution_status,qsar_prediction_pic50,qsar_prediction_nm,evidence_snapshot")
+  .eq("batch_run_id",input.runId).eq("organisation_id",c.organisationId).eq("execution_status","completed")
+  .not("vina_affinity_kcal","is",null).order("vina_affinity_kcal",{ascending:true});
+ const {data:results,error:resultsError}=await (selected.length?q.in("id",selected):q.limit(3));
+ if(resultsError||!results?.length)return {ok:false as const,message:"No completed screening hits with recorded docking affinity were found."};
+ if(selected.length&&results.length!==selected.length)return {ok:false as const,message:"One or more selected hits are not completed results in this run."};
+ const {data:compounds,error:compoundError}=await c.supabase.from("compounds")
+  .select("id,preferred_name,canonical_smiles,inchikey,molecular_weight").eq("organisation_id",c.organisationId)
+  .in("id",results.map((r:any)=>r.compound_id));
+ if(compoundError||!compounds||compounds.length!==results.length)return {ok:false as const,message:"One or more screened compounds are unavailable in this workspace."};
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+ if(!url||!key)return {ok:false as const,message:"Secure transactional promotion is not configured."};
+ const db=createSupabaseClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}});
+ const concentrations=[0.001,0.003,0.01,0.03,0.1,0.3,1,3,10],rows="ABCDEFGH";
+ const ids:string[]=[],sources:string[]=[],twins:string[]=[],curves:string[]=[];
+ for(const result of results as any[]){
+  const compound=(compounds as any[]).find(x=>x.id===result.compound_id);
   if(!compound)return {ok:false as const,message:"A screened compound could not be resolved."};
-  const manifestWells:any[]=[];
-  for(let ci=0;ci<concentrations.length;ci++)for(let replicate=1;replicate<=3;replicate++){
-   const index=ci*3+replicate-1,coordinate=plateRows[Math.floor(index/12)]+String(index%12+1);
-   manifestWells.push({well:coordinate,wellCoordinate:coordinate,sampleId:compound.id,compoundId:compound.id,targetId:run.target_id,concentration:concentrations[ci],unit:"µM",replicate,role:"test_sample"});
-  }
-  const {data:existingSource,error:existingSourceError}=await c.supabase.from("experiments").select("id")
-   .eq("organisation_id",c.organisationId).eq("programme_id",run.programme_id)
-   .contains("sample_manifest",{sourceBatchResultId:result.id}).maybeSingle();
-  if(existingSourceError)return {ok:false as const,message:"Could not check for a previous assay design for "+compound.preferred_name+"."};
-  let sourceExperiment=existingSource;
-  if(!sourceExperiment){
-   const inserted=await c.supabase.from("experiments").insert({
-    organisation_id:c.organisationId,programme_id:run.programme_id,target_id:run.target_id,compound_id:compound.id,
-    name:"Batch virtual assay design · "+compound.preferred_name+" · "+new Date().toISOString().slice(0,10),
-    experiment_type:"virtual_assay_design",status:"planned",workspace_mode:"live",biological_system:run.pathogen_name,
-    protocol_name:"Nine-point 4PL computational follow-up design",protocol_version:"1.0",
-    protocol_reference:"Generated from Outbreak Co-Pilot screening run "+run.id,
-    controls:{negative_control:"Not modelled; assay lead must define controls before wet-lab work."},
-    conditions:{design_only:true,concentration_unit:"µM",concentrations_uM:concentrations,assumption:"Simulated scenario, not an experimental protocol."},
-    replicate_design:{format:96,concentrations_uM:concentrations,hit_replicates_per_concentration:3,design_only:true},
-    sample_manifest:{wells:manifestWells,sourceBatchResultId:result.id,sourceBatchRunId:run.id,compoundId:compound.id},
-    quality_control:{status:"not_assessed",note:"Computational scenario only; no wet-lab QC."},
-    instrument_metadata:{simulation:true,source:"Outbreak Co-Pilot",batch_run_id:run.id},
-    limitations:"QSAR-informed or parametric simulated curve only; not experimental potency."
-   }).select("id").single();
-   if(inserted.error||!inserted.data)return {ok:false as const,message:"Could not create the source assay design for "+compound.preferred_name+": "+String(inserted.error?.message??"")};
-   sourceExperiment=inserted.data;
-  }
-  sourceExperimentIds.push(String(sourceExperiment.id));
-  const {data:existingLayout,error:existingLayoutError}=await c.supabase.from("plate_layouts").select("id")
-   .eq("organisation_id",c.organisationId).eq("experiment_id",sourceExperiment.id).eq("workspace_mode","live")
-   .order("layout_version",{ascending:false}).limit(1).maybeSingle();
-  if(existingLayoutError)return {ok:false as const,message:"Could not reload the plate layout for "+compound.preferred_name+"."};
-  let layout=existingLayout;
-  if(!layout){
-   const insertedLayout=await c.supabase.from("plate_layouts").insert({
-    organisation_id:c.organisationId,experiment_id:sourceExperiment.id,programme_id:run.programme_id,
-    plate_format:96,layout_version:1,workspace_mode:"live",created_by:c.user.id,
-    defaults:{design_only:true,source_run_id:run.id,concentration_unit:"µM"},range_rows:[]
-   }).select("id").single();
-   if(insertedLayout.error||!insertedLayout.data)return {ok:false as const,message:"The assay design exists, but its 96-well layout failed for "+compound.preferred_name+": "+String(insertedLayout.error?.message??"")};
-   layout=insertedLayout.data;
-  }
-  const {data:existingWells,error:existingWellsError}=await c.supabase.from("plate_wells").select("well_coordinate")
-   .eq("organisation_id",c.organisationId).eq("plate_layout_id",layout.id);
-  if(existingWellsError)return {ok:false as const,message:"Could not inspect saved well assignments for "+compound.preferred_name+"."};
-  if((existingWells??[]).length===0){
-   const wells:any[]=[];
-   for(let i=0;i<96;i++){
-    const coordinate=plateRows[Math.floor(i/12)]+String(i%12+1),assigned=manifestWells.find(w=>w.wellCoordinate===coordinate);
-    wells.push({organisation_id:c.organisationId,plate_layout_id:layout.id,well_coordinate:coordinate,
-     sample_id:assigned?.sampleId??null,label:assigned?compound.preferred_name:"Unassigned",role:assigned?"test_sample":"blank",
-     replicate_number:assigned?.replicate??1,concentration_numeric:assigned?.concentration??null,
-     concentration_unit:assigned?"µM":null,compound_id:assigned?compound.id:null,target_id:assigned?run.target_id:null,
-     workspace_mode:"live",metadata:{design_only:true,source_batch_result_id:result.id}});
-   }
-   const {error:wellsError}=await c.supabase.from("plate_wells").insert(wells);
-   if(wellsError)return {ok:false as const,message:"The 96-well layout could not be saved for "+compound.preferred_name+": "+String(wellsError.message??"")};
-  }else if(existingWells.length!==96){
-   return {ok:false as const,message:"The existing 96-well design is incomplete ("+existingWells.length+"/96 wells). It was not overwritten; review the plate layout before retrying."};
-  }
-  const qsarNm=Number(result.qsar_prediction_nm),hasQsar=Number.isFinite(qsarNm)&&qsarNm>0;
-  const scenarioPotency=hasQsar?qsarNm/1000:0.1;
-  const provenanceType=hasQsar?"simulated_tier2_qsar" as const:"simulated_tier4_parametric" as const;
-  const simulation=await generateComputationalAssayObservations({
-   experimentId:String(sourceExperiment.id),provenanceType,
-   evidence:hasQsar?[{source:"Outbreak batch QSAR estimate",sourceId:String(result.id),sourceUrl:"",endpoint:"pIC50",value:Number(result.qsar_prediction_pic50),unit:"pIC50",relation:"predicted"}]:[],
-   config:{model:"4pl_hill",direction:"inhibitory",scale:"normalized_0_100",potency:scenarioPotency,potencyKind:"IC50",concentrationUnit:"µM",hillSlope:1,top:100,bottom:0,cvPercent:3,seed:1,endpoint:"% Inhibition",responseUnit:"%"}
+  const seed=Number.parseInt(String(result.id).replace(/-/g,"").slice(0,6),16);
+  const potency=Number(result.qsar_prediction_nm)>0?Number(result.qsar_prediction_nm)/1000:0.1;
+  const provenance=Number(result.qsar_prediction_nm)>0?"simulated_tier2_qsar" as const:"simulated_tier4_parametric" as const;
+  const wells=Array.from({length:96},(_,i)=>{
+   const assigned=i<27,concentration=concentrations[Math.floor(i/3)],replicate=i%3+1;
+   return {well_coordinate:rows[Math.floor(i/12)]+String(i%12+1),sample_id:assigned?compound.id:null,
+    label:assigned?compound.preferred_name:"Unassigned",role:assigned?"test_sample":"blank",
+    concentration_numeric:assigned?concentration:null,concentration_unit:assigned?"µM":null,
+    replicate_number:assigned?replicate:1,metadata:{source_batch_result_id:result.id,design_only:true}};
   });
-  if(!simulation.ok)return {ok:false as const,message:"Simulation failed for "+compound.preferred_name+": "+simulation.message};
-  const simulatedRows=simulation.records as Array<Record<string,any>>;
-  if(simulatedRows.length!==27)return {ok:false as const,message:"Expected 27 simulated test observations for "+compound.preferred_name+"; received "+simulatedRows.length+"."};
-  const points=simulatedRows.map(row=>({concentration:Number(row.concentration_numeric),response:Number(row.value_numeric)}));
-  let fit;
-  try{fit=fitFourPL(points);}catch(error){return {ok:false as const,message:"4PL fit failed for "+compound.preferred_name+": "+(error instanceof Error?error.message:"Numerical fitting error")};}
-  const twinId=String(simulation.experimentId);
-  const fitParameters={bottom:fit.bottom,top:fit.top,log10EC50:fit.log10EC50,EC50:fit.ec50,hillSlope:fit.hillSlope,R2:fit.r2,RMSE:fit.rmse,iterations:fit.iterations,converged:fit.converged,log10EC50CiLow:fit.log10EC50CiLow,log10EC50CiHigh:fit.log10EC50CiHigh,EC50CiLow:fit.ec50CiLow,EC50CiHigh:fit.ec50CiHigh,standardErrors:fit.standardErrors,predicted:fit.predicted,residuals:fit.residuals};
-  const {data:existingCurve,error:existingCurveError}=await adminDb.from("dose_response_curves").select("id")
-   .eq("organisation_id",c.organisationId).eq("experiment_id",twinId).eq("provenance_type",provenanceType).maybeSingle();
-  if(existingCurveError)return {ok:false as const,message:"Could not check for an existing 4PL curve for "+compound.preferred_name+"."};
-  let curve=existingCurve;
-  if(!curve){
-   const insertedCurve=await adminDb.from("dose_response_curves").insert({
-    organisation_id:c.organisationId,programme_id:run.programme_id,experiment_id:twinId,compound_id:compound.id,target_id:run.target_id,
-    concentration_unit:"µM",response_definition:"% Inhibition (%) · "+(hasQsar?"QSAR-informed simulation":"Tier 4 parametric scenario"),
-    observations:points,fit_parameters:fitParameters,diagnostics:{r2:fit.r2,rmse:fit.rmse,iterations:fit.iterations,converged:fit.converged,
-     confidence_interval_method:"local Jacobian covariance approximation; unavailable if singular",scenario_potency_uM:scenarioPotency,
-     scenario_source:hasQsar?"batch QSAR prediction":"explicit default parametric assumption",simulated_observation_count:27,
-     simulation_seed:simulatedRows[0]?.simulation_manifest?.seed,simulation_provenance:provenanceType},
-    is_provisional:!fit.converged||fit.ec50<Math.min(...concentrations)||fit.ec50>Math.max(...concentrations),
-    workspace_mode:"sandbox",source_observation_ids:simulatedRows.map(row=>String(row.id)),
-    provenance_type:provenanceType,created_by:c.user.id
-   }).select("id").single();
-   if(insertedCurve.error||!insertedCurve.data)return {ok:false as const,message:"4PL fitting completed, but the curve could not be persisted for "+compound.preferred_name+": "+String(insertedCurve.error?.message??"unknown error")};
-   curve=insertedCurve.data;
-  }
-  curveIds.push(String(curve.id));
-  const candidatePayload={
-   organisation_id:c.organisationId,created_by:c.user.id,programme_id:run.programme_id,target_id:run.target_id,
-   source_compound_id:compound.id,candidate_type:"small_molecule",candidate_key:compound.inchikey||compound.id,
-   label:compound.preferred_name,prioritisation_method:"outbreak_batch_virtual_screening",
-   prioritisation_explanation:"Prioritised by completed AutoDock Vina screening. Docking is computational evidence only and does not establish experimental potency.",
-   evidence_class:"computational_hypothesis",review_status:"pending",status:"preliminary_hit",
-   docking_affinity_kcal:result.vina_affinity_kcal,
-   source_snapshot:{outbreak_run_id:run.id,batch_screening_result_id:result.id,compound_id:compound.id,inchikey:compound.inchikey,canonical_smiles:compound.canonical_smiles}
+  const config={model:"4pl_hill" as const,direction:"inhibitory" as const,scale:"normalized_0_100" as const,
+   potency,potencyKind:"IC50" as const,concentrationUnit:"µM",hillSlope:1,top:100,bottom:0,
+   cvPercent:3,seed,endpoint:"% Inhibition",responseUnit:"%"};
+  let simulated;
+  try {
+   simulated=generateGeneralizedObservations(wells.slice(0,27).map(w=>({
+    wellCoordinate:w.well_coordinate,sampleId:String(compound.id),concentration:Number(w.concentration_numeric),
+    concentrationUnit:"µM",replicate:w.replicate_number,compoundId:String(compound.id),targetId:String(run.target_id)
+   })),config,provenance);
+  } catch(e) {return {ok:false as const,message:"Simulation failed for "+compound.preferred_name+": "+(e instanceof Error?e.message:"Invalid inputs")};}
+  const observations=simulated.map(o=>({endpoint:"% Inhibition",endpoint_key:"% Inhibition",
+   value_numeric:o.value,unit:"%",concentration_numeric:o.concentration,concentration_unit:o.concentrationUnit,
+   sample_id:o.sampleId,replicate_number:o.replicate,well_coordinate:o.wellCoordinate,
+   provenance_type:provenance,assay_conditions:{computational:true,simulation_twin:true},
+   provenance_metadata:{source:"MARKOS BIO generalized assay simulation engine"},
+   simulation_manifest:o.simulationManifest}));
+  const points=observations.map(o=>({concentration:Number(o.concentration_numeric),response:Number(o.value_numeric)}));
+  let fit:any;try{fit=fitFourPL(points);}catch(e){return {ok:false as const,message:"4PL fitting failed for "+compound.preferred_name+": "+(e instanceof Error?e.message:"Numerical error")};}
+  const fitParameters={bottom:fit.bottom,top:fit.top,log10EC50:fit.log10EC50,EC50:fit.ec50,hillSlope:fit.hillSlope,
+   R2:fit.r2,RMSE:fit.rmse,iterations:fit.iterations,converged:fit.converged,
+   log10EC50CiLow:fit.log10EC50CiLow,log10EC50CiHigh:fit.log10EC50CiHigh,
+   EC50CiLow:fit.ec50CiLow,EC50CiHigh:fit.ec50CiHigh,standardErrors:fit.standardErrors,
+   predicted:fit.predicted,residuals:fit.residuals};
+  const manifest={wells:wells.map(w=>({well:w.well_coordinate,wellCoordinate:w.well_coordinate,
+   sampleId:w.sample_id,compoundId:compound.id,targetId:run.target_id,concentration:w.concentration_numeric,
+   unit:w.concentration_unit,replicate:w.replicate_number,role:w.role})),
+   sourceBatchResultId:result.id,sourceBatchRunId:run.id,compoundId:compound.id};
+  const sourceRef=JSON.stringify({batch_run_id:run.id,batch_result_id:result.id,simulation_seed:seed,provenance});
+  const payload={
+   created_by:c.user.id,wells,observations,provenance_type:provenance,
+   candidate:{organisation_id:c.organisationId,target_id:run.target_id,source_compound_id:compound.id,
+    candidate_type:"small_molecule",candidate_key:compound.inchikey||compound.id,label:compound.preferred_name,
+    prioritisation_method:"outbreak_batch_virtual_screening",
+    prioritisation_explanation:"Docking is computational prioritisation only and does not establish experimental potency.",
+    evidence_class:"computational_hypothesis",review_status:"pending",status:"preliminary_hit",
+    source_snapshot:{batch_run_id:run.id,batch_result_id:result.id,compound_id:compound.id,
+     canonical_smiles:compound.canonical_smiles,inchikey:compound.inchikey,simulation_seed:seed}},
+   assessment:{assessment_stage:"computational_triage",decision:"more_data_required",
+    rationale:"Virtual-screen docking and simulated follow-up curves are computational hypotheses only. No experimental potency or selectivity has been measured.",
+    evidence_summary:{source:"Outbreak Co-Pilot",run_id:run.id,result_id:result.id,
+     vina_affinity_kcal:result.vina_affinity_kcal,qsar_prediction_pic50:result.qsar_prediction_pic50,
+     simulation_provenance:provenance,simulation_seed:seed,fit_parameters:fitParameters},
+    known_liabilities:[],unresolved_questions:["Experimental target binding is unverified.","Selectivity and reproducibility are unverified.","Cytotoxicity and assay interference are unmeasured."]},
+   edges:[
+    {target_type:"compound",target_id:compound.id,relationship:"derived_from",confidence:"low",rationale:"Promoted from completed virtual screening.",source_reference:sourceRef},
+    {target_type:"target",target_id:run.target_id,relationship:"supports",confidence:"low",rationale:"Virtual screen used this target.",source_reference:sourceRef},
+    {target_type:"screening_workflow",target_id:run.id,relationship:"derived_from",confidence:"low",rationale:"Completed screening run provenance.",source_reference:sourceRef}],
+   source_experiment:{name:"Batch virtual assay design · "+compound.preferred_name+" · "+String(result.id).slice(0,8),
+    biological_system:run.pathogen_name,controls:{negative_control:"Not modelled; define before wet-lab work."},
+    conditions:{design_only:true,concentration_unit:"µM",concentrations_uM:concentrations},
+    replicate_design:{format:96,concentrations_uM:concentrations,hit_replicates_per_concentration:3},
+    sample_manifest:manifest},
+   simulation_experiment:{name:"Batch virtual assay design · "+compound.preferred_name+" [In Silico Simulation]",
+    sample_manifest:{...manifest,simulationTwin:true}},
+   curve:{response_definition:"% Inhibition (%) · "+(provenance==="simulated_tier2_qsar"?"QSAR-informed simulation":"Tier 4 parametric scenario"),
+    observations:points,fit_parameters:fitParameters,diagnostics:{r2:fit.r2,rmse:fit.rmse,iterations:fit.iterations,
+     converged:fit.converged,scenario_potency_uM:potency,simulation_seed:seed,simulation_provenance:provenance,
+     simulated_observation_count:27,confidence_interval_method:"local Jacobian covariance approximation"},
+    is_provisional:!fit.converged||fit.ec50<Math.min(...concentrations)||fit.ec50>Math.max(...concentrations)}
   };
-  const fitSummary={bottom:fit.bottom,top:fit.top,log10EC50:fit.log10EC50,EC50:fit.ec50,hillSlope:fit.hillSlope,R2:fit.r2,RMSE:fit.rmse,iterations:fit.iterations,converged:fit.converged,log10EC50CiLow:fit.log10EC50CiLow,log10EC50CiHigh:fit.log10EC50CiHigh,EC50CiLow:fit.ec50CiLow,EC50CiHigh:fit.ec50CiHigh,standardErrors:fit.standardErrors};
-  const assessmentPayload={
-   assessment_stage:"computational_triage",decision:"more_data_required",
-   rationale:"Virtual-screen docking and a simulated follow-up curve are computational hypotheses only. No experimental binding, potency, selectivity or cytotoxicity has been measured.",
-   evidence_summary:{source:"Outbreak Co-Pilot",run_id:run.id,result_id:result.id,vina_affinity_kcal:result.vina_affinity_kcal,qsar_prediction_pic50:result.qsar_prediction_pic50,simulation_provenance:provenanceType,simulation_seed:simulatedRows[0]?.simulation_manifest?.seed,simulation_experiment_id:twinId,dose_response_curve_id:curve.id,fit_parameters:fitSummary},
-   known_liabilities:[],unresolved_questions:["Does the compound bind the target experimentally?","Is activity selective and reproducible?","What are the cytotoxicity and assay-interference profiles?"]
-  };
-  const sourceRef=JSON.stringify({batch_run_id:run.id,batch_result_id:result.id,source_experiment_id:sourceExperiment.id,experiment_id:twinId,curve_id:curve.id,simulation_provenance:provenanceType,simulation_seed:simulatedRows[0]?.simulation_manifest?.seed});
-  const edges=[
-   {organisation_id:c.organisationId,source_type:"scientific_candidate",target_type:"compound",target_id:compound.id,relationship:"derived_from",confidence:"low",rationale:"Candidate promoted from a completed virtual-screen result.",source_reference:sourceRef,created_by:c.user.id},
-   {organisation_id:c.organisationId,source_type:"scientific_candidate",target_type:"target",target_id:run.target_id,relationship:"supports",confidence:"low",rationale:"Virtual screening was performed against this biological target.",source_reference:sourceRef,created_by:c.user.id},
-   {organisation_id:c.organisationId,source_type:"scientific_candidate",target_type:"experiment",target_id:twinId,relationship:"derived_from",confidence:"low",rationale:"Candidate linked to its sandbox simulation twin and simulated observations.",source_reference:sourceRef,created_by:c.user.id},
-   {organisation_id:c.organisationId,source_type:"scientific_candidate",target_type:"dose_response_curve",target_id:curve.id,relationship:"derived_from",confidence:"low",rationale:"Candidate linked to a 4PL curve fitted from simulated observations, not experimental potency.",source_reference:sourceRef,created_by:c.user.id},
-   {organisation_id:c.organisationId,source_type:"scientific_candidate",target_type:"screening_workflow",target_id:run.id,relationship:"derived_from",confidence:"low",rationale:"Completed virtual-screen workflow promoted this scientific candidate.",source_reference:sourceRef,created_by:c.user.id}
-  ];
-  const {data:promotion,error:promotionError}=await adminDb.rpc("commit_screening_candidate_promotion",{
-   p_organisation_id:c.organisationId,p_run_id:run.id,p_result_id:result.id,
-   p_candidate:candidatePayload,p_assessment:assessmentPayload,p_edges:edges,
-   p_simulation_experiment_id:twinId,p_curve_id:curve.id
-  });
-  if(promotionError||!promotion?.candidate_id||!promotion?.assessment_id)
-   return {ok:false as const,message:"Simulation artifacts were prepared, but the atomic candidate promotion transaction failed for "+compound.preferred_name+": "+String(promotionError?.message??"No promotion identifiers returned.")};
-  const resolvedCandidateId=String(promotion.candidate_id);
-  promoted.push(resolvedCandidateId);twinExperimentIds.push(twinId);
+  const {data:promoted,error}=await db.rpc("commit_screening_candidate_promotion_v2",{
+   p_organisation_id:c.organisationId,p_run_id:run.id,p_result_id:result.id,p_payload:payload});
+  if(error||!promoted?.candidate_id||!promoted?.assessment_id||!promoted?.source_experiment_id||
+    !promoted?.simulation_experiment_id||!promoted?.curve_id)
+   return {ok:false as const,message:"Atomic promotion failed for "+compound.preferred_name+": "+String(error?.message??"Incomplete promotion response.")};
+  ids.push(String(promoted.candidate_id));sources.push(String(promoted.source_experiment_id));
+  twins.push(String(promoted.simulation_experiment_id));curves.push(String(promoted.curve_id));
  }
- revalidatePath("/experiments");revalidatePath("/assay-results");revalidatePath("/assay-analysis");revalidatePath("/dose-response");revalidatePath("/scientific-candidates");revalidatePath("/candidate-dossier");revalidatePath("/research-reporting");revalidatePath("/evidence-relationships");
- return {ok:true as const,sourceExperimentIds,twinExperimentIds,curveIds,candidateIds:promoted,hitCount:results.length,wellCount:96,simulatedObservationCount:results.length*27};
+ revalidatePath("/experiments");revalidatePath("/assay-results");revalidatePath("/assay-analysis");
+ revalidatePath("/dose-response");revalidatePath("/scientific-candidates");revalidatePath("/candidate-dossier");
+ revalidatePath("/research-reporting");revalidatePath("/evidence-relationships");
+ return {ok:true as const,candidateIds:ids,sourceExperimentIds:sources,twinExperimentIds:twins,curveIds:curves,
+  hitCount:results.length,wellCount:96,simulatedObservationCount:results.length*27};
 }
