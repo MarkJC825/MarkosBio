@@ -40,7 +40,8 @@ const sourceLink = (compound: Row) => {
 export default function CandidateDossier() {
   const [data, setData] = useState<any>(null), [error, setError] = useState("");
   const [loading, setLoading] = useState(true), [programmeId, setProgrammeId] = useState("all");
-  const [compoundId, setCompoundId] = useState(""), [showObservations, setShowObservations] = useState(false), [showBibliography, setShowBibliography] = useState(false);\n  const [snapshotBusy,setSnapshotBusy]=useState(false),[snapshotMessage,setSnapshotMessage]=useState("");
+  const [compoundId, setCompoundId] = useState(""), [showObservations, setShowObservations] = useState(false), [showBibliography, setShowBibliography] = useState(false);
+  const [snapshotBusy,setSnapshotBusy]=useState(false),[snapshotMessage,setSnapshotMessage]=useState("");
   const autoPrintStarted = useRef(false);
   useEffect(() => {
     let live = true;
