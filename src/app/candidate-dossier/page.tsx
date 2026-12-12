@@ -59,12 +59,15 @@ export default function CandidateDossier() {
   useEffect(() => {
     if (!data) return;
     const params = new URLSearchParams(window.location.search);
+    const requestedCandidateId = params.get("candidateId");
     const requestedId = params.get("compoundId");
-    if (!requestedId) return;
-    const requested = (data.compounds ?? []).find((item: Row) => item.id === requestedId);
+    const candidate = requestedCandidateId ? (data.scientificCandidates ?? []).find((item: Row) => item.id === requestedCandidateId) : null;
+    const compoundId = candidate?.source_compound_id ?? requestedId;
+    if (!compoundId) return;
+    const requested = (data.compounds ?? []).find((item: Row) => item.id === compoundId);
     if (requested) {
       setProgrammeId(requested.programme_id ?? "all");
-      setCompoundId(requestedId);
+      setCompoundId(compoundId);
     }
   }, [data]);
 
