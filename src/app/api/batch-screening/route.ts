@@ -114,7 +114,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: configurationError }, { status: 400 });
   }
 
-  const { data: memberships, error: membershipError } = await supabase
+  const { data: memberships, error: membershipError } = await (supabase as any)
     .from("organisation_memberships")
     .select("organisation_id,role")
     .eq("user_id", user.id);
@@ -129,7 +129,7 @@ export async function POST(req: Request) {
   }
   const organisationId = eligibleMembership.organisation_id;
 
-  const { data: target, error: targetError } = await supabase
+  const { data: target, error: targetError } = await (supabase as any)
     .from("targets")
     .select("id,preferred_name,organism,uniprot_accession,structure_accession,programme_id")
     .eq("id", targetId)
@@ -144,7 +144,7 @@ export async function POST(req: Request) {
     }, { status: 409 });
   }
 
-  const { data: programme, error: programmeError } = await supabase
+  const { data: programme, error: programmeError } = await (supabase as any)
     .from("programmes")
     .select("id")
     .eq("id", programmeId)
