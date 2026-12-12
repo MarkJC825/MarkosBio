@@ -61,7 +61,8 @@ def store(job, filename, content, mime, artifact_type, label, provenance):
         raise RuntimeError("Artifact is empty or exceeds 50 MB.")
     org = job["organisation_id"]
     programme = job.get("programme_id") or "unassigned"
-    path = "/".join([org, programme, job["id"], filename])
+    attempt = max(1, int(job.get("attempt_count") or 1))
+    path = "/".join([org, programme, job["id"], "attempt-" + str(attempt), filename])
     encoded = urllib.parse.quote(path, safe="/")
     request(BASE + "/storage/v1/object/" + BUCKET + "/" + encoded, "POST", content,
             headers({"Content-Type": mime, "x-upsert": "true"}), 90)
@@ -69,16 +70,16 @@ def store(job, filename, content, mime, artifact_type, label, provenance):
     row = {
         "organisation_id": org, "programme_id": job.get("programme_id"),
         "project_id": job.get("project_id"), "workflow_step_id": job.get("workflow_step_id"),
-        "project_id": job.get("project_id"), "workflow_step_id": job.get("workflow_step_id"),
         "artifact_type": artifact_type, "label": label,
         "description": "Produced by MARKOS BIO scientific worker.",
         "source_engine_job_id": job["id"],
         "storage_path": path, "checksum_sha256": checksum, "mime_type": mime,
         "file_size_bytes": len(content), "provenance": provenance,
-        "metadata": {"worker_id": WORKER, "bucket": BUCKET}
+        "metadata": {"worker_id": WORKER, "bucket": BUCKET, "attempt_count": attempt}
     }
-    created = request(BASE + "/rest/v1/research_artifacts", "POST", row,
-                      headers({"Content-Type": "application/json", "Prefer": "return=representation"}), 30)
+    created = request(BASE + "/rest/v1/research_artifacts?on_conflict=source_engine_job_id,storage_path", "POST", row,
+                      headers({"Content-Type": "application/json",
+                               "Prefer": "resolution=merge-duplicates,return=representation"}), 30)
     records = json.loads(created)
     if not records:
         raise RuntimeError("Artifact row was not returned after upload.")
