@@ -19,31 +19,7 @@ function validateDockingConfiguration(configuration: unknown) {
     return "A docking configuration is required.";
   }
 
-  const value = configuration as {
-    receptorPdbqt?: unknown;
-    center?: unknown;
-    size?: unknown;
-  };
-  if (typeof value.receptorPdbqt !== "string" || value.receptorPdbqt.length > 5_000_000) {
-    return "Prepared receptor PDBQT is missing or exceeds the 5 MB limit.";
-  }
-
-  const atomLines = value.receptorPdbqt
-    .split(/\r?\n/)
-    .filter((line) => /^(ATOM  |HETATM)/.test(line));
-  if (atomLines.length === 0) {
-    return "Prepared receptor PDBQT must contain ATOM or HETATM records.";
-  }
-
-  const validAtoms = atomLines.every((line) => {
-    if (line.length < 54) return false;
-    return [line.slice(30, 38), line.slice(38, 46), line.slice(46, 54)]
-      .every((coordinate) => coordinate.trim() !== "" && Number.isFinite(Number(coordinate)));
-  });
-  if (!validAtoms) {
-    return "One or more receptor atom records contain invalid Cartesian coordinates.";
-  }
-
+  const value = configuration as { center?: unknown; size?: unknown };
   const center = value.center;
   const size = value.size;
   if (
@@ -131,12 +107,15 @@ export async function POST(req: Request) {
 
   const { data: target, error: targetError } = await (supabase as any)
     .from("targets")
-    .select("id,preferred_name,organism,uniprot_accession,structure_accession,programme_id")
+    .select("id,preferred_name,organism,uniprot_accession,structure_accession,programme_id,prepared_receptor_storage_path,prepared_receptor_sha256,prepared_receptor_manifest")
     .eq("id", targetId)
     .eq("organisation_id", organisationId)
     .maybeSingle();
   if (targetError || !target) {
     return NextResponse.json({ error: "Target not found in the active workspace." }, { status: 404 });
+  }
+  if (!target.prepared_receptor_storage_path || !target.prepared_receptor_sha256 || !/^[0-9a-f]{64}$/.test(target.prepared_receptor_sha256)) {
+    return NextResponse.json({ error: "Prepare and persist a validated target receptor before creating a screening run." }, { status: 422 });
   }
   if (target.programme_id && target.programme_id !== programmeId) {
     return NextResponse.json({
@@ -162,9 +141,9 @@ export async function POST(req: Request) {
       pathogen_name: organismName,
       pathogen_class: organismClass,
       status: "queued",
-      configuration: body.configuration,
+      configuration: { center: (body.configuration as any).center, size: (body.configuration as any).size, receptorStoragePath: target.prepared_receptor_storage_path, receptorSha256: target.prepared_receptor_sha256, receptorManifest: target.prepared_receptor_manifest },
       manifest: {
-        target,
+        target: { id: target.id, preferred_name: target.preferred_name, organism: target.organism, structure_accession: target.structure_accession },
         compounds,
         organism: { name: organismName, organismClass },
         createdAt: new Date().toISOString(),
