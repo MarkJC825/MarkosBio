@@ -54,8 +54,6 @@ export function buildDossierPdfBytes(input: {
 
   draw(input.title, 19, true);
   draw(input.subtitle, 9);
-  draw("Generated " + new Date().toISOString(), 8);
-  y -= 8;
 
   for (const section of input.sections) {
     if (y < 105) newPage();
