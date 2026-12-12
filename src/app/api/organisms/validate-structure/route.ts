@@ -25,12 +25,15 @@ type CoordinateAudit = {
   }>;
   nonPolymerResidues: Array<{ residueName: string; chainId: string; residueId: string }>;
   warnings: string[];
+  observedChainSequences: Array<{ chainId: string; sequence: string; residueIds: string[]; unmappedResidues: string[] }>;
 };
+
+const THREE_TO_ONE: Record<string,string> = {ALA:"A",ARG:"R",ASN:"N",ASP:"D",CYS:"C",GLN:"Q",GLU:"E",GLY:"G",HIS:"H",ILE:"I",LEU:"L",LYS:"K",MET:"M",PHE:"F",PRO:"P",SER:"S",THR:"T",TRP:"W",TYR:"Y",VAL:"V",MSE:"M",SEC:"U",PYL:"O"};
 
 function auditPdbCoordinates(pdbText: string): CoordinateAudit {
   const atoms = pdbText.split(/\r?\n/).filter((line) => /^(ATOM  |HETATM)/.test(line));
   if (!atoms.length) throw new Error("Downloaded PDB coordinate file contains no ATOM/HETATM records.");
-  const chains = new Map<string, { residues: Set<string>; residueAtoms: Map<string, Set<string>>; atoms: number; alt: number; occupancies: number[]; zero: number; missing: number; invalid: number; coords: [number,number,number][] }>();
+  const chains = new Map<string, { residues: Set<string>; residueAtoms: Map<string, Set<string>>; residueNames: Map<string,string>; atoms: number; alt: number; occupancies: number[]; zero: number; missing: number; invalid: number; coords: [number,number,number][] }>();
   const ligands = new Map<string, { residueName: string; chainId: string; residueId: string }>();
   const warnings: string[] = [];
   for (const line of atoms) {
@@ -43,9 +46,9 @@ function auditPdbCoordinates(pdbText: string): CoordinateAudit {
     const residueId = line.slice(22, 27).trim();
     const key = chainId + ":" + residueId;
     const x = Number(line.slice(30, 38).trim()), y = Number(line.slice(38, 46).trim()), z = Number(line.slice(46, 54).trim());
-    const group = chains.get(chainId) ?? { residues: new Set<string>(), residueAtoms: new Map<string, Set<string>>(), atoms: 0, alt: 0, occupancies: [], zero: 0, missing: 0, invalid: 0, coords: [] };
+    const group = chains.get(chainId) ?? { residues: new Set<string>(), residueAtoms: new Map<string, Set<string>>(), residueNames: new Map<string,string>(), atoms: 0, alt: 0, occupancies: [], zero: 0, missing: 0, invalid: 0, coords: [] };
     group.atoms++;
-    if (record === "ATOM") { group.residues.add(residueId); const atomSet = group.residueAtoms.get(residueId) ?? new Set<string>(); atomSet.add(line.slice(12, 16).trim()); group.residueAtoms.set(residueId, atomSet); }
+    if (record === "ATOM") { group.residues.add(residueId); const atomSet = group.residueAtoms.get(residueId) ?? new Set<string>(); atomSet.add(line.slice(12, 16).trim()); group.residueAtoms.set(residueId, atomSet); group.residueNames.set(residueId,residueName); }
     if (altLoc && altLoc !== "A") group.alt++;
     if (![x,y,z].every(Number.isFinite)) group.invalid++;
     else group.coords.push([x,y,z]);
@@ -76,13 +79,18 @@ function auditPdbCoordinates(pdbText: string): CoordinateAudit {
       maximumCoordinate:value.coords.length?[Math.max(...xs),Math.max(...ys),Math.max(...zs)] as [number,number,number]:null,
     };
   });
+  const observedChainSequences = [...chains.entries()].map(([chainId,value]) => {
+    const residueIds=[...value.residues];
+    const sequenceParts=residueIds.map(id=>THREE_TO_ONE[value.residueNames.get(id)??""]??"X");
+    return {chainId,sequence:sequenceParts.join(""),residueIds,unmappedResidues:residueIds.filter(id=>!THREE_TO_ONE[value.residueNames.get(id)??""])};
+  });
   if (chainAudits.some(x=>x.incompleteBackboneResidueCount)) warnings.push("Some observed polymer residues lack one or more conventional backbone atoms (N, CA, C, O); terminal chemistry and residue type require expert review.");
   if (chainAudits.some(x=>x.zeroOccupancyAtomCount)) warnings.push("Zero-occupancy atoms are present; they must not be treated as fully occupied coordinates.");
   if (chainAudits.some(x=>x.missingOccupancyAtomCount)) warnings.push("Some atom records omit occupancy values.");
   if (chainAudits.some(x=>x.alternateLocationAtomCount)) warnings.push("Alternate atom locations are present; conformer selection is not inferred.");
   if (chainAudits.some(x=>x.nonFiniteCoordinateCount)) warnings.push("Invalid coordinates or occupancy values were detected.");
   if (!pdbText.includes("END")) warnings.push("PDB file has no END record.");
-  return { coordinateFormat:"PDB", atomRecordCount:atoms.length, chainAudits, nonPolymerResidues:[...ligands.values()], warnings };
+  return { coordinateFormat:"PDB", atomRecordCount:atoms.length, chainAudits, observedChainSequences, nonPolymerResidues:[...ligands.values()], warnings };
 }
 
 export async function POST(req:Request){
@@ -108,7 +116,7 @@ export async function POST(req:Request){
    const entitySequence=String(entity.entity_poly?.pdbx_seq_one_letter_code_can??entity.entity_poly?.pdbx_seq_one_letter_code??"").replace(/[\s;]/g,"").toUpperCase();
    if(!entitySequence)continue;
    let metrics:J;try{metrics=alignLocalProtein(sequence,entitySequence) as unknown as J}catch{continue}
-   chains.push({entityId,entityDescription:entity.rcsb_polymer_entity?.pdbx_description??null,sourceOrganisms:(entity.rcsb_entity_source_organism??[]).map((x:J)=>({scientificName:x.scientific_name??null,taxonomyId:x.ncbi_taxonomy_id??null,sourceType:x.rcsb_gene_name?.value??null})),hostOrganisms:(entity.rcsb_entity_host_organism??[]).map((x:J)=>({scientificName:x.scientific_name??null,taxonomyId:x.ncbi_taxonomy_id??null})),metrics,entitySequenceLength:entitySequence.length,chainIds:entity.rcsb_polymer_entity_container_identifiers?.asym_ids??[]});
+   const asymIds=entity.rcsb_polymer_entity_container_identifiers?.asym_ids??[];\n   const coordinateChainComparisons=asymIds.map((chainId:string)=>{const observed=coordinateAudit.observedChainSequences.find(x=>x.chainId===chainId);if(!observed)return {chainId,coordinateSequenceAvailable:false};let coordinateMetrics:J|null=null;try{coordinateMetrics=alignLocalProtein(entitySequence,observed.sequence) as unknown as J}catch{}return {chainId,coordinateSequenceAvailable:true,observedCoordinateSequenceLength:observed.sequence.length,unmappedResidueIds:observed.unmappedResidues,entityToCoordinateMetrics:coordinateMetrics};});\n   chains.push({entityId,entityDescription:entity.rcsb_polymer_entity?.pdbx_description??null,coordinateChainComparisons,sourceOrganisms:(entity.rcsb_entity_source_organism??[]).map((x:J)=>({scientificName:x.scientific_name??null,taxonomyId:x.ncbi_taxonomy_id??null,sourceType:x.rcsb_gene_name?.value??null})),hostOrganisms:(entity.rcsb_entity_host_organism??[]).map((x:J)=>({scientificName:x.scientific_name??null,taxonomyId:x.ncbi_taxonomy_id??null})),metrics,entitySequenceLength:entitySequence.length,chainIds:entity.rcsb_polymer_entity_container_identifiers?.asym_ids??[]});
   }
   chains.sort((a:J,b:J)=>Number(b.metrics.queryCoverage)-Number(a.metrics.queryCoverage)||Number(b.metrics.identity)-Number(a.metrics.identity));
   let expectedTaxonomyId:number|null=null;if(recordId){const {data:source}=await (db as any).from("external_source_records").select("organism_context_id").eq("id",recordId).eq("organisation_id",m.organisation_id).maybeSingle();if(source?.organism_context_id){const {data:context}=await (db as any).from("organism_contexts").select("organism_taxa(ncbi_taxonomy_id)").eq("id",source.organism_context_id).eq("organisation_id",m.organisation_id).maybeSingle();const tax=Array.isArray(context?.organism_taxa)?context.organism_taxa[0]:context?.organism_taxa;expectedTaxonomyId=Number.isFinite(Number(tax?.ncbi_taxonomy_id))?Number(tax.ncbi_taxonomy_id):null;}}
