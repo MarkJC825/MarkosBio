@@ -119,3 +119,37 @@ export function auditMmcifAssemblyGeometry(input:string,assemblyId?:string):Mmci
  }
  return {...base,generatedChainInstanceCount:instances.length,atomCount:instances.reduce((n,x)=>n+x.atoms.length,0),minimumInterInstanceHeavyAtomDistanceAngstrom:Number.isFinite(min)?Number(min.toFixed(3)):null,interInstanceContactsBelow5Angstrom:contacts,severeClashPairsBelow2Angstrom:clashes,status:instances.length?"audited":"incomplete",limitations:["Assembly geometry uses the selected deposited mmCIF assembly-generation expression and atom_site coordinates.","Proximity counts are screening metrics, not a force-field energy calculation or biological validity determination."]};
 }
+
+export type LigandChemistryAudit = Array<{
+ componentId:string; coordinateAtomCount:number; dictionaryAtomCount:number; dictionaryBondCount:number;
+ missingDictionaryAtoms:string[]; unexpectedCoordinateAtoms:string[]; elementsConsistent:boolean;
+ chemicalFormula:string|null; formalCharge:number|null; bondOrders:string[];
+ status:"chemistry_consistent_with_dictionary"|"incomplete_dictionary_mapping"|"dictionary_unavailable";
+}>;
+export function auditMmcifLigandChemistry(input:string):LigandChemistryAudit{
+ const loops=parseCifLoops(input);
+ const atomSite=loops.find(l=>l.columns.includes("_atom_site.label_comp_id")&&l.columns.includes("_atom_site.label_atom_id"));
+ const compAtoms=loops.find(l=>l.columns.includes("_chem_comp_atom.comp_id")&&l.columns.includes("_chem_comp_atom.atom_id"));
+ const compBonds=loops.find(l=>l.columns.includes("_chem_comp_bond.comp_id")&&l.columns.includes("_chem_comp_bond.atom_id_1"));
+ const chemComp=loops.find(l=>l.columns.includes("_chem_comp.id")&&l.columns.includes("_chem_comp.formula"));
+ if(!atomSite||!compAtoms||!compBonds)return [];
+ const coord=new Map<string,Map<string,string>>();
+ for(const row of atomSite.rows){
+  const comp=row["_atom_site.label_comp_id"],atom=row["_atom_site.label_atom_id"],element=(row["_atom_site.type_symbol"]??"").toUpperCase();
+  if(!comp||!atom||["HOH","DOD","WAT"].includes(comp))continue;
+  const group=coord.get(comp)??new Map<string,string>();group.set(atom,element);coord.set(comp,group);
+ }
+ const result:LigandChemistryAudit[]=[];
+ for(const [componentId,observed] of coord){
+  const dict=compAtoms.rows.filter(r=>r["_chem_comp_atom.comp_id"]===componentId);
+  const bonds=compBonds.rows.filter(r=>r["_chem_comp_bond.comp_id"]===componentId);
+  const expected=new Map(dict.map(r=>[r["_chem_comp_atom.atom_id"],(r["_chem_comp_atom.type_symbol"]??"").toUpperCase()]));
+  const missing=[...expected.keys()].filter(a=>!observed.has(a));
+  const unexpected=[...observed.keys()].filter(a=>!expected.has(a));
+  const elementsConsistent=[...observed].every(([a,e])=>!expected.has(a)||!e||expected.get(a)===e);
+  const metadata=chemComp?.rows.find(r=>r["_chem_comp.id"]===componentId);
+  const charge=metadata?.["_chem_comp.pdbx_formal_charge"];
+  result.push({componentId,coordinateAtomCount:observed.size,dictionaryAtomCount:dict.length,dictionaryBondCount:bonds.length,missingDictionaryAtoms:missing,unexpectedCoordinateAtoms:unexpected,elementsConsistent,chemicalFormula:metadata?.["_chem_comp.formula"]??null,formalCharge:charge&&charge!=="?"?Number(charge):null,bondOrders:[...new Set(bonds.map(r=>r["_chem_comp_bond.value_order"]).filter(Boolean))],status:!dict.length||!bonds.length?"dictionary_unavailable":missing.length||unexpected.length||!elementsConsistent?"incomplete_dictionary_mapping":"chemistry_consistent_with_dictionary"});
+ }
+ return result;
+}
