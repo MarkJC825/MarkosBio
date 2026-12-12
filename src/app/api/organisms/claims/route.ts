@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { deriveClaimEvidenceStatus } from "@/lib/biology/claim-evidence";
 export const runtime="nodejs";
 type J=Record<string,any>;
 export async function POST(req:Request){
@@ -23,8 +24,8 @@ export async function POST(req:Request){
   if(error||!link)return NextResponse.json({error:"Evidence review failed.",detail:error?.message},{status:404});
   const {data:items,error:itemsError}=await (db as any).from("biological_claim_evidence").select("evidence_direction,evidence_strength,reviewer_status").eq("claim_id",link.claim_id).eq("organisation_id",m.organisation_id);
   if(itemsError)return NextResponse.json({error:"Evidence reviewed but claim summary could not be refreshed."},{status:500});
-  const reviewed=(items??[]).filter((x:J)=>x.reviewer_status==="reviewed");const hasSupport=reviewed.some((x:J)=>x.evidence_direction==="supports"),hasContradiction=reviewed.some((x:J)=>x.evidence_direction==="contradicts");
-  const status=hasSupport&&hasContradiction?"mixed":hasSupport?"supported":hasContradiction?"contradicted":"insufficient_evidence";
+  const reviewed=(items??[]).filter((x:J)=>x.reviewer_status==="reviewed");
+  const status=deriveClaimEvidenceStatus(items??[]);
   const {error:updateError}=await (db as any).from("biological_claims").update({status,reviewer_status:"reviewed",reviewed_by:user.id,reviewed_at:new Date().toISOString()}).eq("id",link.claim_id).eq("organisation_id",m.organisation_id);
   if(updateError)return NextResponse.json({error:"Evidence reviewed but claim status update failed.",detail:updateError.message},{status:500});
   return NextResponse.json({claimId:link.claim_id,status,reviewedEvidenceCount:reviewed.length,interpretation:"Claim status is a summary of reviewed user assessments, not an automated systematic review or independent truth determination."});
