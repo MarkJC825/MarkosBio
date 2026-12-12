@@ -59,8 +59,8 @@ export function alignSequences(queryInput: string, referenceInput: string, molec
   };
   return {
     identity: alignedLength ? matches / alignedLength : 0,
-    queryCoverage: q.length ? (q.length - (gaps - (alignedLength - matches - mismatches))) / q.length : 0,
-    referenceCoverage: r.length ? (r.length - (gaps - (alignedLength - matches - mismatches))) / r.length : 0,
+    queryCoverage: q.length ? queryAligned / q.length : 0,
+    referenceCoverage: r.length ? referenceAligned / r.length : 0,
     alignedLength, matches, mismatches, gaps,
     queryStart: 1, queryEnd: q.length, referenceStart: 1, referenceEnd: r.length,
     cigar: compress(ops),
