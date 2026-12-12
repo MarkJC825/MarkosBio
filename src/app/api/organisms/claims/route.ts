@@ -16,6 +16,7 @@ export async function POST(req:Request){
   if(error)return NextResponse.json({error:"Claim creation failed.",detail:error.message},{status:500});return NextResponse.json({claim:row});
  }
  if(action==="review_evidence"){
+  if(!["owner","admin","principal_investigator","reviewer"].includes(m.role))return NextResponse.json({error:"Only an authorised reviewer can assess claim evidence."},{status:403});
   const evidenceId=String(b.evidenceId??""),decision=String(b.decision??"");
   if(!["supports","contradicts","contextual","not_assessed"].includes(decision))return NextResponse.json({error:"Invalid evidence direction."},{status:400});
   const {data:link,error}=await (db as any).from("biological_claim_evidence").update({evidence_direction:decision,evidence_strength:["high","moderate","low","unassessed"].includes(String(b.strength))?String(b.strength):"unassessed",rationale:String(b.rationale??"").trim(),reviewer_status:"reviewed",assessed_by:user.id,assessed_at:new Date().toISOString()}).eq("id",evidenceId).eq("organisation_id",m.organisation_id).select("claim_id").maybeSingle();
