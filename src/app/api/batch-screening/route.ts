@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const ORGANISM_CLASSES = new Set([
   "virus",
@@ -60,7 +61,7 @@ export async function POST(req: Request) {
   const programmeId = typeof body.programmeId === "string" ? body.programmeId : "";
   const organismName = typeof body.pathogenName === "string" ? body.pathogenName.trim() : "";
   const organismClass = typeof body.pathogenClass === "string" ? body.pathogenClass : "";
-  const compounds = Array.isArray(body.compounds) ? body.compounds : [];
+  let compounds = Array.isArray(body.compounds) ? body.compounds as Array<Record<string, unknown>> : [];
 
   if (!targetId || !programmeId || !organismName || !ORGANISM_CLASSES.has(organismClass)) {
     return NextResponse.json({
@@ -71,6 +72,59 @@ export async function POST(req: Request) {
   if (compounds.length < 1 || compounds.length > 100) {
     return NextResponse.json({ error: "Provide between 1 and 100 compounds." }, { status: 400 });
   }
+  // Resolve missing molecular structures server-side before creating any run records.
+  // The browser sends source identifiers and preferred names; the API owns the database handoff.
+  const resolveCompound = async (compound: Record<string, unknown>, index: number) => {
+    const preferredName = typeof compound.preferredName === "string" ? compound.preferredName.trim()
+      : typeof compound.name === "string" ? compound.name.trim() : "";
+    let canonicalSmiles = typeof compound.canonicalSmiles === "string" ? compound.canonicalSmiles.trim()
+      : typeof compound.smiles === "string" ? compound.smiles.trim() : "";
+    const chemblId = typeof compound.chemblId === "string" ? compound.chemblId.trim().toUpperCase() : "";
+    if (!canonicalSmiles && /^CHEMBL\\d+$/.test(chemblId)) {
+      try {
+        const response = await fetch("https://www.ebi.ac.uk/chembl/api/data/molecule/" + encodeURIComponent(chemblId) + ".json", {
+          headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(12000),
+        });
+        if (response.ok) {
+          const record = await response.json();
+          canonicalSmiles = record?.molecule_structures?.canonical_smiles ?? "";
+        }
+      } catch { /* Try PubChem by preferred name below. */ }
+    }
+    if (!canonicalSmiles && preferredName) {
+      try {
+        const response = await fetch("https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/" +
+          encodeURIComponent(preferredName) + "/property/CanonicalSMILES/JSON", {
+          headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(12000),
+        });
+        if (response.ok) {
+          const record = await response.json();
+          canonicalSmiles = record?.PropertyTable?.Properties?.[0]?.CanonicalSMILES ?? "";
+        }
+      } catch { /* Report unresolved compounds without creating partial run records. */ }
+    }
+    return {
+      ...compound,
+      preferredName,
+      name: preferredName,
+      canonicalSmiles: typeof canonicalSmiles === "string" ? canonicalSmiles.trim() : "",
+      chemblId: chemblId || null,
+      source: typeof compound.source === "string" ? compound.source : (chemblId ? "ChEMBL" : "PubChem"),
+      sourceOrdinal: index + 1,
+    };
+  };
+  compounds = await Promise.all(compounds.map(resolveCompound));
+  const unresolvedCompounds = compounds.filter(compound =>
+    typeof compound.preferredName !== "string" || !compound.preferredName ||
+    typeof compound.canonicalSmiles !== "string" || !compound.canonicalSmiles
+  );
+  if (unresolvedCompounds.length) {
+    return NextResponse.json({
+      error: "Some compounds could not be resolved from ChEMBL or PubChem. No screening run or database records were created.",
+      unresolved: unresolvedCompounds.map(compound => compound.preferredName || compound.chemblId || "Unnamed compound"),
+    }, { status: 422 });
+  }
+
   const validCompounds = compounds.every((compound) => {
     if (!compound || typeof compound !== "object") return false;
     const item = compound as Record<string, unknown>;
