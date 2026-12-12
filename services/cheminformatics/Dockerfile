@@ -6,8 +6,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libxrender1 libxext6 libsm6 libexpat1 fpocket \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get install -y --no-install-recommends libxrender1 libxext6 libsm6 libexpat1 git build-essential libnetcdf-dev ca-certificates \
+    && git clone --depth 1 https://github.com/Discngine/fpocket.git /tmp/fpocket \
+    && make -C /tmp/fpocket \
+    && install -m 0755 /tmp/fpocket/bin/fpocket /usr/local/bin/fpocket \
+    && rm -rf /tmp/fpocket /var/lib/apt/lists/*
 
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
