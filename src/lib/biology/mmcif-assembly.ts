@@ -72,3 +72,50 @@ export function readMmcifAssemblies(input:string){
   })).filter(x=>x.assemblyId&&x.asymIds.length&&x.operatorExpression);
   return {operators,generations};
 }
+
+export type MmcifAssemblyGeometry = {
+  format:"mmCIF"; selectedAssemblyId:string|null; availableAssemblyIds:string[];
+  operatorCount:number; generatedChainInstanceCount:number; atomCount:number;
+  minimumInterInstanceHeavyAtomDistanceAngstrom:number|null;
+  interInstanceContactsBelow5Angstrom:number; severeClashPairsBelow2Angstrom:number;
+  status:"audited"|"not_available"|"incomplete"; limitations:string[];
+};
+function compose(a:AssemblyOperator,b:AssemblyOperator):AssemblyOperator{
+ const matrix=Array.from({length:3},(_,i)=>Array.from({length:3},(_,j)=>a.matrix[i].reduce((s,v,k)=>s+v*b.matrix[k][j],0)));
+ const vector=Array.from({length:3},(_,i)=>a.matrix[i].reduce((s,v,k)=>s+v*b.vector[k],a.vector[i]));
+ return {id:a.id+"x"+b.id,matrix,vector};
+}
+export function auditMmcifAssemblyGeometry(input:string,assemblyId?:string):MmcifAssemblyGeometry{
+ const loops=parseCifLoops(input), parsed=readMmcifAssemblies(input);
+ const atomLoop=loops.find(l=>l.columns.some(c=>c.startsWith("_atom_site.")));
+ const available=[...new Set(parsed.generations.map(g=>g.assemblyId))];
+ const generation=parsed.generations.find(g=>g.assemblyId===(assemblyId??available[0]));
+ const base={format:"mmCIF" as const,selectedAssemblyId:generation?.assemblyId??null,availableAssemblyIds:available,operatorCount:parsed.operators.length,generatedChainInstanceCount:0,atomCount:0,minimumInterInstanceHeavyAtomDistanceAngstrom:null,interInstanceContactsBelow5Angstrom:0,severeClashPairsBelow2Angstrom:0};
+ if(!generation||!atomLoop)return {...base,status:"not_available",limitations:["No matching _pdbx_struct_assembly_gen or _atom_site loop was found; no asymmetric-unit fallback was used."]};
+ const get=(r:CifRow,k:string)=>r["_atom_site."+k];
+ const atomRows=atomLoop.rows.map(r=>{
+  const element=(get(r,"type_symbol")??"").toUpperCase(),chain=get(r,"label_asym_id")??"",x=Number(get(r,"Cartn_x")),y=Number(get(r,"Cartn_y")),z=Number(get(r,"Cartn_z"));
+  return {element,chain,x,y,z};
+ }).filter(a=>a.chain&&a.element!=="H"&&a.element!=="D"&&[a.x,a.y,a.z].every(Number.isFinite));
+ const operatorMap=new Map(parsed.operators.map(o=>[o.id,o]));
+ const instances:Array<{id:string;atoms:Array<{x:number;y:number;z:number}>}>=[];
+ for(const ids of expandOperatorExpression(generation.operatorExpression)){
+  let transform:AssemblyOperator={id:"identity",matrix:[[1,0,0],[0,1,0],[0,0,1]],vector:[0,0,0]};
+  let valid=true;
+  for(const id of ids){const op=operatorMap.get(id);if(!op){valid=false;break;}transform=compose(transform,op);}
+  if(!valid)continue;
+  for(const chain of generation.asymIds){
+   const selected=atomRows.filter(a=>a.chain===chain);if(!selected.length)continue;
+   instances.push({id:ids.join("x")+":"+chain,atoms:selected.map(a=>({x:transform.matrix[0].reduce((s,v,k)=>s+v*[a.x,a.y,a.z][k],transform.vector[0]),y:transform.matrix[1].reduce((s,v,k)=>s+v*[a.x,a.y,a.z][k],transform.vector[1]),z:transform.matrix[2].reduce((s,v,k)=>s+v*[a.x,a.y,a.z][k],transform.vector[2])}))});
+  }
+ }
+ const grid=new Map<string,Array<{instance:string;x:number;y:number;z:number}>>();let min=Infinity,contacts=0,clashes=0;
+ for(const instance of instances)for(const atom of instance.atoms){
+  const ix=Math.floor(atom.x/5),iy=Math.floor(atom.y/5),iz=Math.floor(atom.z/5);
+  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(let dz=-1;dz<=1;dz++){
+   for(const other of grid.get((ix+dx)+":"+ (iy+dy)+":"+(iz+dz))??[]){if(other.instance===instance.id)continue;const d=Math.hypot(atom.x-other.x,atom.y-other.y,atom.z-other.z);if(d<min)min=d;if(d<5)contacts++;if(d<2)clashes++;}
+  }
+  const key=ix+":"+iy+":"+iz,items=grid.get(key)??[];items.push({instance:instance.id,...atom});grid.set(key,items);
+ }
+ return {...base,generatedChainInstanceCount:instances.length,atomCount:instances.reduce((n,x)=>n+x.atoms.length,0),minimumInterInstanceHeavyAtomDistanceAngstrom:Number.isFinite(min)?Number(min.toFixed(3)):null,interInstanceContactsBelow5Angstrom:contacts,severeClashPairsBelow2Angstrom:clashes,status:instances.length?"audited":"incomplete",limitations:["Assembly geometry uses the selected deposited mmCIF assembly-generation expression and atom_site coordinates.","Proximity counts are screening metrics, not a force-field energy calculation or biological validity determination."]};
+}
