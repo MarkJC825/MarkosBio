@@ -4,6 +4,81 @@ import { alignLocalProtein } from "@/lib/biology/sequence-intelligence";
 export const runtime="nodejs";export const maxDuration=30;
 type J=Record<string,any>;
 async function get(url:string){const r=await fetch(url,{headers:{accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(12000)});if(!r.ok)throw new Error("RCSB HTTP "+r.status);return r.json() as Promise<J>}
+
+type CoordinateAudit = {
+  coordinateFormat: "PDB";
+  atomRecordCount: number;
+  chainAudits: Array<{
+    chainId: string;
+    observedResidueCount: number;
+    atomCount: number;
+    alternateLocationAtomCount: number;
+    meanOccupancy: number | null;
+    zeroOccupancyAtomCount: number;
+    missingOccupancyAtomCount: number;
+    nonFiniteCoordinateCount: number;
+    minimumCoordinate: [number, number, number] | null;
+    maximumCoordinate: [number, number, number] | null;
+  }>;
+  nonPolymerResidues: Array<{ residueName: string; chainId: string; residueId: string }>;
+  warnings: string[];
+};
+
+function auditPdbCoordinates(pdbText: string): CoordinateAudit {
+  const atoms = pdbText.split(/\r?\n/).filter((line) => /^(ATOM  |HETATM)/.test(line));
+  if (!atoms.length) throw new Error("Downloaded PDB coordinate file contains no ATOM/HETATM records.");
+  const chains = new Map<string, { residues: Set<string>; atoms: number; alt: number; occupancies: number[]; zero: number; missing: number; invalid: number; coords: [number,number,number][] }>();
+  const ligands = new Map<string, { residueName: string; chainId: string; residueId: string }>();
+  const warnings: string[] = [];
+  for (const line of atoms) {
+    if (line.length < 54) { warnings.push("At least one atom record is shorter than the coordinate/occupancy fields."); continue; }
+    const record = line.slice(0, 6).trim();
+    const atomName = line.slice(12, 16).trim();
+    const altLoc = line.slice(16, 17).trim();
+    const residueName = line.slice(17, 20).trim();
+    const chainId = line.slice(21, 22).trim() || "_";
+    const residueId = line.slice(22, 27).trim();
+    const key = chainId + ":" + residueId;
+    const x = Number(line.slice(30, 38).trim()), y = Number(line.slice(38, 46).trim()), z = Number(line.slice(46, 54).trim());
+    const group = chains.get(chainId) ?? { residues: new Set<string>(), atoms: 0, alt: 0, occupancies: [], zero: 0, missing: 0, invalid: 0, coords: [] };
+    group.atoms++;
+    if (record === "ATOM") group.residues.add(residueId);
+    if (altLoc && altLoc !== "A") group.alt++;
+    if (![x,y,z].every(Number.isFinite)) group.invalid++;
+    else group.coords.push([x,y,z]);
+    const occupancyField = line.slice(54, 60).trim();
+    if (!occupancyField) group.missing++;
+    else {
+      const occupancy = Number(occupancyField);
+      if (!Number.isFinite(occupancy) || occupancy < 0 || occupancy > 1.0001) group.invalid++;
+      else { group.occupancies.push(occupancy); if (occupancy === 0) group.zero++; }
+    }
+    chains.set(chainId, group);
+    if (record === "HETATM" && residueName !== "HOH" && residueName !== "DOD" && !/^(NA|CL|K|MG|CA|ZN|MN|FE|CU)$/.test(residueName)) {
+      ligands.set(key, { residueName, chainId, residueId });
+    }
+    void atomName;
+  }
+  const chainAudits = [...chains.entries()].map(([chainId, value]) => {
+    const xs=value.coords.map(c=>c[0]),ys=value.coords.map(c=>c[1]),zs=value.coords.map(c=>c[2]);
+    return {
+      chainId, observedResidueCount:value.residues.size, atomCount:value.atoms,
+      alternateLocationAtomCount:value.alt,
+      meanOccupancy:value.occupancies.length?value.occupancies.reduce((a,b)=>a+b,0)/value.occupancies.length:null,
+      zeroOccupancyAtomCount:value.zero,missingOccupancyAtomCount:value.missing,
+      nonFiniteCoordinateCount:value.invalid,
+      minimumCoordinate:value.coords.length?[Math.min(...xs),Math.min(...ys),Math.min(...zs)] as [number,number,number]:null,
+      maximumCoordinate:value.coords.length?[Math.max(...xs),Math.max(...ys),Math.max(...zs)] as [number,number,number]:null,
+    };
+  });
+  if (chainAudits.some(x=>x.zeroOccupancyAtomCount)) warnings.push("Zero-occupancy atoms are present; they must not be treated as fully occupied coordinates.");
+  if (chainAudits.some(x=>x.missingOccupancyAtomCount)) warnings.push("Some atom records omit occupancy values.");
+  if (chainAudits.some(x=>x.alternateLocationAtomCount)) warnings.push("Alternate atom locations are present; conformer selection is not inferred.");
+  if (chainAudits.some(x=>x.nonFiniteCoordinateCount)) warnings.push("Invalid coordinates or occupancy values were detected.");
+  if (!pdbText.includes("END")) warnings.push("PDB file has no END record.");
+  return { coordinateFormat:"PDB", atomRecordCount:atoms.length, chainAudits, nonPolymerResidues:[...ligands.values()], warnings };
+}
+
 export async function POST(req:Request){
  const db=await createClient();const {data:{user},error:ae}=await db.auth.getUser();if(ae||!user)return NextResponse.json({error:"Authentication required."},{status:401});
  const {data:members,error:me}=await db.from("organisation_memberships").select("organisation_id,role").eq("user_id",user.id);if(me||!members?.length)return NextResponse.json({error:"Workspace membership required."},{status:403});if(members.length!==1)return NextResponse.json({error:"Select one active workspace."},{status:409});
@@ -14,6 +89,11 @@ export async function POST(req:Request){
  if(sequence.length>5000)return NextResponse.json({error:"Target sequence exceeds 5,000 residues."},{status:413});
  try{
   const entry=await get("https://data.rcsb.org/rest/v1/core/entry/"+pdb);
+  const coordinateResponse=await fetch("https://files.rcsb.org/download/"+pdb+".pdb",{cache:"no-store",signal:AbortSignal.timeout(15000)});
+  if(!coordinateResponse.ok)throw new Error("RCSB coordinate file HTTP "+coordinateResponse.status);
+  const coordinateText=await coordinateResponse.text();
+  if(coordinateText.length>30_000_000)throw new Error("Coordinate file exceeds 30 MB audit limit.");
+  const coordinateAudit=auditPdbCoordinates(coordinateText);
   const ids=(entry.rcsb_entry_container_identifiers?.polymer_entity_ids??[]).map(String);
   const chains=[];
   for(const entityId of ids.slice(0,100)){
@@ -25,7 +105,8 @@ export async function POST(req:Request){
   }
   chains.sort((a:J,b:J)=>Number(b.metrics.queryCoverage)-Number(a.metrics.queryCoverage)||Number(b.metrics.identity)-Number(a.metrics.identity));
   let expectedTaxonomyId:number|null=null;if(recordId){const {data:source}=await (db as any).from("external_source_records").select("organism_context_id").eq("id",recordId).eq("organisation_id",m.organisation_id).maybeSingle();if(source?.organism_context_id){const {data:context}=await (db as any).from("organism_contexts").select("organism_taxa(ncbi_taxonomy_id)").eq("id",source.organism_context_id).eq("organisation_id",m.organisation_id).maybeSingle();const tax=Array.isArray(context?.organism_taxa)?context.organism_taxa[0]:context?.organism_taxa;expectedTaxonomyId=Number.isFinite(Number(tax?.ncbi_taxonomy_id))?Number(tax.ncbi_taxonomy_id):null;}}
-  const response={pdbId:pdb,entryTitle:entry.struct?.title??null,experimentalMethods:entry.rcsb_entry_info?.experimental_method??null,resolutionAngstrom:entry.rcsb_entry_info?.resolution_combined??null,expectedTaxonomyId,method:"RCSB polymer-entity sequence retrieval plus bounded Smith-Waterman local protein alignment",chains:chains.map((c:J)=>({...c,sourceTaxonomyMatch:expectedTaxonomyId===null?null:c.sourceOrganisms.some((o:J)=>Number(o.taxonomyId)===expectedTaxonomyId)})),limitations:["Polymer entities may contain engineered constructs, tags, mutations, unresolved regions or chimeric sequence.","Entity source-organism metadata is not proof that the observed chain is the exact isolate/strain entered by the user.","Resolution and experimental method are reported when supplied by RCSB, but coordinate-level validation, occupancy, missing atoms, biological assembly, ligand state and docking suitability are not assessed.","No chain-level result is returned when RCSB provides no polymer sequence."]};
+  const response={pdbId:pdb,entryTitle:entry.struct?.title??null,experimentalMethods:entry.rcsb_entry_info?.experimental_method??null,resolutionAngstrom:entry.rcsb_entry_info?.resolution_combined??null,biologicalAssemblyCount:entry.rcsb_entry_info?.assembly_count??null,coordinateAudit,expectedTaxonomyId,method:"RCSB polymer-entity sequence retrieval plus bounded Smith-Waterman local protein alignment",chains:chains.map((c:J)=>({...c,sourceTaxonomyMatch:expectedTaxonomyId===null?null:c.sourceOrganisms.some((o:J)=>Number(o.taxonomyId)===expectedTaxonomyId)})),limitations:["Polymer entities may contain engineered constructs, tags, mutations, unresolved regions or chimeric sequence.","Entity source-organism metadata is not proof that the observed chain is the exact isolate/strain entered by the user.","Coordinate audit parses deposited PDB atom records, observed residues per chain, alternate locations, occupancy fields, coordinate validity, non-polymer residues and assembly count; it does not prove completeness against the full construct sequence or validate biological assembly geometry.",
+   "Docking suitability remains a separate decision requiring preparation, protonation, cofactor/ligand selection, pocket definition and target-specific validation.","No chain-level result is returned when RCSB provides no polymer sequence."]};
   if(recordId){const {data:source,error:sourceError}=await (db as any).from("external_source_records").select("id").eq("id",recordId).eq("organisation_id",m.organisation_id).maybeSingle();if(sourceError||!source)return NextResponse.json({error:"Structure source record not found in this workspace."},{status:404});const {error:reportError}=await (db as any).from("biological_validation_reports").insert({organisation_id:m.organisation_id,external_source_record_id:recordId,validator_id:"markos-structure-chain-validator",validator_version:"1.0.0",check_id:"pdb_polymer_entity_sequence_alignment",status:chains.length?"warning":"not_assessed",method:response.method,inputs:{pdbId:pdb,targetSequenceLength:sequence.length},result:response,limitations:response.limitations,source_references:[{name:"RCSB PDB",url:"https://www.rcsb.org/structure/"+pdb}],created_by:user.id});if(reportError)return NextResponse.json({error:"Structure validation completed but report persistence failed.",detail:reportError.message,response},{status:500});}
   return NextResponse.json(response);
  }catch(e){return NextResponse.json({error:"Structure chain validation failed.",detail:e instanceof Error?e.message:"Unknown RCSB error"},{status:502})}
