@@ -19,10 +19,14 @@ export async function POST(_request:Request,{params}:{params:Promise<{runId:stri
  if(runError||!run)return NextResponse.json({error:"Outbreak screening run not found."},{status:404});
  if(run.execution_batch_id)return NextResponse.json({error:"This run has already been handed to the Vina queue.",execution_batch_id:run.execution_batch_id},{status:409});
  const config=run.configuration||{},manifest=run.manifest||{};
- const receptor=config.receptorPdbqt||config.receptor_pdbqt;
  const center=config.center,size=config.size;
- if(typeof receptor!=="string"||!receptor.trim()||!Array.isArray(center)||!Array.isArray(size)||center.length!==3||size.length!==3||!center.every(Number.isFinite)||!size.every((n:number)=>Number.isFinite(n)&&n>0&&n<=40))
-  return NextResponse.json({error:"Configure a prepared receptor PDBQT plus finite grid centre and positive grid dimensions (maximum 40 Å) in the run configuration before queueing."},{status:422});
+ if(!config.receptorStoragePath||!/^[0-9a-f]{64}$/.test(String(config.receptorSha256||""))||!Array.isArray(center)||!Array.isArray(size)||center.length!==3||size.length!==3||!center.every(Number.isFinite)||!size.every((n:number)=>Number.isFinite(n)&&n>=4&&n<=40))
+  return NextResponse.json({error:"A persisted, checksum-verified target receptor and valid docking grid are required. Re-run automatic target preparation."},{status:422});
+ const stored=await db.storage.from("scientific-artifacts").download(config.receptorStoragePath);
+ if(stored.error||!stored.data)return NextResponse.json({error:"Persisted target receptor could not be retrieved from private scientific storage."},{status:502});
+ const receptor=await stored.data.text();
+ if(createHash("sha256").update(receptor,"utf8").digest("hex")!==config.receptorSha256)return NextResponse.json({error:"Prepared receptor SHA-256 verification failed. Docking is blocked."},{status:409});
+ if(!/^\\s*(?:ATOM  |HETATM)/m.test(receptor))return NextResponse.json({error:"Persisted receptor contains no PDBQT atom records."},{status:422});
  const sources=(Array.isArray(manifest.compounds)?manifest.compounds:[]) as Array<string|SourceCompound>;
  if(!sources.length||sources.length>100)return NextResponse.json({error:"Run manifest must contain 1–100 compounds."},{status:422});
  const chemistryUrl=process.env.CHEMISTRY_SERVICE_URL?.replace(/\/$/,""),chemistryToken=process.env.CHEMISTRY_SERVICE_TOKEN;
