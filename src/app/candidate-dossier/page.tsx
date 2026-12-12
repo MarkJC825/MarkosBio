@@ -219,6 +219,8 @@ export default function CandidateDossier() {
   const bibliography = [...bibliographyByIdentity.values()];
   const stageGates: Row[] = scoped("stageGateDecisions").filter((gate: Row) => gate.submitted_version_reference?.compoundId === selected?.id).sort((a: Row, b: Row) =>
     new Date(b.decided_at ?? b.created_at ?? 0).getTime() - new Date(a.decided_at ?? a.created_at ?? 0).getTime());
+  const candidateAssessments: Row[] = scoped("assessments").filter((assessment: Row) =>
+    assessment.compound_id === selected?.id || batchResults.some((result: Row) => result.id === assessment.evidence_summary?.result_id));
   const latestGate = stageGates[0];
   const gateDecisionRecorded = Boolean(latestGate && latestGate.status !== "pending");
   const gateOutcome = latestGate?.gate_outcome ?? (latestGate?.status === "approved" ? "Approved" : latestGate?.status === "held" ? "Held" : latestGate?.status === "rejected" ? "Rejected" : null);
@@ -276,6 +278,10 @@ export default function CandidateDossier() {
       { heading: "5. Evidence synthesis & stage-gate governance", lines: [
         ...lines(portfolio ? (data?.relationships ?? []) : relationships, (r: Row) =>
           [r.relationship, r.source_type + " -> " + r.target_type, "Confidence: " + (r.confidence ?? "—"), "Rationale: " + (r.rationale ?? "Not supplied")].join(" | ")),
+        ...lines(portfolio ? (data?.assessments ?? []) : candidateAssessments, (a: Row) =>
+          ["Candidate assessment", "Stage: " + (a.assessment_stage ?? "—"), "Decision: " + (a.decision ?? "—"),
+           "Rationale: " + (a.rationale ?? "Not supplied"), "Screening result: " + (a.evidence_summary?.result_id ?? "—"),
+           "Simulation provenance: " + (a.evidence_summary?.simulation_provenance ?? "Not recorded")].join(" | ")),
         ...(portfolio ? (data?.stageGateDecisions ?? []) : stageGates).map((g: Row) =>
           ["## Stage-gate: " + (g.gate_outcome ?? g.status ?? "Decision"), "Stage: " + (g.from_stage ?? "—") + " -> " + (g.to_stage ?? "—"),
            "Decision rationale: " + (g.decision_rationale ?? "Not supplied"), "Conditions: " + (g.conditions ?? "None recorded"),
@@ -320,6 +326,7 @@ export default function CandidateDossier() {
       curves: selected ? curves : data?.doseResponseCurves ?? [],
       dockingRuns: selected ? screening : data?.screening ?? [],
       relationships: selected ? [...relationships, ...biologicalTargetLinks] : data?.relationships ?? [],
+      candidateAssessments: selected ? candidateAssessments : data?.assessments ?? [],
       bibliography: selected ? bibliography : data?.literatureSources ?? [],
       latestStageGate: selected ? latestGate : data?.stageGateDecisions ?? [],
       limitations: ["Simulated observations are not wet-lab measurements.", "Docking scores are model-dependent and do not establish binding affinity.",
@@ -401,6 +408,8 @@ export default function CandidateDossier() {
         <section className="dossier-section dossier-full"><small>SECTION 5 · EVIDENCE SYNTHESIS & STAGE-GATE GOVERNANCE</small><h3>Recorded evidence relationships</h3>
           {relationships.length ? relationships.map((r: Row) => <article key={r.id}><b>{r.relationship}</b><span>{r.source_type} → {r.target_type} · Confidence: {r.confidence ?? "Not assigned"}</span><p>{r.rationale ?? "No relationship rationale supplied."}</p></article>)
             : <p>No explicit Supports, Derived from or Contradicts relationships have been recorded for this candidate.</p>}
+          <h3>Candidate assessments and screening provenance</h3>
+          {candidateAssessments.length ? <div className="dossier-table-wrap"><table className="dossier-table"><thead><tr><th>Assessment stage</th><th>Decision</th><th>Rationale</th><th>Evidence provenance</th></tr></thead><tbody>{candidateAssessments.map((a: Row) => <tr key={a.id}><td>{a.assessment_stage ?? "Not specified"}</td><td>{a.decision ?? "Not recorded"}</td><td>{a.rationale ?? "No rationale supplied"}</td><td>{a.evidence_summary?.simulation_provenance ?? "Not recorded"}{a.evidence_summary?.result_id ? " · Result " + a.evidence_summary.result_id : ""}</td></tr>)}</tbody></table></div> : <p>No candidate assessment records are linked to this compound and its screening results.</p>}
           <h3>Epistemic limitations & stage-gate decision</h3><div className="dossier-governance"><p><b>Evidence boundary.</b> Simulated observations are model-derived and must remain distinguishable from measured wet-lab data. Docking scores are ranking outputs, not measured binding affinities. Predicted potency and fitted confidence intervals require source-data review and independent experimental confirmation.</p>
             <p><b>Latest programme stage-gate:</b> {latestGate ? [latestGate.gate_outcome ?? latestGate.status, latestGate.from_stage && latestGate.to_stage ? latestGate.from_stage + " → " + latestGate.to_stage : latestGate.to_stage].filter(Boolean).join(" · ") : "No stage-gate decision is recorded for this programme."}</p>
             {gateDecisionRecorded && <div className="dossier-ratification"><b>Ratification record · {gateOutcome}</b><span>Reviewer: {latestGate.reviewer_id ?? "Reviewer record unavailable"}</span><span>Decision date: {latestGate.decided_at ? new Date(latestGate.decided_at).toLocaleString() : "Date not recorded"}</span><p><b>Decision Rationale &amp; Next-Step Conditions</b></p><p>{latestGate.decision_rationale ?? "No rationale supplied."}</p>{latestGate.conditions && <p><b>Additional conditions:</b> {latestGate.conditions}</p>}<span>Governance mode: {latestGate.governance_mode==="solo_owner_ratification"?"Solo-owner ratification":"Two-person review"}</span></div>}
