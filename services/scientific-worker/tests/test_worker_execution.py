@@ -85,5 +85,32 @@ class ScientificWorkerExecutionTests(unittest.TestCase):
         self.assertTrue(completed[0][2]["docking_preparation"]["pdbqt_generated"])
 
 
+    def test_artifact_storage_is_idempotent_and_scoped_to_worker_attempt(self):
+        self.job["attempt_count"] = 2
+        calls = []
+
+        def fake_request(url, method="GET", body=None, headers=None, timeout=90):
+            calls.append({"url": url, "method": method, "body": body, "headers": headers or {}})
+            if "/rest/v1/research_artifacts?" in url:
+                return json.dumps([{"id": "artifact-row-2"}]).encode()
+            return b""
+
+        with patch.object(worker, "request", side_effect=fake_request):
+            artifact = worker.store(
+                self.job, "result.json", b'{"result":true}', "application/json",
+                "other", "Attempt-scoped result", {"engine": "test"}
+            )
+
+        storage_call = next(call for call in calls if "/storage/v1/object/" in call["url"])
+        row_call = next(call for call in calls if "/rest/v1/research_artifacts?" in call["url"])
+        self.assertIn("/attempt-2/result.json", storage_call["url"])
+        self.assertIn("on_conflict=source_engine_job_id,storage_path", row_call["url"])
+        self.assertIn("resolution=merge-duplicates", row_call["headers"]["Prefer"])
+        row = json.loads(row_call["body"])
+        self.assertEqual(row["metadata"]["attempt_count"], 2)
+        self.assertEqual(artifact["artifact_id"], "artifact-row-2")
+        self.assertEqual(len(artifact["checksum_sha256"]), 64)
+
+
 if __name__ == "__main__":
     unittest.main()
