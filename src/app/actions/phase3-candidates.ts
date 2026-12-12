@@ -376,7 +376,7 @@ export async function promoteOutbreakTopHits(input:{runId:string;resultIds?:stri
    {organisation_id:c.organisationId,source_type:"scientific_candidate",target_type:"target",target_id:run.target_id,relationship:"supports",confidence:"low",rationale:"Virtual screening was performed against this biological target.",source_reference:sourceRef,created_by:c.user.id},
    {organisation_id:c.organisationId,source_type:"scientific_candidate",target_type:"experiment",target_id:twinId,relationship:"derived_from",confidence:"low",rationale:"Candidate linked to its sandbox simulation twin and simulated observations.",source_reference:sourceRef,created_by:c.user.id},
    {organisation_id:c.organisationId,source_type:"scientific_candidate",target_type:"dose_response_curve",target_id:curve.id,relationship:"derived_from",confidence:"low",rationale:"Candidate linked to a 4PL curve fitted from simulated observations, not experimental potency.",source_reference:sourceRef,created_by:c.user.id},
-   {organisation_id:c.organisationId,source_type:"screening_workflow",target_id:run.id,relationship:"supports",confidence:"low",rationale:"Completed virtual-screen workflow promoted this scientific candidate.",source_reference:sourceRef,created_by:c.user.id}
+   {organisation_id:c.organisationId,source_type:"scientific_candidate",target_type:"screening_workflow",target_id:run.id,relationship:"derived_from",confidence:"low",rationale:"Completed virtual-screen workflow promoted this scientific candidate.",source_reference:sourceRef,created_by:c.user.id}
   ];
   const {data:promotion,error:promotionError}=await adminDb.rpc("commit_screening_candidate_promotion",{
    p_organisation_id:c.organisationId,p_run_id:run.id,p_result_id:result.id,
