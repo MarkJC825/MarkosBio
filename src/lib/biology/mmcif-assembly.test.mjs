@@ -81,7 +81,7 @@ loop_
 _chem_comp.id
 _chem_comp.formula
 _chem_comp.pdbx_formal_charge
-LIG C O 0
+LIG C2O 0
 #
 loop_
 _chem_comp_atom.comp_id
