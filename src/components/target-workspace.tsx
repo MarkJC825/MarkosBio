@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { ArrowRight, CheckCircle2, Circle, Database, Dna, FileCheck2, FlaskConical, FolderOpen, LoaderCircle, Search, ShieldAlert, UploadCloud } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-modules";
 import "./target-workspace.css";
@@ -26,8 +25,7 @@ type StructureResult = { valid:boolean; format:string; sha256:string; lineCount:
 type TargetForm = { name:string; variant:string; gene:string; organism:string; targetClass:string; rationale:string; uniprot:string; taxonId:string; };
 const emptyForm:TargetForm={name:"",variant:"",gene:"",organism:"",targetClass:"protein",rationale:"",uniprot:"",taxonId:""};
 
-export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigationId?:string}) {
-  const searchParams = useSearchParams();
+export function TargetWorkspace({initialInvestigationId="",initialStage="copilot"}:{initialInvestigationId?:string;initialStage?:string}) {
   const [investigations,setInvestigations]=useState<Investigation[]>([]);
   const [investigationId,setInvestigationId]=useState(initialInvestigationId);
   const { activeProgrammeId, activeInvestigationId, activeTargetId, hydrated: workspaceHydrated, setSelection, setWorkspaceContext } = useActiveWorkspace();
@@ -50,7 +48,7 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
   const [editingTargetId,setEditingTargetId]=useState<string|null>(null);
   const [loading,setLoading]=useState(true);
   const [activeTab,setActiveTab]=useState<"copilot"|"manual"|"readiness">("copilot");
-  useEffect(() => { const stage = searchParams.get("stage"); if (stage === "readiness") setActiveTab("readiness"); else if (stage === "copilot") setActiveTab("copilot"); }, [searchParams]);
+  useEffect(() => { if (initialStage === "readiness") setActiveTab("readiness"); else setActiveTab("copilot"); }, [initialStage]);
 
   const refreshSequence = useRef(0);
   const hasExplicitInvestigation = useRef(Boolean(initialInvestigationId));
