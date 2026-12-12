@@ -35,7 +35,7 @@ export async function POST(_request:Request,{params}:{params:Promise<{runId:stri
  const unresolved=structures.filter(x=>!x.smiles);
  const resolved=await Promise.all(unresolved.map(async item=>{
   try{
-   if(/^CHEMBL\\d+$/i.test(item.chemblId)){
+   if(/^CHEMBL\d+$/i.test(item.chemblId)){
     const response=await fetch("https://www.ebi.ac.uk/chembl/api/data/molecule/"+encodeURIComponent(item.chemblId.toUpperCase())+".json",{headers:{Accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(12000)});
     if(response.ok){const record=await response.json();const smiles=record?.molecule_structures?.canonical_smiles;if(smiles)return {...item,smiles};}
    }
@@ -63,16 +63,25 @@ export async function POST(_request:Request,{params}:{params:Promise<{runId:stri
  const {error:batchError}=await db.from("screening_batches").insert({id:batchId,organisation_id:org,programme_id:programmeId,target_id:run.target_id,label:"Outbreak Co-Pilot: "+run.pathogen_name,input_format:"csv",input_filename:"outbreak-"+runId+".json",input_checksum_sha256:checksum,receptor_snapshot:{receptor_sha256:createHash("sha256").update(receptor).digest("hex"),receptor_pdbqt:receptor},parameters:{center,size,exhaustiveness:config.exhaustiveness||8,num_modes:config.num_modes||9,energy_range:config.energy_range||3,seed:config.seed||2026},status:"validating",total_ligands:structures.length,validated_ligands:valid.length,created_by:user.id});
  if(batchError)return NextResponse.json({error:"Could not create execution batch: "+batchError.message},{status:500});
  const compoundIds=new Map<string,string>();
+ const createdCompoundIds:string[]=[];
+ const cleanupPartialQueue=async()=>{
+  await db.from("scientific_engine_jobs").delete().eq("organisation_id",org).contains("input_snapshot",{screening_batch_id:batchId});
+  await db.from("batch_screening_results").delete().eq("organisation_id",org).eq("batch_run_id",runId).contains("evidence_snapshot",{screening_batch_id:batchId});
+  await db.from("screening_batch_items").delete().eq("organisation_id",org).eq("batch_id",batchId);
+  if(createdCompoundIds.length)await db.from("compounds").delete().eq("organisation_id",org).in("id",createdCompoundIds);
+  await db.from("screening_batches").delete().eq("id",batchId).eq("organisation_id",org);
+ };
  for(const item of valid){
   const original=sources[Number(item.row_id)-1],meta=typeof original==="string"?{}:original;
   const v=item.validated;
   const {data:compound,error}=await db.from("compounds").insert({organisation_id:org,programme_id:programmeId,preferred_name:item.name,submitted_smiles:item.smiles,canonical_smiles:v.canonical_isomeric_smiles,isomeric_smiles:v.isomeric_smiles||null,inchikey:v.inchikey||null,molecular_formula:v.formula||null,molecular_weight:v.descriptors?.molecular_weight_g_mol??null,source_type:"database",source_reference:meta.chemblId||null,evidence_class:"computational_hypothesis",created_by:user.id,notes:"Imported into Outbreak Co-Pilot; docking results are computational prioritisation only."}).select("id").single();
-  if(error||!compound){await db.from("screening_batches").delete().eq("id",batchId).eq("organisation_id",org);return NextResponse.json({error:"Could not register compound "+item.name+" in the workspace compound registry."},{status:500});}
+  if(error||!compound){await cleanupPartialQueue();return NextResponse.json({error:"Could not register compound "+item.name+" in the workspace compound registry. Partial queue records were rolled back."},{status:500});}
+  createdCompoundIds.push(compound.id);
   compoundIds.set(item.row_id,compound.id);
  }
  const items=valid.map((item,i)=>({id:randomUUID(),organisation_id:org,batch_id:batchId,ordinal:i+1,ligand_label:item.name,submitted_smiles:item.smiles,canonical_smiles:item.validated.canonical_isomeric_smiles,inchikey:item.validated.inchikey||null,molecular_formula:item.validated.formula||null,molecular_weight:item.validated.descriptors?.molecular_weight_g_mol??null,clogp:item.validated.descriptors?.clogp_rdkit??null,tpsa:item.validated.descriptors?.tpsa_angstrom2??null,validation_status:"valid",execution_status:"pending",compound_id:compoundIds.get(item.row_id),raw_record:{source:sources[Number(item.row_id)-1],rdkit_validation:item.validated}}));
  const {error:itemError}=await db.from("screening_batch_items").insert(items);
- if(itemError)return NextResponse.json({error:"Could not persist validated screening items: "+itemError.message,batch_id:batchId},{status:500});
+ if(itemError){await cleanupPartialQueue();return NextResponse.json({error:"Could not persist validated screening items: "+itemError.message+" Partial queue records were rolled back."},{status:500});}
  let queued=0;const failures:string[]=[];
  for(const item of items){
   try{
