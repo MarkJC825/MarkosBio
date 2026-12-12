@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ArrowRight, CheckCircle2, Circle, Database, Dna, FileCheck2, FlaskConical, FolderOpen, LoaderCircle, Search, ShieldAlert, UploadCloud } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-modules";
 import "./target-workspace.css";
@@ -26,6 +27,7 @@ type TargetForm = { name:string; variant:string; gene:string; organism:string; t
 const emptyForm:TargetForm={name:"",variant:"",gene:"",organism:"",targetClass:"protein",rationale:"",uniprot:"",taxonId:""};
 
 export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigationId?:string}) {
+  const searchParams = useSearchParams();
   const [investigations,setInvestigations]=useState<Investigation[]>([]);
   const [investigationId,setInvestigationId]=useState(initialInvestigationId);
   const { activeProgrammeId, activeInvestigationId, activeTargetId, hydrated: workspaceHydrated, setSelection, setWorkspaceContext } = useActiveWorkspace();
@@ -48,6 +50,7 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
   const [editingTargetId,setEditingTargetId]=useState<string|null>(null);
   const [loading,setLoading]=useState(true);
   const [activeTab,setActiveTab]=useState<"copilot"|"manual"|"readiness">("copilot");
+  useEffect(() => { const stage = searchParams.get("stage"); if (stage === "readiness") setActiveTab("readiness"); else if (stage === "copilot") setActiveTab("copilot"); }, [searchParams]);
 
   const refreshSequence = useRef(0);
   const hasExplicitInvestigation = useRef(Boolean(initialInvestigationId));
@@ -266,7 +269,7 @@ export function TargetWorkspace({initialInvestigationId=""}:{initialInvestigatio
     <div className="workspace-title-row"><div><h1>Biological targets</h1><p>Build one target record from disease context through source-backed identity, protein sequence and structure evidence.</p></div><span className="target-step-pill">STEP 2 · TARGET WORKSPACE</span></div>
     <div className="target-workflow-steps"><Link href="/disease-intelligence">01 Disease intelligence</Link><span className="current">02 Biological targets</span><Link href="/biological-intelligence">03 Target readiness hub</Link></div>
     <section className="target-investigation-selector"><label className="target-field">Active Disease Investigation<select value={investigationId} onChange={e=>{setInvestigationId(e.target.value);setSelection("activeInvestigationId",e.target.value);setTargetId("");setSavedTarget(null);}}><option value="">Select a saved investigation</option>{investigations.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>{selectedInvestigation&&<p>{selectedInvestigation.pathogen??"Pathogen not specified"} · {selectedInvestigation.pathogen_type}</p>}</section>
-    <nav className="target-tabs" aria-label="Target workspace tabs"><button type="button" className={activeTab==="copilot"?"active":""} onClick={()=>setActiveTab("copilot")}>1. Automated Target Co-Pilot</button><button type="button" className={activeTab==="manual"?"active":""} onClick={()=>setActiveTab("manual")}>2. Manual UniProt / PDB Import</button><button type="button" className={activeTab==="readiness"?"active":""} disabled={!linkedTargets.length} onClick={()=>setActiveTab("readiness")}>3. Target Readiness, QSAR & Batch Repurposing</button></nav>
+    <nav className="target-tabs" aria-label="Target workflow stages"><button type="button" className={activeTab==="copilot"?"active":""} onClick={()=>setActiveTab("copilot")}>1. Automated target discovery & registration</button><button type="button" className={activeTab==="readiness"?"active":""} disabled={!linkedTargets.length} onClick={()=>setActiveTab("readiness")}>2. Target readiness & countermeasure screening</button></nav>
     {notice&&<div className="workspace-transfer-notice" role="status">{notice}<button onClick={()=>setNotice("")}>Dismiss</button></div>}
     {activeTab==="copilot"&&<><OutbreakDiscoveryPanel key={investigationId} investigationId={investigationId} programmeId={activeProgrammeId} initialPathogen={selectedInvestigation?.pathogen??""} initialPathogenType={selectedInvestigation?.pathogen_type??"virus"} onRegistered={()=>{void refresh(activeProgrammeId||"all");}} />
     <section className="target-panel"><div className="target-panel-heading"><span>C</span><div><h2>Targets linked to this investigation</h2><p>Saved target records and their linked molecular evidence.</p></div></div>
