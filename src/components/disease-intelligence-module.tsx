@@ -198,7 +198,7 @@ export function DiseaseIntelligenceModule() {
         <h1>Disease &amp; pathogen intelligence</h1>
         <p>Organise infectious-disease and non-infectious disease investigations, biological context, research priorities and sourced evidence. Pathogen details are only needed when the investigation concerns an infectious agent.</p>
       </div>
-      <button className="workspace-primary" onClick={() => setOpen(!open)}><Plus size={15}/> New investigation</button>
+      <button className="workspace-primary" onClick={() => {if(open){setOpen(false);setEditingId(null);setForm(initialForm);setSelectedProgrammeIds([]);}else{setEditingId(null);setForm(initialForm);setSelectedProgrammeIds(activeProgrammeId?[activeProgrammeId]:[]);setOpen(true);}}}><Plus size={15}/> New investigation</button>
     </div>
     <p className="text-sm text-slate-400">Research intelligence and sourced evidence. This workspace is not a live outbreak surveillance system.</p>
     {activeProgrammeReady && !activeProgrammeId && <p className="text-sm text-amber-300" role="status">
