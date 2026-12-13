@@ -117,11 +117,11 @@ export function ProgrammeModule(){
   setSelectedTracks(emptyResearchTracks());
   setEditingId(p.id);
   setForm({name:p.name??"",diseaseArea:p.diseaseArea??"",stage:p.stage||"discovery",status:p.status||"active",methodology:p.methodology||"",objectives:p.objectives??"",questions:p.questions??p.question??"",hypothesis:p.hypothesis??"",rationale:p.rationale??""});
-  void listProgrammeResearchTracks(p.id).then(result=>{if(!result.ok)return;const next:Record<ResearchTrackKey,{enabled:boolean;isPrimary:boolean}>={small_molecule_discovery:{enabled:false,isPrimary:false},vaccine_immunoinformatics:{enabled:false,isPrimary:false},diagnostic_research:{enabled:false,isPrimary:false},natural_product_research:{enabled:false,isPrimary:false},experimental_validation:{enabled:true,isPrimary:false},literature_research:{enabled:true,isPrimary:true}};for(const track of result.records){const key=String(track.track_key) as ResearchTrackKey;if(["small_molecule_discovery","vaccine_immunoinformatics","diagnostic_research","natural_product_research","experimental_validation","literature_research"].includes(key))next[key]={enabled:Boolean(track.enabled),isPrimary:Boolean(track.is_primary)};}if(result.records.length)setSelectedTracks(next);else setSelectedTracks(emptyResearchTracks());});
+  void listProgrammeResearchTracks(p.id).then(result=>{if(!result.ok)return;const next:Record<ResearchTrackKey,{enabled:boolean;isPrimary:boolean}>=emptyResearchTracks();for(const track of result.records){const key=String(track.track_key) as ResearchTrackKey;if(["small_molecule_discovery","vaccine_immunoinformatics","diagnostic_research","natural_product_research","experimental_validation","literature_research"].includes(key))next[key]={enabled:Boolean(track.enabled),isPrimary:Boolean(track.is_primary)};}if(result.records.length)setSelectedTracks(next);else setSelectedTracks(emptyResearchTracks());});
   setOpen(true);
   window.scrollTo({top:0,behavior:"smooth"});
  }
- function closeForm(){setOpen(false);setEditingId(null);setForm(emptyForm);setSelectedTracks({small_molecule_discovery:{enabled:false,isPrimary:false},vaccine_immunoinformatics:{enabled:false,isPrimary:false},diagnostic_research:{enabled:false,isPrimary:false},natural_product_research:{enabled:false,isPrimary:false},experimental_validation:{enabled:true,isPrimary:false},literature_research:{enabled:true,isPrimary:true}});}
+ function closeForm(){setOpen(false);setEditingId(null);setForm(emptyForm);setSelectedTracks(emptyResearchTracks());}
  async function submit(e:FormEvent){
   e.preventDefault();if(busy)return;
   const enabledTracks=Object.entries(selectedTracks).filter(([,value])=>value.enabled);
@@ -134,7 +134,7 @@ export function ProgrammeModule(){
    const recordId=editingId??(result.record&&typeof result.record==="object"&&"id"in result.record?String((result.record as {id:string}).id):"");
    if(!recordId){setNotice("Programme details were saved, but its identifier could not be confirmed. Refresh the programme list before continuing.");await refresh();return;}
    const trackSetup=await saveProgrammeResearchTracks(recordId,Object.entries(selectedTracks).map(([trackKey,value])=>({trackKey,enabled:value.enabled,isPrimary:value.isPrimary})));
-   if(!trackSetup.ok){setNotice("Programme details were saved, but research-track configuration failed: "+(trackSetup.message??"retry track configuration."));await refresh();return;}
+   if(!trackSetup.ok){if(!editingId)setEditingId(recordId);setNotice("Programme details were saved, but research-track configuration failed: "+(trackSetup.message??"retry track configuration."));await refresh();return;}
    if(!editingId){await setActiveProgrammePreference(recordId);window.dispatchEvent(new CustomEvent("markos-active-programme-change",{detail:recordId}));}
    await refresh();closeForm();setNotice(editingId?"Programme details and research tracks updated.":"Programme created with your selected research tracks and made active.");
   }catch(error){setNotice(error instanceof Error?error.message:"An unexpected error interrupted programme saving. Your entries have been kept; please retry.");}
