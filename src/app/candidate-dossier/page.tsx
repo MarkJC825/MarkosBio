@@ -34,6 +34,13 @@ const sourceLink = (compound: Row) => {
   const id = String(compound.source_reference ?? "");
   if (/^CHEMBL\d+$/i.test(id)) return "https://www.ebi.ac.uk/chembl/compound_report_card/" + id.toUpperCase();
   if (/^\d+$/.test(id)) return "https://pubchem.ncbi.nlm.nih.gov/compound/" + id;
+  try {
+    const url = new URL(id);
+    if (url.protocol === "https:" && (
+      (url.hostname === "pubchem.ncbi.nlm.nih.gov" && /^\/compound\/\d+\/?$/.test(url.pathname)) ||
+      (url.hostname === "www.ebi.ac.uk" && /^\/chembl\/compound_report_card\/CHEMBL\d+\/?$/i.test(url.pathname))
+    )) return url.toString();
+  } catch {}
   return compound.source_url ?? null;
 };
 
