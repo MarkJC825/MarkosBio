@@ -2,6 +2,7 @@
 import {useCallback,useEffect,useState} from "react";
 import {WorkspaceShell} from "@/components/workspace-modules";
 import {useActiveWorkspace} from "@/components/active-workspace-context";
+import {listDiseaseInvestigations} from "@/app/actions/disease-investigations";
 
 type Antigen=Record<string,any>;
 type SavedAntigen=Record<string,any>;
@@ -9,6 +10,8 @@ export default function VaccinesPage(){
  const {activeProgrammeId,activeInvestigationId,hydrated}=useActiveWorkspace();
  const [pathogen,setPathogen]=useState("");
  const [kind,setKind]=useState("virus");
+ const [investigationContext,setInvestigationContext]=useState<{name:string;disease:string;pathogen:string|null;pathogen_type:string|null}|null>(null);
+ const [contextNotice,setContextNotice]=useState("");
  const programmeId=activeProgrammeId;
  const [items,setItems]=useState<Antigen[]>([]);
  const [saved,setSaved]=useState<SavedAntigen[]>([]);
@@ -29,6 +32,8 @@ export default function VaccinesPage(){
  useEffect(()=>{void loadSaved().catch(e=>setError(e instanceof Error?e.message:"Could not load saved antigens."));},[loadSaved]);
 
  useEffect(()=>{if(hydrated&&!activeProgrammeId)setError("Select the research programme in the top bar before registering an antigen.");else if(activeProgrammeId)setError(old=>old.includes("Select the research programme")?"":old);},[activeProgrammeId,hydrated]);
+
+ useEffect(()=>{let live=true;if(!hydrated)return;if(!activeInvestigationId){setInvestigationContext(null);setContextNotice("No active disease investigation selected. Choose one in Disease Intelligence or enter the pathogen details manually.");return;}void listDiseaseInvestigations(activeProgrammeId||undefined).then(result=>{if(!live)return;if(!result.ok){setContextNotice(result.message??"Could not load the active investigation.");return;}const record=result.records.find((item:Record<string,any>)=>item.id===activeInvestigationId);if(!record){setInvestigationContext(null);setContextNotice("The active investigation is not linked to the selected programme. Review programme and investigation context.");return;}setInvestigationContext({name:String(record.name??""),disease:String(record.disease??""),pathogen:record.pathogen?String(record.pathogen):null,pathogen_type:record.pathogen_type?String(record.pathogen_type):null});if(record.pathogen)setPathogen(String(record.pathogen));const allowed=["virus","bacterium","parasite","fungus"];if(allowed.includes(String(record.pathogen_type)))setKind(String(record.pathogen_type));setContextNotice("Investigation context loaded from the active workspace. Confirm pathogen details before discovery.");}).catch(()=>{if(live)setContextNotice("Could not load investigation context. Enter pathogen details manually.");});return()=>{live=false};},[activeProgrammeId,activeInvestigationId,hydrated]);
 
  useEffect(()=>{
   const pending=saved.filter(record=>{
@@ -97,7 +102,7 @@ export default function VaccinesPage(){
    <section className="grid gap-4 rounded-xl border p-5 md:grid-cols-2">
     <label className="space-y-1 text-sm">Pathogen name<input className="w-full rounded border p-2" value={pathogen} onChange={e=>setPathogen(e.target.value)} placeholder="e.g. Plasmodium falciparum"/></label>
     <label className="space-y-1 text-sm">Pathogen type<select className="w-full rounded border p-2" value={kind} onChange={e=>setKind(e.target.value)}><option value="virus">Virus</option><option value="bacterium">Bacterium</option><option value="parasite">Parasite</option><option value="fungus">Fungus</option></select></label>
-    <div className="rounded-lg bg-slate-50 p-3 text-sm"><p className="font-semibold text-slate-700">Active research programme</p><p className="mt-1 text-slate-600">{programmeId?"Linked automatically from the top-bar programme selector.":"No programme selected. Choose one in the top bar."}</p></div>
+    <div className="rounded-lg bg-slate-50 p-3 text-sm"><p className="font-semibold text-slate-700">Active research programme</p><p className="mt-1 text-slate-600">{programmeId?"Linked automatically from the top-bar programme selector.":"No programme selected. Choose one in the top bar."}</p></div>\n    <div className="rounded-lg bg-slate-50 p-3 text-sm"><p className="font-semibold text-slate-700">Active disease investigation</p><p className="mt-1 text-slate-600">{investigationContext?investigationContext.name+" · "+investigationContext.disease:"No investigation context loaded. Pathogen details can be entered manually."}</p><p className="mt-1 text-xs text-slate-500">{contextNotice}</p></div>
     <div className="md:col-span-3"><button disabled={busy||!pathogen.trim()} onClick={discover} className="rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white disabled:opacity-50">{busy?"Discovering…":"Discover antigen candidates"}</button></div>
    </section>
    {error&&<p role="alert" className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
