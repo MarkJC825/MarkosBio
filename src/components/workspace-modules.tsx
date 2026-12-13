@@ -101,6 +101,7 @@ export function ProgrammeModule(){
  const [editingId,setEditingId]=useState<string|null>(null);
  const emptyForm={name:"",diseaseArea:"",stage:"discovery",status:"active",methodology:"literature_investigation",objectives:"",questions:"",hypothesis:"",rationale:""};
  const [form,setForm]=useState(emptyForm);
+ const [selectedTracks,setSelectedTracks]=useState<Record<ResearchTrackKey,{enabled:boolean;isPrimary:boolean}>>({literature_research:{enabled:true,isPrimary:true},experimental_validation:{enabled:true,isPrimary:false}});
  const [query,setQuery]=useState("");
  const [busy,setBusy]=useState(false);
  async function refresh(){
@@ -113,39 +114,32 @@ export function ProgrammeModule(){
  function beginEdit(p:Programme){
   setEditingId(p.id);
   setForm({name:p.name??"",diseaseArea:p.diseaseArea??"",stage:p.stage||"discovery",status:p.status||"active",methodology:p.methodology||"literature_investigation",objectives:p.objectives??"",questions:p.questions??p.question??"",hypothesis:p.hypothesis??"",rationale:p.rationale??""});
+  void listProgrammeResearchTracks(p.id).then(result=>{if(!result.ok)return;const next:Record<ResearchTrackKey,{enabled:boolean;isPrimary:boolean}>={};for(const track of result.records){const key=String(track.track_key) as ResearchTrackKey;if(["small_molecule_discovery","vaccine_immunoinformatics","diagnostic_research","natural_product_research","experimental_validation","literature_research"].includes(key))next[key]={enabled:Boolean(track.enabled),isPrimary:Boolean(track.is_primary)};}if(Object.keys(next).length)setSelectedTracks(next);});
   setOpen(true);
   window.scrollTo({top:0,behavior:"smooth"});
  }
- function closeForm(){setOpen(false);setEditingId(null);setForm(emptyForm);}
+ function closeForm(){setOpen(false);setEditingId(null);setForm(emptyForm);setSelectedTracks({literature_research:{enabled:true,isPrimary:true},experimental_validation:{enabled:true,isPrimary:false}});}
  async function submit(e:FormEvent){
-  e.preventDefault();if(busy)return;setBusy(true);
+  e.preventDefault();if(busy)return;
+  const enabledTracks=Object.entries(selectedTracks).filter(([,value])=>value.enabled);
+  const primaryTracks=enabledTracks.filter(([,value])=>value.isPrimary);
+  if(!enabledTracks.length||primaryTracks.length!==1){setNotice("Enable at least one research track and select exactly one primary track.");return;}
+  setBusy(true);setNotice("");
   try{
-  const result=editingId?await updateResearchRecord("programmes",editingId,form):await createResearchRecord("programmes",form);
-  if(!result.ok){setNotice(result.message??"The requested operation could not be completed.");return;}
-  if(!editingId && result.record && typeof result.record === "object" && "id" in result.record){
-   const newProgrammeId=String((result.record as {id:string}).id);
-   const trackDefinitions:Record<string,{trackKey:string;enabled:boolean;isPrimary:boolean}[]> = {
-    literature_investigation:[{trackKey:"literature_research",enabled:true,isPrimary:true},{trackKey:"experimental_validation",enabled:true,isPrimary:false}],
-    human_disease_research:[{trackKey:"literature_research",enabled:true,isPrimary:true},{trackKey:"experimental_validation",enabled:true,isPrimary:false}],
-    infectious_disease_research:[{trackKey:"literature_research",enabled:true,isPrimary:true},{trackKey:"experimental_validation",enabled:true,isPrimary:false}],
-    computational_drug_discovery:[{trackKey:"small_molecule_discovery",enabled:true,isPrimary:true},{trackKey:"literature_research",enabled:true,isPrimary:false},{trackKey:"experimental_validation",enabled:true,isPrimary:false}],
-    experimental_drug_discovery:[{trackKey:"small_molecule_discovery",enabled:true,isPrimary:true},{trackKey:"experimental_validation",enabled:true,isPrimary:false},{trackKey:"literature_research",enabled:true,isPrimary:false}],
-    vaccine_immunoinformatics:[{trackKey:"vaccine_immunoinformatics",enabled:true,isPrimary:true},{trackKey:"literature_research",enabled:true,isPrimary:false},{trackKey:"experimental_validation",enabled:true,isPrimary:false}],
-    natural_product_investigation:[{trackKey:"natural_product_research",enabled:true,isPrimary:true},{trackKey:"literature_research",enabled:true,isPrimary:false},{trackKey:"experimental_validation",enabled:true,isPrimary:false}],
-    combined_computational_experimental:[{trackKey:"small_molecule_discovery",enabled:true,isPrimary:true},{trackKey:"experimental_validation",enabled:true,isPrimary:false},{trackKey:"literature_research",enabled:true,isPrimary:false}],
-   };
-   const trackSetup=await saveProgrammeResearchTracks(newProgrammeId,trackDefinitions[form.methodology]??trackDefinitions.literature_investigation);
-   if(!trackSetup.ok){setNotice("Programme created, but default research tracks need attention: "+(trackSetup.message??"track setup failed."));await refresh();closeForm();return;}
-   await setActiveProgrammePreference(newProgrammeId);
-   window.dispatchEvent(new CustomEvent("markos-active-programme-change",{detail:newProgrammeId}));
-  }
-  await refresh();closeForm();setNotice(editingId?"Programme details updated successfully.":"Programme created. Its configured research tracks are enabled, and this programme is now active.");
+   const result=editingId?await updateResearchRecord("programmes",editingId,form):await createResearchRecord("programmes",form);
+   if(!result.ok){setNotice(result.message??"The requested operation could not be completed.");return;}
+   const recordId=editingId??(result.record&&typeof result.record==="object"&&"id"in result.record?String((result.record as {id:string}).id):"");
+   if(!recordId){setNotice("Programme details were saved, but its identifier could not be confirmed. Refresh the programme list before continuing.");await refresh();return;}
+   const trackSetup=await saveProgrammeResearchTracks(recordId,enabledTracks.map(([trackKey,value])=>({trackKey,enabled:true,isPrimary:value.isPrimary})));
+   if(!trackSetup.ok){setNotice("Programme details were saved, but research-track configuration failed: "+(trackSetup.message??"retry track configuration."));await refresh();return;}
+   if(!editingId){await setActiveProgrammePreference(recordId);window.dispatchEvent(new CustomEvent("markos-active-programme-change",{detail:recordId}));}
+   await refresh();closeForm();setNotice(editingId?"Programme details and research tracks updated.":"Programme created with your selected research tracks and made active.");
   }catch(error){setNotice(error instanceof Error?error.message:"An unexpected error interrupted programme saving. Your entries have been kept; please retry.");}
   finally{setBusy(false);}
  }
  return <WorkspaceShell active="Research Programmes" dataMode="supabase">
   <div className="workspace-eyebrow">RESEARCH PORTFOLIO</div>
-  <div className="workspace-title-row"><div><h1>Discovery programmes</h1><p>Organise disease-focused research from target assessment through experimental validation.</p></div><button className="workspace-primary" onClick={()=>{if(open){closeForm();}else{setEditingId(null);setForm(emptyForm);setOpen(true);}}}><Plus size={15}/> New programme</button></div>
+  <div className="workspace-title-row"><div><h1>Discovery programmes</h1><p>Organise disease-focused research from target assessment through experimental validation.</p></div><button className="workspace-primary" onClick={()=>{if(open){closeForm();}else{setEditingId(null);setForm(emptyForm);setSelectedTracks({literature_research:{enabled:true,isPrimary:true},experimental_validation:{enabled:true,isPrimary:false}});setOpen(true);}}}><Plus size={15}/> New programme</button></div>
   <div className="workspace-toolbar"><div><b>{records.length}</b> programmes in the MARKOS BIO database</div><label><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search programmes…"/></label></div>
   {notice&&<p role="status" className="text-sm text-cyan-200 mb-3">{notice}</p>}
   {open&&<form className="workspace-form" onSubmit={submit}>
@@ -154,6 +148,7 @@ export function ProgrammeModule(){
     <FieldInput field={{name:"name",label:"Programme name",placeholder:"e.g. Antimalarial target discovery",required:true}} value={form.name} onChange={v=>setForm(p=>({...p,name:v}))}/>
     <FieldInput field={{name:"diseaseArea",label:"Disease area",placeholder:"e.g. Malaria"}} value={form.diseaseArea} onChange={v=>setForm(p=>({...p,diseaseArea:v}))}/>
     <FieldInput field={{name:"methodology",label:"Research pathway / methodology",type:"select",options:["literature_investigation","human_disease_research","infectious_disease_research","computational_drug_discovery","experimental_drug_discovery","vaccine_immunoinformatics","natural_product_investigation","combined_computational_experimental"]}} value={form.methodology} onChange={v=>setForm(p=>({...p,methodology:v}))}/>
+    <fieldset className="workspace-field wide rounded-lg border border-slate-700 p-3"><legend className="px-1 text-sm font-semibold">Research tracks *</legend><p className="mb-3 text-xs text-slate-400">Choose what this programme will investigate. Select one primary track and any additional tracks. These selections control the connected workspaces and are saved with the programme.</p><div className="grid gap-3 sm:grid-cols-2">{([["small_molecule_discovery","Small-molecule discovery"],["vaccine_immunoinformatics","Vaccine & immunoinformatics"],["diagnostic_research","Diagnostic research"],["natural_product_research","Natural-product research"],["experimental_validation","Experimental validation"],["literature_research","Literature research"]] as [ResearchTrackKey,string][]).map(([key,label])=><div key={key} className="flex items-center justify-between gap-3 rounded-md border border-slate-800 px-3 py-2 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={selectedTracks[key]?.enabled??false} onChange={event=>setSelectedTracks(current=>({...current,[key]:{enabled:event.target.checked,isPrimary:event.target.checked?(current[key]?.isPrimary??false):false}}))}/>{label}</label><label className="flex items-center gap-1 text-xs text-slate-400"><input type="radio" name="programme-primary-track" disabled={!selectedTracks[key]?.enabled} checked={selectedTracks[key]?.isPrimary??false} onChange={()=>setSelectedTracks(current=>Object.fromEntries((["small_molecule_discovery","vaccine_immunoinformatics","diagnostic_research","natural_product_research","experimental_validation","literature_research"] as ResearchTrackKey[]).map(track=>[track,{enabled:track===key?true:(current[track]?.enabled??false),isPrimary:track===key}])) as Record<ResearchTrackKey,{enabled:boolean;isPrimary:boolean}>)} /> Primary</label></div>)}</div></fieldset>
     <FieldInput field={{name:"stage",label:"Discovery stage",type:"select",options:["discovery","target_assessment","hit_identification","hit_to_lead","lead_optimisation","preclinical","paused"]}} value={form.stage} onChange={v=>setForm(p=>({...p,stage:v}))}/>
     <FieldInput field={{name:"status",label:"Programme status",type:"select",options:["active","paused","completed","archived"]}} value={form.status} onChange={v=>setForm(p=>({...p,status:v}))}/>
     <FieldInput field={{name:"objectives",label:"Research objectives",type:"textarea",wide:true}} value={form.objectives} onChange={v=>setForm(p=>({...p,objectives:v}))}/>
@@ -163,7 +158,7 @@ export function ProgrammeModule(){
    </div>
    <div className="flex flex-wrap gap-2"><button className="workspace-primary" type="submit" disabled={busy}>{busy?(editingId?"Updating…":"Saving…"):(editingId?"Save programme changes":"Create programme")}</button><button type="button" className="overview-secondary" onClick={closeForm} disabled={busy}>Cancel</button></div>
   </form>}
-  <div className="workspace-records">{loading?<div className="workspace-empty"><b>Loading organisation programmes…</b></div>:filtered.length===0?<div className="workspace-empty"><div>◎</div><b>No discovery programmes yet</b><p>Create the first programme. Targets, compounds, evidence and experiments can then be associated with it.</p><button onClick={()=>{setEditingId(null);setForm(emptyForm);setOpen(true);}}>Create first programme <ArrowUpRight size={14}/></button></div>:filtered.map(p=><article className="workspace-record" key={p.id}>
+  <div className="workspace-records">{loading?<div className="workspace-empty"><b>Loading organisation programmes…</b></div>:filtered.length===0?<div className="workspace-empty"><div>◎</div><b>No discovery programmes yet</b><p>Create the first programme. Targets, compounds, evidence and experiments can then be associated with it.</p><button onClick={()=>{setEditingId(null);setForm(emptyForm);setSelectedTracks({literature_research:{enabled:true,isPrimary:true},experimental_validation:{enabled:true,isPrimary:false}});setOpen(true);}}>Create first programme <ArrowUpRight size={14}/></button></div>:filtered.map(p=><article className="workspace-record" key={p.id}>
    <div className="workspace-record-main"><small>{p.diseaseArea||"Disease area not yet specified"} · {p.stage.replaceAll("_"," ")} · {p.methodology?.replaceAll("_"," ")||"Methodology not specified"}</small><h3>{p.name}</h3><p>{p.questions||p.rationale||"No research questions added yet."}</p><div className="workspace-tags"><span>{p.status||"active"}</span><span>Created {p.createdAt?new Date(p.createdAt).toLocaleDateString():"Date unavailable"}</span></div><ProgrammeTrackSettings programmeId={p.id}/></div>
    <div className="flex flex-col gap-2"><button type="button" className="rounded-md border border-cyan-800 bg-cyan-950/30 px-3 py-2 text-xs text-cyan-200" onClick={()=>beginEdit(p)} disabled={busy}>Edit programme</button><RecordDeleteButton recordName={p.name} confirmMessage="This permanently deletes this programme, all linked research records, project links, compute records, and associated stored files. The NOVA-26 demonstration is protected." onDelete={()=>deleteResearchRecord("programmes",p.id)} onError={message=>setNotice(message)} onDeleted={result=>{setRecords(previous=>previous.filter(item=>item.id!==p.id));void setActiveProgrammePreference("").then(()=>window.dispatchEvent(new CustomEvent("markos-active-programme-change",{detail:""})));setNotice(result.message??"Programme and linked records deleted.");}} disabled={busy}/></div>
   </article>)}</div>

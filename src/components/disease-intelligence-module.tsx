@@ -192,11 +192,11 @@ export function DiseaseIntelligenceModule() {
   return <WorkspaceShell active="Pathogen intelligence">
     <main className="mx-auto max-w-7xl space-y-6 bg-slate-950 px-4 py-6 text-slate-100 sm:px-6">
     <DualTrackTabs programmeId={activeProgrammeId||undefined} active="therapeutics" therapeuticsHref="/disease-intelligence" vaccinesHref="/vaccines" />
-    <div className="workspace-eyebrow">PATHOGEN RESEARCH INTELLIGENCE</div>
+    <div className="workspace-eyebrow">DISEASE &amp; PATHOGEN RESEARCH INTELLIGENCE</div>
     <div className="workspace-title-row">
       <div>
-        <h1>Pathogen intelligence</h1>
-        <p>Organise infectious-disease investigations, organism context, research priorities and the evidence behind them. Human genetic disorders are managed through Research Projects.</p>
+        <h1>Disease &amp; pathogen intelligence</h1>
+        <p>Organise infectious-disease and non-infectious disease investigations, biological context, research priorities and sourced evidence. Pathogen details are only needed when the investigation concerns an infectious agent.</p>
       </div>
       <button className="workspace-primary" onClick={() => setOpen(!open)}><Plus size={15}/> New investigation</button>
     </div>
@@ -211,13 +211,13 @@ export function DiseaseIntelligenceModule() {
       <label><Search size={15}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search disease investigations…"/></label>
     </div>
     {open && <form className="workspace-form" onSubmit={submit}>
-      <div className="workspace-form-head"><div><b>{editingId ? "Edit disease investigation" : "New disease investigation"}</b><small>Select every research programme this investigation belongs to.</small></div><button type="button" onClick={() => setOpen(false)}>Close</button></div>
+      <div className="workspace-form-head"><div><b>{editingId ? "Edit disease investigation" : "New disease investigation"}</b><small>Link this investigation to one or more programmes. The active programme is preselected when available.</small></div><button type="button" onClick={() => setOpen(false)}>Close</button></div>
       <div className="workspace-fields">
         <fieldset className="workspace-field wide"><legend>Linked research programmes *</legend><div className="flex flex-wrap gap-3">{programmes.map(programme => <label key={programme.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedProgrammeIds.includes(programme.id)} onChange={event => setSelectedProgrammeIds(current => event.target.checked ? [...current,programme.id] : current.filter(id => id !== programme.id))}/>{programme.name}</label>)}</div></fieldset>
-        <label className="workspace-field"><span>Investigation title *</span><input required value={form.name} onChange={e => setForm(p => ({...p,name:e.target.value}))} placeholder="e.g. Regional investigation of emerging respiratory pathogen"/></label>
-        <label className="workspace-field"><span>Disease / syndrome *</span><input required value={form.disease} onChange={e => setForm(p => ({...p,disease:e.target.value}))} placeholder="Disease or clinical syndrome"/></label>
-        <label className="workspace-field"><span>Pathogen / organism *</span><input required value={form.pathogen} onChange={e => setForm(p => ({...p,pathogen:e.target.value}))} placeholder="Name, species or provisional identifier"/></label>
-        <label className="workspace-field"><span>Pathogen type *</span><select required value={form.pathogenType} onChange={e => setForm(p => ({...p,pathogenType:e.target.value}))}>{[["unknown","Unknown / not yet classified"],["virus","Virus"],["bacterium","Bacterium"],["archaeon","Archaeon"],["protozoan","Protozoan"],["helminth","Helminth"],["fungus","Fungus"],["other","Other (including prions)"]].map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+        <label className="workspace-field"><span>Investigation title *</span><input required value={form.name} onChange={e => setForm(p => ({...p,name:e.target.value}))} placeholder="e.g. Molecular investigation of sickle cell disease"/></label>
+        <label className="workspace-field"><span>Disease / syndrome *</span><input required value={form.disease} onChange={e => setForm(p => ({...p,disease:e.target.value}))} placeholder="e.g. Sickle cell disease, malaria, HIV infection"/></label>
+        <label className="workspace-field"><span>Pathogen / organism <small className="text-slate-500">Optional for non-infectious disease research</small></span><input value={form.pathogen} onChange={e => setForm(p => ({...p,pathogen:e.target.value}))} placeholder="Name, species or provisional identifier"/></label>
+        <label className="workspace-field"><span>Pathogen type <small className="text-slate-500">Only applicable when a pathogen is specified</small></span><select value={form.pathogenType} onChange={e => setForm(p => ({...p,pathogenType:e.target.value}))}>{[["unknown","Unknown / not yet classified"],["virus","Virus"],["bacterium","Bacterium"],["archaeon","Archaeon"],["protozoan","Protozoan"],["helminth","Helminth"],["fungus","Fungus"],["other","Other (including prions)"]].map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
         <label className="workspace-field wide"><span>Primary research question *</span><textarea required rows={3} value={form.researchQuestion} onChange={e => setForm(p => ({...p,researchQuestion:e.target.value}))} placeholder="What does this investigation seek to understand or discover?"/></label>
         <details className="workspace-optional-context"><summary>Additional context (optional)</summary><div className="workspace-fields"><label className="workspace-field"><span>Geographic scope</span><input value={form.geographicScope} onChange={e => setForm(p => ({...p,geographicScope:e.target.value}))} placeholder="Country, region or multi-country area"/></label>
         <label className="workspace-field"><span>Population of interest</span><input value={form.population} onChange={e => setForm(p => ({...p,population:e.target.value}))} placeholder="Population or risk group under study"/></label>
