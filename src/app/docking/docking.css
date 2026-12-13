@@ -14,3 +14,43 @@
 .dock-mode-row,.dock-mode-selected{cursor:pointer}.dock-energy-table tbody tr.dock-mode-selected{background:#12313a;outline:1px solid #67c6d0;outline-offset:-1px}.dock-energy-table tbody tr:focus-visible{outline:2px solid #67c6d0;outline-offset:-2px}.dock-pose-hint{font-size:10px!important;color:#94a3b8!important;margin:8px 0 14px}.dock-result .molecule-viewer-shell{margin:10px 0 8px}
 
 .dock-history .dock-heading{align-items:center}.dock-history-refresh{margin-left:auto;background:#1a3038;border:1px solid #31515a;color:#b9e5e7;border-radius:7px;padding:8px 11px;font-size:10px}.dock-history-list{display:grid;gap:9px}.dock-history-item{border:1px solid #263944;border-radius:9px;background:#0b141b;overflow:hidden}.dock-history-summary{display:flex;width:100%;justify-content:space-between;align-items:center;gap:14px;text-align:left;background:transparent;border:0;color:#e8eef2;padding:13px}.dock-history-summary>span:first-child{display:grid;gap:5px;min-width:0}.dock-history-summary b{font-size:12px}.dock-history-summary small{font-size:10px;color:#8fa1ab}.dock-history-score{text-align:right;font:600 12px 'DM Mono',monospace;color:#a8e1e4;white-space:nowrap}.dock-history-score small{display:block;margin-top:5px;font:10px 'DM Sans',sans-serif}.dock-history-detail{padding:12px;border-top:1px solid #263944}.dock-history-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;color:#9aabb5;font-size:10px}.dock-history-links{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.dock-history-links a{color:#9edce0;background:#142b32;border:1px solid #31515a;border-radius:6px;padding:7px 9px;text-decoration:none;font-size:10px}.dock-history-detail .dock-energy-table-wrap{margin-bottom:8px}@media(max-width:520px){.dock-history-summary{align-items:flex-start;flex-direction:column}.dock-history-score{text-align:left}.dock-history-meta{grid-template-columns:1fr}}
+
+
+/* Molecular docking workbench: clearer hierarchy and progressive disclosure */
+.dock-hero{padding-top:42px;padding-bottom:24px}
+.dock-hero p{max-width:760px}
+.dock-flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:23px}
+.dock-flow>div{display:grid;grid-template-columns:28px 1fr;column-gap:9px;align-items:center;padding:11px 12px;border:1px solid #263d47;border-radius:9px;background:linear-gradient(145deg,#11232b,#0c171e)}
+.dock-flow span{grid-row:span 2;display:grid;place-items:center;width:27px;height:27px;border:1px solid #3e737a;border-radius:50%;color:#9bd8d9;font:10px 'DM Mono',monospace}
+.dock-flow b{font:600 11px Manrope,sans-serif;color:#e5eff0}
+.dock-flow small{font-size:9px;color:#8ea4ac;margin-top:2px}
+.dock-advanced,.dock-history-accordion{margin-top:16px;border:1px solid #2a404a;border-radius:9px;background:#0b141b;overflow:hidden}
+.dock-advanced>summary,.dock-history-accordion>summary{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 15px;cursor:pointer;list-style:none;color:#dce9eb}
+.dock-advanced>summary::-webkit-details-marker,.dock-history-accordion>summary::-webkit-details-marker{display:none}
+.dock-advanced>summary:after,.dock-history-accordion>summary:after{content:'+';color:#8ed0d2;font:18px 'DM Sans',sans-serif;margin-left:auto}
+.dock-advanced[open]>summary:after,.dock-history-accordion[open]>summary:after{content:'−'}
+.dock-advanced>summary:hover,.dock-history-accordion>summary:hover{background:#11212a}
+.dock-advanced>summary>span:first-child,.dock-history-accordion>summary>span:first-child{display:grid;gap:4px}
+.dock-advanced>summary b,.dock-history-accordion>summary b{font:600 11px Manrope,sans-serif}
+.dock-advanced>summary small,.dock-history-accordion>summary small{font-size:10px;line-height:1.5;color:#8fa4ad}
+.dock-advanced-tag{flex:0 0 auto;padding:4px 7px;border:1px solid #35545e;border-radius:999px;color:#9bd1d4;font:9px 'DM Mono',monospace}
+.dock-advanced>.dock-grid{padding:0 14px 15px}
+.dock-advanced>code,.dock-advanced>pre{margin:0 12px 12px}
+.dock-advanced>pre{max-height:340px;overflow:auto}
+.dock-history-accordion{margin-top:4px}
+.dock-history-accordion>.dock-history-list{padding:0 10px 10px}
+.dock-history-accordion .dock-history-item:first-child{border-top:1px solid #263944}
+.dock-history-accordion .dock-history-list{gap:7px}
+.dock-history-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dock-history-actions button{border:1px solid #34515b;border-radius:6px;background:#142a32;color:#b8dfe1;padding:7px 10px;font-size:10px}
+.dock-history-actions .dock-history-delete{border-color:#704b4b;background:#2a1c20;color:#e7b5b5}
+.dock-history-actions button:disabled{opacity:.5;cursor:wait}
+.dock-panel{box-shadow:0 12px 34px rgba(0,0,0,.12)}
+.dock-heading{margin-bottom:17px}
+.dock-prep-card{transition:border-color .18s ease,transform .18s ease}
+.dock-prep-card:hover{border-color:#3b6570;transform:translateY(-1px)}
+.dock-secondary:hover:not(:disabled){border-color:#69b5bd;background:#1b3d44}
+.dock-actions button:hover:not(:disabled),.dock-result-head button:hover{background:#86d5d9}
+.dock-page button:focus-visible,.dock-page a:focus-visible,.dock-page summary:focus-visible,.dock-page input:focus-visible,.dock-page select:focus-visible{outline:2px solid #8ad9dc;outline-offset:2px}
+@media(max-width:760px){.dock-flow{grid-template-columns:repeat(2,minmax(0,1fr))}.dock-hero{padding-top:30px}}
+@media(max-width:480px){.dock-flow{gap:7px}.dock-flow>div{padding:9px 8px;grid-template-columns:25px 1fr}.dock-flow span{width:24px;height:24px}.dock-advanced>summary,.dock-history-accordion>summary{padding:12px}.dock-advanced-tag{display:none}}
