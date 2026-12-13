@@ -7,13 +7,14 @@ type BatchItem={id:string;ordinal:number;ligand_label:string;validation_status:s
 type Batch={id:string;label:string;status:string;total_ligands:number;validated_ligands:number;completed_ligands:number;failed_ligands:number;target_id:string};
 type BatchResponse={ok:boolean;batch:Batch;items:BatchItem[];error?:string};
 type LibraryData={libraries:Record<string,any>[];versions:Record<string,any>[];versionMembers:Record<string,any>[]};
+type EligibleLibraryVersion=Record<string,any>&{id:string;library_id:string;version_number:number;membership_sha256:string;libraryName:string};
 function csvCell(value:unknown){return `"${String(value??"").replaceAll('"','""')}"`;}
 
 export function BatchScreeningPanel({targetId,programmeId,receptorPdbqt,center,size}:{targetId:string;programmeId:string;receptorPdbqt:string;center:string;size:string}){
  const [file,setFile]=useState<File|null>(null),[batch,setBatch]=useState<Batch|null>(null),[items,setItems]=useState<BatchItem[]>([]),[message,setMessage]=useState(""),[busy,setBusy]=useState(false);
  const [libraryData,setLibraryData]=useState<LibraryData|null>(null),[libraryLoading,setLibraryLoading]=useState(true),[libraryError,setLibraryError]=useState(""),[selectedLibraryVersionId,setSelectedLibraryVersionId]=useState("");
  useEffect(()=>{let active=true;void getCompoundLibraryData().then(result=>{if(!active)return;if(result.ok)setLibraryData({libraries:result.libraries as Record<string,any>[],versions:result.versions as Record<string,any>[],versionMembers:result.versionMembers as Record<string,any>[]});else setLibraryError(result.message??"Could not load frozen compound libraries.");}).catch(()=>{if(active)setLibraryError("Could not load frozen compound libraries.");}).finally(()=>{if(active)setLibraryLoading(false)});return()=>{active=false}},[]);
- const eligibleVersions=useMemo(()=>{const libraries=libraryData?.libraries??[];return (libraryData?.versions??[]).flatMap(version=>{const library=libraries.find(item=>item.id===version.library_id);if(!library||programmeId&&library.programme_id&&library.programme_id!==programmeId)return[];return[{...version,libraryName:String(library.name??"Compound library")}];});},[libraryData,programmeId]);
+ const eligibleVersions=useMemo<EligibleLibraryVersion[]>(()=>{const libraries=libraryData?.libraries??[];return (libraryData?.versions??[]).flatMap(version=>{const library=libraries.find(item=>item.id===version.library_id);if(!library||programmeId&&library.programme_id&&library.programme_id!==programmeId)return[];return[{...version,libraryName:String(library.name??"Compound library")}];});},[libraryData,programmeId]);
  const selectedLibraryVersion=eligibleVersions.find(version=>version.id===selectedLibraryVersionId);
  const selectedVersionMembers=(libraryData?.versionMembers??[]).filter(member=>member.version_id===selectedLibraryVersionId);
  useEffect(()=>{if(selectedLibraryVersionId&&!eligibleVersions.some(version=>version.id===selectedLibraryVersionId))setSelectedLibraryVersionId("");},[selectedLibraryVersionId,eligibleVersions]);
