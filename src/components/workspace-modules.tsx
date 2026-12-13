@@ -104,6 +104,7 @@ export function ProgrammeModule(){
  const emptyForm={name:"",diseaseArea:"",stage:"discovery",status:"active",methodology:"",objectives:"",questions:"",hypothesis:"",rationale:""};
  const [form,setForm]=useState(emptyForm);
  const [selectedTracks,setSelectedTracks]=useState<Record<ResearchTrackKey,{enabled:boolean;isPrimary:boolean}>>(emptyResearchTracks);
+ const [tracksLoading,setTracksLoading]=useState(false);
  const [query,setQuery]=useState("");
  const [busy,setBusy]=useState(false);
  async function refresh(){
@@ -114,16 +115,17 @@ export function ProgrammeModule(){
  useEffect(()=>{let active=true;listResearchRecords("programmes").then(result=>{if(!active)return;if(result.ok)setRecords(result.records.map(row=>fromDatabase("programmes",row as Record<string,unknown>) as unknown as Programme));else setNotice(result.message??"Could not load programmes.");}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[]);
  const filtered=records.filter(p=>(p.name+" "+p.diseaseArea+" "+p.questions+" "+p.rationale).toLowerCase().includes(query.toLowerCase()));
  function beginEdit(p:Programme){
+  setTracksLoading(true);
   setSelectedTracks(emptyResearchTracks());
   setEditingId(p.id);
   setForm({name:p.name??"",diseaseArea:p.diseaseArea??"",stage:p.stage||"discovery",status:p.status||"active",methodology:p.methodology||"",objectives:p.objectives??"",questions:p.questions??p.question??"",hypothesis:p.hypothesis??"",rationale:p.rationale??""});
-  void listProgrammeResearchTracks(p.id).then(result=>{if(!result.ok)return;const next:Record<ResearchTrackKey,{enabled:boolean;isPrimary:boolean}>=emptyResearchTracks();for(const track of result.records){const key=String(track.track_key) as ResearchTrackKey;if(["small_molecule_discovery","vaccine_immunoinformatics","diagnostic_research","natural_product_research","experimental_validation","literature_research"].includes(key))next[key]={enabled:Boolean(track.enabled),isPrimary:Boolean(track.is_primary)};}if(result.records.length)setSelectedTracks(next);else setSelectedTracks(emptyResearchTracks());});
+  void listProgrammeResearchTracks(p.id).then(result=>{if(!result.ok){setNotice(result.message??"Could not load saved research tracks. Programme editing is paused to protect its current configuration.");return;}const next:Record<ResearchTrackKey,{enabled:boolean;isPrimary:boolean}>=emptyResearchTracks();for(const track of result.records){const key=String(track.track_key) as ResearchTrackKey;if(["small_molecule_discovery","vaccine_immunoinformatics","diagnostic_research","natural_product_research","experimental_validation","literature_research"].includes(key))next[key]={enabled:Boolean(track.enabled),isPrimary:Boolean(track.is_primary)};}setSelectedTracks(next);}).catch(()=>setNotice("Could not load saved research tracks. Programme editing is paused to protect its current configuration.")).finally(()=>setTracksLoading(false));
   setOpen(true);
   window.scrollTo({top:0,behavior:"smooth"});
  }
- function closeForm(){setOpen(false);setEditingId(null);setForm(emptyForm);setSelectedTracks(emptyResearchTracks());}
+ function closeForm(){setOpen(false);setEditingId(null);setForm(emptyForm);setSelectedTracks(emptyResearchTracks());setTracksLoading(false);}
  async function submit(e:FormEvent){
-  e.preventDefault();if(busy)return;
+  e.preventDefault();if(busy||tracksLoading)return;
   const enabledTracks=Object.entries(selectedTracks).filter(([,value])=>value.enabled);
   const primaryTracks=enabledTracks.filter(([,value])=>value.isPrimary);
   if(!enabledTracks.length||primaryTracks.length!==1){setNotice("Enable at least one research track and select exactly one primary track.");return;}
@@ -142,7 +144,7 @@ export function ProgrammeModule(){
  }
  return <WorkspaceShell active="Research Programmes" dataMode="supabase">
   <div className="workspace-eyebrow">RESEARCH PORTFOLIO</div>
-  <div className="workspace-title-row"><div><h1>Discovery programmes</h1><p>Organise disease-focused research from target assessment through experimental validation.</p></div><button className="workspace-primary" onClick={()=>{if(open){closeForm();}else{setEditingId(null);setForm(emptyForm);setSelectedTracks({small_molecule_discovery:{enabled:false,isPrimary:false},vaccine_immunoinformatics:{enabled:false,isPrimary:false},diagnostic_research:{enabled:false,isPrimary:false},natural_product_research:{enabled:false,isPrimary:false},experimental_validation:{enabled:true,isPrimary:false},literature_research:{enabled:true,isPrimary:true}});setOpen(true);}}}><Plus size={15}/> New programme</button></div>
+  <div className="workspace-title-row"><div><h1>Discovery programmes</h1><p>Organise disease-focused research from target assessment through experimental validation.</p></div><button className="workspace-primary" onClick={()=>{if(open){closeForm();}else{setEditingId(null);setForm(emptyForm);setSelectedTracks(emptyResearchTracks());setTracksLoading(false);setOpen(true);}}}><Plus size={15}/> New programme</button></div>
   <div className="workspace-toolbar"><div><b>{records.length}</b> programmes in the MARKOS BIO database</div><label><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search programmes…"/></label></div>
   {notice&&<p role="status" className="text-sm text-cyan-200 mb-3">{notice}</p>}
   {open&&<form className="workspace-form" onSubmit={submit}>
@@ -159,7 +161,7 @@ export function ProgrammeModule(){
     <FieldInput field={{name:"hypothesis",label:"Research hypothesis",type:"textarea",wide:true}} value={form.hypothesis} onChange={v=>setForm(p=>({...p,hypothesis:v}))}/>
     <FieldInput field={{name:"rationale",label:"Scientific rationale and uncertainties",placeholder:"Summarise the evidence, rationale and major unknowns.",type:"textarea",wide:true}} value={form.rationale} onChange={v=>setForm(p=>({...p,rationale:v}))}/>
    </div>
-   <div className="flex flex-wrap gap-2"><button className="workspace-primary" type="submit" disabled={busy}>{busy?(editingId?"Updating…":"Saving…"):(editingId?"Save programme changes":"Create programme")}</button><button type="button" className="overview-secondary" onClick={closeForm} disabled={busy}>Cancel</button></div>
+   <div className="flex flex-wrap gap-2"><button className="workspace-primary" type="submit" disabled={busy||tracksLoading}>{tracksLoading?"Loading saved tracks…":busy?(editingId?"Updating…":"Saving…"):(editingId?"Save programme changes":"Create programme")}</button><button type="button" className="overview-secondary" onClick={closeForm} disabled={busy}>Cancel</button></div>
   </form>}
   <div className="workspace-records">{loading?<div className="workspace-empty"><b>Loading organisation programmes…</b></div>:filtered.length===0?<div className="workspace-empty"><div>◎</div><b>No discovery programmes yet</b><p>Create the first programme. Targets, compounds, evidence and experiments can then be associated with it.</p><button onClick={()=>{setEditingId(null);setForm(emptyForm);setSelectedTracks({small_molecule_discovery:{enabled:false,isPrimary:false},vaccine_immunoinformatics:{enabled:false,isPrimary:false},diagnostic_research:{enabled:false,isPrimary:false},natural_product_research:{enabled:false,isPrimary:false},experimental_validation:{enabled:true,isPrimary:false},literature_research:{enabled:true,isPrimary:true}});setOpen(true);}}>Create first programme <ArrowUpRight size={14}/></button></div>:filtered.map(p=><article className="workspace-record" key={p.id}>
    <div className="workspace-record-main"><small>{p.diseaseArea||"Disease area not yet specified"} · {p.stage.replaceAll("_"," ")} · {p.methodology?.replaceAll("_"," ")||"Methodology not specified"}</small><h3>{p.name}</h3><p>{p.questions||p.rationale||"No research questions added yet."}</p><div className="workspace-tags"><span>{p.status||"active"}</span><span>Created {p.createdAt?new Date(p.createdAt).toLocaleDateString():"Date unavailable"}</span></div><ProgrammeTrackSettings programmeId={p.id}/></div>
