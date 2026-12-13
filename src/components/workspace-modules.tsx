@@ -119,8 +119,9 @@ export function ProgrammeModule(){
  function closeForm(){setOpen(false);setEditingId(null);setForm(emptyForm);}
  async function submit(e:FormEvent){
   e.preventDefault();if(busy)return;setBusy(true);
+  try{
   const result=editingId?await updateResearchRecord("programmes",editingId,form):await createResearchRecord("programmes",form);
-  if(!result.ok){setNotice(result.message??"The requested operation could not be completed.");setBusy(false);return;}
+  if(!result.ok){setNotice(result.message??"The requested operation could not be completed.");return;}
   if(!editingId && result.record && typeof result.record === "object" && "id" in result.record){
    const newProgrammeId=String((result.record as {id:string}).id);
    const trackDefinitions:Record<string,{trackKey:string;enabled:boolean;isPrimary:boolean}[]> = {
@@ -134,11 +135,13 @@ export function ProgrammeModule(){
     combined_computational_experimental:[{trackKey:"small_molecule_discovery",enabled:true,isPrimary:true},{trackKey:"experimental_validation",enabled:true,isPrimary:false},{trackKey:"literature_research",enabled:true,isPrimary:false}],
    };
    const trackSetup=await saveProgrammeResearchTracks(newProgrammeId,trackDefinitions[form.methodology]??trackDefinitions.literature_investigation);
-   if(!trackSetup.ok){setNotice("Programme created, but default research tracks need attention: "+(trackSetup.message??"track setup failed."));setBusy(false);await refresh();closeForm();return;}
+   if(!trackSetup.ok){setNotice("Programme created, but default research tracks need attention: "+(trackSetup.message??"track setup failed."));await refresh();closeForm();return;}
    await setActiveProgrammePreference(newProgrammeId);
    window.dispatchEvent(new CustomEvent("markos-active-programme-change",{detail:newProgrammeId}));
   }
-  await refresh();closeForm();setNotice(editingId?"Programme details updated successfully.":"Programme created. Small-molecule discovery, reverse vaccinology, experimental validation and literature research are enabled, and this programme is now active.");setBusy(false);
+  await refresh();closeForm();setNotice(editingId?"Programme details updated successfully.":"Programme created. Its configured research tracks are enabled, and this programme is now active.");
+  }catch(error){setNotice(error instanceof Error?error.message:"An unexpected error interrupted programme saving. Your entries have been kept; please retry.");}
+  finally{setBusy(false);}
  }
  return <WorkspaceShell active="Programmes" dataMode="supabase">
   <div className="workspace-eyebrow">RESEARCH PORTFOLIO</div>
