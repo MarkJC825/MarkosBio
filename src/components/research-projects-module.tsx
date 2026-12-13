@@ -6,6 +6,7 @@ import { WorkspaceShell } from "@/components/workspace-modules";
 import { ResearchProjectRecordLinks } from "@/components/research-project-record-links";
 import {
   createResearchProject,
+  initialiseScdResearchPortfolio,
   getProjectWorkflowDetails,
   listResearchWorkspace,
   recordScientificWorkflowFact,
@@ -197,6 +198,17 @@ export function ResearchProjectsModule() {
     await refreshWorkspace();
   }
 
+  async function initialiseScdPortfolio() {
+    const programme = workspace?.programmes.find(item => /sickle cell/i.test(item.name));
+    if (!programme) { setNotice("Create or select the Sickle Cell Disease Research Programme first."); return; }
+    setBusy(true); setNotice("");
+    const result = await initialiseScdResearchPortfolio(programme.id);
+    setBusy(false);
+    if (!result.ok) { setNotice(result.message ?? "Could not initialise the SCD research portfolio."); return; }
+    setNotice(result.message);
+    await refreshWorkspace();
+  }
+
   async function startWorkflow(templateId: string) {
     if (!selectedProjectId) return;
     setBusy(true); setNotice("");
@@ -251,10 +263,13 @@ export function ResearchProjectsModule() {
       @media(max-width:900px){.workflow-grid{grid-template-columns:1fr}.workflow-fact-fields{grid-template-columns:1fr 1fr}.workflow-failure-row{flex-wrap:wrap}}
       @media(max-width:560px){.workflow-create-form{grid-template-columns:1fr}.workflow-create-form .wide{grid-column:auto}.workflow-fact-fields{grid-template-columns:1fr}.workflow-failure-row{display:grid;grid-template-columns:1fr}}
     `}</style>
-    <div className="workspace-eyebrow">PROJECTS · VERSIONED SCIENTIFIC WORKFLOWS</div>
+    <div className="workspace-eyebrow">PROGRAMME PORTFOLIO · VERSIONED SCIENTIFIC WORKFLOWS</div>
     <div className="workspace-title-row">
-      <div><h1>Research projects</h1><p>Define a scientific objective, choose a research pathway and manage its evidence-gated steps.</p></div>
-      <button className="workspace-primary" onClick={() => setShowProjectForm(value => !value)}><FolderPlus size={15}/> New project</button>
+      <div><h1>Research projects</h1><p>Focused investigations linked to an umbrella programme, each with its own scientific question, evidence and workflow.</p></div>
+      <div className="flex flex-wrap gap-2">
+        {workspace?.programmes.some(item => /sickle cell/i.test(item.name)) && <button className="workspace-secondary" disabled={busy} onClick={() => void initialiseScdPortfolio()}>{busy ? "Preparing portfolio…" : "Initialise SCD portfolio · 9 projects"}</button>}
+        <button className="workspace-primary" onClick={() => setShowProjectForm(value => !value)}><FolderPlus size={15}/> New project</button>
+      </div>
     </div>
     <div className="workspace-callout">
       <ShieldCheck size={19}/><div><b>Workflow states are not scientific conclusions</b><p>Readiness is calculated from explicit facts and prerequisite steps. A step can only be completed with a recorded output. Computational predictions remain distinct from experimental observations.</p></div>
