@@ -123,12 +123,17 @@ export function ProgrammeModule(){
   if(!result.ok){setNotice(result.message??"The requested operation could not be completed.");setBusy(false);return;}
   if(!editingId && result.record && typeof result.record === "object" && "id" in result.record){
    const newProgrammeId=String((result.record as {id:string}).id);
-   const trackSetup=await saveProgrammeResearchTracks(newProgrammeId,[
-    {trackKey:"small_molecule_discovery",enabled:true,isPrimary:true},
-    {trackKey:"vaccine_immunoinformatics",enabled:true,isPrimary:false},
-    {trackKey:"experimental_validation",enabled:true,isPrimary:false},
-    {trackKey:"literature_research",enabled:true,isPrimary:false},
-   ]);
+   const trackDefinitions:Record<string,{trackKey:string;enabled:boolean;isPrimary:boolean}[]> = {
+    literature_investigation:[{trackKey:"literature_research",enabled:true,isPrimary:true},{trackKey:"experimental_validation",enabled:true,isPrimary:false}],
+    human_disease_research:[{trackKey:"literature_research",enabled:true,isPrimary:true},{trackKey:"experimental_validation",enabled:true,isPrimary:false}],
+    infectious_disease_research:[{trackKey:"literature_research",enabled:true,isPrimary:true},{trackKey:"experimental_validation",enabled:true,isPrimary:false}],
+    computational_drug_discovery:[{trackKey:"small_molecule_discovery",enabled:true,isPrimary:true},{trackKey:"literature_research",enabled:true,isPrimary:false},{trackKey:"experimental_validation",enabled:true,isPrimary:false}],
+    experimental_drug_discovery:[{trackKey:"small_molecule_discovery",enabled:true,isPrimary:true},{trackKey:"experimental_validation",enabled:true,isPrimary:false},{trackKey:"literature_research",enabled:true,isPrimary:false}],
+    vaccine_immunoinformatics:[{trackKey:"vaccine_immunoinformatics",enabled:true,isPrimary:true},{trackKey:"literature_research",enabled:true,isPrimary:false},{trackKey:"experimental_validation",enabled:true,isPrimary:false}],
+    natural_product_investigation:[{trackKey:"natural_product_research",enabled:true,isPrimary:true},{trackKey:"literature_research",enabled:true,isPrimary:false},{trackKey:"experimental_validation",enabled:true,isPrimary:false}],
+    combined_computational_experimental:[{trackKey:"small_molecule_discovery",enabled:true,isPrimary:true},{trackKey:"experimental_validation",enabled:true,isPrimary:false},{trackKey:"literature_research",enabled:true,isPrimary:false}],
+   };
+   const trackSetup=await saveProgrammeResearchTracks(newProgrammeId,trackDefinitions[form.methodology]??trackDefinitions.literature_investigation);
    if(!trackSetup.ok){setNotice("Programme created, but default research tracks need attention: "+(trackSetup.message??"track setup failed."));setBusy(false);await refresh();closeForm();return;}
    await setActiveProgrammePreference(newProgrammeId);
    window.dispatchEvent(new CustomEvent("markos-active-programme-change",{detail:newProgrammeId}));
@@ -145,7 +150,7 @@ export function ProgrammeModule(){
    <div className="workspace-fields">
     <FieldInput field={{name:"name",label:"Programme name",placeholder:"e.g. Antimalarial target discovery",required:true}} value={form.name} onChange={v=>setForm(p=>({...p,name:v}))}/>
     <FieldInput field={{name:"diseaseArea",label:"Disease area",placeholder:"e.g. Malaria"}} value={form.diseaseArea} onChange={v=>setForm(p=>({...p,diseaseArea:v}))}/>
-    <FieldInput field={{name:"methodology",label:"Research methodology",type:"select",options:["literature_investigation","computational_drug_discovery","experimental_drug_discovery","vaccine_immunoinformatics","natural_product_investigation","combined_computational_experimental"]}} value={form.methodology} onChange={v=>setForm(p=>({...p,methodology:v}))}/>
+    <FieldInput field={{name:"methodology",label:"Research pathway / methodology",type:"select",options:["literature_investigation","human_disease_research","infectious_disease_research","computational_drug_discovery","experimental_drug_discovery","vaccine_immunoinformatics","natural_product_investigation","combined_computational_experimental"]}} value={form.methodology} onChange={v=>setForm(p=>({...p,methodology:v}))}/>
     <FieldInput field={{name:"stage",label:"Discovery stage",type:"select",options:["discovery","target_assessment","hit_identification","hit_to_lead","lead_optimisation","preclinical","paused"]}} value={form.stage} onChange={v=>setForm(p=>({...p,stage:v}))}/>
     <FieldInput field={{name:"status",label:"Programme status",type:"select",options:["active","paused","completed","archived"]}} value={form.status} onChange={v=>setForm(p=>({...p,status:v}))}/>
     <FieldInput field={{name:"objectives",label:"Research objectives",type:"textarea",wide:true}} value={form.objectives} onChange={v=>setForm(p=>({...p,objectives:v}))}/>
