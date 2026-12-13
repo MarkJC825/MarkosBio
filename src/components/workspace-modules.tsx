@@ -131,7 +131,7 @@ export function ProgrammeModule(){
    if(!result.ok){setNotice(result.message??"The requested operation could not be completed.");return;}
    const recordId=editingId??(result.record&&typeof result.record==="object"&&"id"in result.record?String((result.record as {id:string}).id):"");
    if(!recordId){setNotice("Programme details were saved, but its identifier could not be confirmed. Refresh the programme list before continuing.");await refresh();return;}
-   const trackSetup=await saveProgrammeResearchTracks(recordId,enabledTracks.map(([trackKey,value])=>({trackKey,enabled:true,isPrimary:value.isPrimary})));
+   const trackSetup=await saveProgrammeResearchTracks(recordId,Object.entries(selectedTracks).map(([trackKey,value])=>({trackKey,enabled:value.enabled,isPrimary:value.isPrimary})));
    if(!trackSetup.ok){setNotice("Programme details were saved, but research-track configuration failed: "+(trackSetup.message??"retry track configuration."));await refresh();return;}
    if(!editingId){await setActiveProgrammePreference(recordId);window.dispatchEvent(new CustomEvent("markos-active-programme-change",{detail:recordId}));}
    await refresh();closeForm();setNotice(editingId?"Programme details and research tracks updated.":"Programme created with your selected research tracks and made active.");
