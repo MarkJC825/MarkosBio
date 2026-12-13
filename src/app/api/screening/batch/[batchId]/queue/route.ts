@@ -1,5 +1,6 @@
 import {NextResponse} from "next/server";
 import {createClient} from "@/lib/supabase/server";
+import {getChemistryServiceConfig} from "@/lib/scientific-service-config";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -30,9 +31,10 @@ export async function POST(_request: Request, {params}: {params: Promise<{batchI
   if (itemsError) return NextResponse.json({error: "Could not load validated ligands."}, {status: 500});
   if (!items?.length) return NextResponse.json({error: "No validated ligands remain."}, {status: 422});
 
-  const chemistryUrl = process.env.CHEMISTRY_SERVICE_URL?.replace(/\/$/, "");
-  const chemistryToken = process.env.CHEMISTRY_SERVICE_TOKEN;
-  if (!chemistryUrl || !chemistryToken) return NextResponse.json({error: "Cheminformatics service is not configured."}, {status: 503});
+  const chemistry = getChemistryServiceConfig(process.env);
+  if (!chemistry) return NextResponse.json({error: "Cheminformatics service is not configured. Check CHEMINFORMATICS_SERVICE_URL and CHEMINFORMATICS_SERVICE_TOKEN."}, {status: 503});
+  const chemistryUrl = chemistry.url;
+  const chemistryToken = chemistry.token;
   const receptor = batch.receptor_snapshot?.receptor_pdbqt;
   const parameters = batch.parameters || {};
   if (typeof receptor !== "string" || !receptor.trim()) return NextResponse.json({error: "Prepared receptor PDBQT is missing."}, {status: 422});
