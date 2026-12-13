@@ -189,14 +189,14 @@ export function DiseaseIntelligenceModule() {
 
 
 
-  return <WorkspaceShell active="Disease intelligence">
+  return <WorkspaceShell active="Pathogen intelligence">
     <main className="mx-auto max-w-7xl space-y-6 bg-slate-950 px-4 py-6 text-slate-100 sm:px-6">
     <DualTrackTabs programmeId={activeProgrammeId||undefined} active="therapeutics" therapeuticsHref="/disease-intelligence" vaccinesHref="/vaccines" />
-    <div className="workspace-eyebrow">DISEASE AND PATHOGEN RESEARCH</div>
+    <div className="workspace-eyebrow">PATHOGEN RESEARCH INTELLIGENCE</div>
     <div className="workspace-title-row">
       <div>
-        <h1>Disease intelligence</h1>
-        <p>Organise disease investigations, pathogen context, research priorities and the evidence behind them.</p>
+        <h1>Pathogen intelligence</h1>
+        <p>Organise infectious-disease investigations, organism context, research priorities and the evidence behind them. Human genetic disorders are managed through Research Projects.</p>
       </div>
       <button className="workspace-primary" onClick={() => setOpen(!open)}><Plus size={15}/> New investigation</button>
     </div>
