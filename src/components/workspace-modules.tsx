@@ -133,7 +133,8 @@ export function ProgrammeModule(){
   if(!enabledTracks.length||primaryTracks.length!==1){setNotice("Enable at least one research track and select exactly one primary track.");return;}
   setBusy(true);setNotice("");
   try{
-   const result=editingId?await updateResearchRecord("programmes",editingId,form):await createResearchRecord("programmes",form);
+   const programmeInput={...form,methodology:form.methodology||null};
+   const result=editingId?await updateResearchRecord("programmes",editingId,programmeInput):await createResearchRecord("programmes",programmeInput);
    if(!result.ok){setNotice(result.message??"The requested operation could not be completed.");return;}
    const recordId=editingId??(result.record&&typeof result.record==="object"&&"id"in result.record?String((result.record as {id:string}).id):"");
    if(!recordId){setNotice("Programme details were saved, but its identifier could not be confirmed. Refresh the programme list before continuing.");await refresh();return;}
