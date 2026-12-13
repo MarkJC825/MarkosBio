@@ -111,23 +111,23 @@ export function TargetWorkspace({initialInvestigationId="",initialStage="copilot
     if(!identifier.trim())return;
     setBusy(true);setNotice("");
     try {
-      const response=await fetch("/api/biology/target/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({identifier:identifier.trim()})});
+      const response=await fetch("/api/biology/target/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({identifier:identifier.trim()}),signal:AbortSignal.timeout(20000)});
       const data=await response.json();
       if(!response.ok)throw new Error(data.error??"Public database lookup failed.");
       setForm(p=>({...p,name:data.name??p.name,gene:data.gene??p.gene,organism:data.organism??p.organism,targetClass:data.targetClass??p.targetClass,uniprot:data.uniprot??p.uniprot,taxonId:data.taxonId??p.taxonId}));
       setPrimaryCitation(data.citation??null);
-      if(data.structureId){setStructureId(data.structureId);}
+      let summary=String(data.message??"Public database metadata imported. Review the source and editable fields before saving.");
+      if(data.structureId)setStructureId(data.structureId);
       if(data.sequence){
-        setSequence(data.sequence);
-        setSequenceResult(null);
-        const validationResponse=await fetch("/api/biology/sequence/validate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sequence:data.sequence})});
+        setSequence(data.sequence);setSequenceResult(null);
+        const validationResponse=await fetch("/api/biology/sequence/validate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sequence:data.sequence}),signal:AbortSignal.timeout(12000)});
         const validationData=await validationResponse.json();
-        if(validationResponse.ok){setSequenceResult(validationData as SequenceResult);setNotice("Imported sequence passed format and alphabet checks. Confirm organism and target identity before saving.");}
-        else setNotice("Metadata imported, but sequence validation needs manual review: "+(validationData.error??"validation failed."));
-      }
-      if(data.structureText){setStructureText(data.structureText);setStructureId(data.structureId??identifier.toUpperCase());setStructureResult(null);}
-      setNotice(data.message??"Public database metadata imported. Review the source and editable fields before saving.");
-    } catch(e) {setNotice(e instanceof Error?e.message:"Could not fetch target metadata.");}
+        if(validationResponse.ok){setSequenceResult(validationData as SequenceResult);summary+=" Sequence format and alphabet checks passed; confirm organism and target identity before saving.";}
+        else summary+=" Sequence validation needs manual review: "+(validationData.error??"validation failed.") ;
+      } else summary+=" No protein sequence was returned; provide a FASTA sequence and validate it before saving.";
+      if(data.structureText){setStructureText(data.structureText);setStructureId(data.structureId??identifier.toUpperCase());setStructureResult(null);summary+=" Coordinates were retrieved and await structure inspection and chain compatibility review.";}
+      setNotice(summary);
+    } catch(e) {setNotice(e instanceof Error?e.name==="TimeoutError"?"Public database retrieval timed out. Retry or use the manual sequence/structure inputs.":e.message:"Could not fetch target metadata.");}
     finally {setBusy(false);}
   }
 
