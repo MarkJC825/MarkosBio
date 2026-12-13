@@ -1,6 +1,7 @@
 import {NextResponse} from "next/server";
 import {createHash,randomUUID} from "node:crypto";
 import {createClient} from "@/lib/supabase/server";
+import {getChemistryServiceConfig} from "@/lib/scientific-service-config";
 
 export const runtime="nodejs";
 export const maxDuration=60;
@@ -29,8 +30,9 @@ export async function POST(_request:Request,{params}:{params:Promise<{runId:stri
  if(!/^\\s*(?:ATOM  |HETATM)/m.test(receptor))return NextResponse.json({error:"Persisted receptor contains no PDBQT atom records."},{status:422});
  const sources=(Array.isArray(manifest.compounds)?manifest.compounds:[]) as Array<string|SourceCompound>;
  if(!sources.length||sources.length>100)return NextResponse.json({error:"Run manifest must contain 1–100 compounds."},{status:422});
- const chemistryUrl=process.env.CHEMISTRY_SERVICE_URL?.replace(/\/$/,""),chemistryToken=process.env.CHEMISTRY_SERVICE_TOKEN;
- if(!chemistryUrl||!chemistryToken)return NextResponse.json({error:"RDKit cheminformatics service is not configured."},{status:503});
+ const chemistry=getChemistryServiceConfig(process.env);
+ if(!chemistry)return NextResponse.json({error:"RDKit cheminformatics service is not configured. Check CHEMINFORMATICS_SERVICE_URL and CHEMINFORMATICS_SERVICE_TOKEN."},{status:503});
+ const chemistryUrl=chemistry.url,chemistryToken=chemistry.token;
  const structures=sources.map((entry,i)=>({row_id:String(i+1),name:typeof entry==="string"?entry:(entry.preferredName||entry.name||entry.chemblId||"Compound "+(i+1)),chemblId:typeof entry==="string"?"":(entry.chemblId||""),smiles:typeof entry==="string"?"":(entry.canonicalSmiles||entry.smiles||"")}));
  const unresolved=structures.filter(x=>!x.smiles);
  const resolved=await Promise.all(unresolved.map(async item=>{
