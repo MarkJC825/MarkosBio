@@ -27,7 +27,7 @@ export async function GET(request: Request) {
   const phase = Number(rawPhase);
   const limit = Number(rawLimit);
 
-  if (!/^[A-Z0-9]{1,7}(?:\\.[A-Z0-9]{1,7}){0,5}$/.test(atc) && atc !== "") {
+  if (!/^[A-Z0-9]{1,7}(?:\.[A-Z0-9]{1,7}){0,5}$/.test(atc) && atc !== "") {
     return NextResponse.json({error: "ATC class must be a valid code prefix, for example J01 or J01CA."}, {status: 400});
   }
   if (!Number.isInteger(phase) || phase < 1 || phase > 4) {
