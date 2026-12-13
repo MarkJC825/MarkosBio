@@ -4,17 +4,20 @@ import Link from "next/link";
 import {ArrowLeft,Plus,Layers3,GitBranch,Trash2,Download,AlertTriangle,CheckCircle2,PackagePlus,Archive,RefreshCw} from "lucide-react";
 import {getCompoundLibraryData,createCompoundLibrary,addCompoundToLibrary,removeCompoundFromLibrary,freezeCompoundLibrary,deleteCompoundLibrary} from "@/app/actions/compound-libraries";
 import {RecordDeleteButton} from "@/components/record-delete-button";
+import {useActiveWorkspace} from "@/components/active-workspace-context";
 import "./compound-libraries.css";
 type Row=Record<string,any>;
 export default function CompoundLibraries(){
+ const {activeProgrammeId,hydrated:workspaceHydrated}=useActiveWorkspace();
  const [libraries,setLibraries]=useState<Row[]>([]),[compounds,setCompounds]=useState<Row[]>([]),[members,setMembers]=useState<Row[]>([]),[versions,setVersions]=useState<Row[]>([]),[versionMembers,setVersionMembers]=useState<Row[]>([]),[programmes,setProgrammes]=useState<Row[]>([]);
  const [activeId,setActiveId]=useState(""),[name,setName]=useState(""),[description,setDescription]=useState(""),[programmeId,setProgrammeId]=useState(""),[compoundId,setCompoundId]=useState(""),[rationale,setRationale]=useState(""),[versionNotes,setVersionNotes]=useState(""),[error,setError]=useState(""),[notice,setNotice]=useState(""),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  async function load(){setLoading(true);const r=await getCompoundLibraryData();if(r.ok){setLibraries(r.libraries as Row[]);setCompounds(r.compounds as Row[]);setMembers(r.members as Row[]);setVersions(r.versions as Row[]);setVersionMembers(r.versionMembers as Row[]);setProgrammes(r.programmes as Row[]);}else setError(r.message??"Could not load libraries.");setLoading(false);}
  useEffect(()=>{void load()},[]);
+ useEffect(()=>{if(workspaceHydrated&&activeProgrammeId)setProgrammeId(current=>current||activeProgrammeId);},[workspaceHydrated,activeProgrammeId]);
  const active=libraries.find(x=>x.id===activeId)||null;
  const currentMembers=useMemo(()=>active?members.filter(x=>x.library_id===active.id):[],[active,members]);
  const currentCompounds=useMemo(()=>currentMembers.map(m=>compounds.find(c=>c.id===m.compound_id)).filter(Boolean),[currentMembers,compounds]);
- const available=compounds.filter(c=>!currentMembers.some(m=>m.compound_id===c.id));
+ const available=compounds.filter(c=>(!active?.programme_id||!c.programme_id||c.programme_id===active.programme_id)&&!currentMembers.some(m=>m.compound_id===c.id));
  const currentVersions=useMemo(()=>active?versions.filter(v=>v.library_id===active.id).sort((a,b)=>b.version_number-a.version_number):[],[active,versions]);
  async function create(){if(busy)return;setBusy(true);setError("");const r=await createCompoundLibrary({name,description,programmeId:programmeId||undefined});if(!r.ok)setError(r.message??"Could not create library.");else{await load();setActiveId(String(r.record.id));setName("");setDescription("");setNotice("Library created in Supabase.");}setBusy(false);}
  async function add(){if(busy||!active||!compoundId)return;setBusy(true);const r=await addCompoundToLibrary({libraryId:active.id,compoundId,rationale});if(!r.ok)setError(r.message??"Could not add compound.");else{await load();setCompoundId("");setRationale("");setNotice("Compound added to the working membership. Existing frozen versions remain unchanged.");}setBusy(false);}
