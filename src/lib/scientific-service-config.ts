@@ -1,9 +1,4 @@
-type ChemistryServiceEnvironment = {
-  CHEMINFORMATICS_SERVICE_URL?: string;
-  CHEMINFORMATICS_SERVICE_TOKEN?: string;
-  CHEMISTRY_SERVICE_URL?: string;
-  CHEMISTRY_SERVICE_TOKEN?: string;
-};
+type ChemistryServiceEnvironment = Record<string, string | undefined>;
 
 /**
  * Resolve the single RDKit service configuration used by server-side routes.
