@@ -143,7 +143,7 @@ export function ProgrammeModule(){
   }catch(error){setNotice(error instanceof Error?error.message:"An unexpected error interrupted programme saving. Your entries have been kept; please retry.");}
   finally{setBusy(false);}
  }
- return <WorkspaceShell active="Programmes" dataMode="supabase">
+ return <WorkspaceShell active="Research Programmes" dataMode="supabase">
   <div className="workspace-eyebrow">RESEARCH PORTFOLIO</div>
   <div className="workspace-title-row"><div><h1>Discovery programmes</h1><p>Organise disease-focused research from target assessment through experimental validation.</p></div><button className="workspace-primary" onClick={()=>{if(open){closeForm();}else{setEditingId(null);setForm(emptyForm);setOpen(true);}}}><Plus size={15}/> New programme</button></div>
   <div className="workspace-toolbar"><div><b>{records.length}</b> programmes in the MARKOS BIO database</div><label><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search programmes…"/></label></div>
