@@ -42,7 +42,7 @@ const initialForm = {
   name: "", disease: "", pathogen: "", pathogenType: "unknown",
   geographicScope: "", population: "", researchQuestion: "",
   evidenceSummary: "", sourceReferences: "", confidence: "unassessed" as DiseaseInvestigation["confidence"],
-  priority: "high" as DiseaseInvestigation["priority"],
+  priority: "routine" as DiseaseInvestigation["priority"],
   status: "active" as DiseaseInvestigation["status"],
 };
 
@@ -189,7 +189,7 @@ export function DiseaseIntelligenceModule() {
 
 
 
-  return <WorkspaceShell active="Pathogen intelligence">
+  return <WorkspaceShell active="Disease & pathogen intelligence">
     <main className="mx-auto max-w-7xl space-y-6 bg-slate-950 px-4 py-6 text-slate-100 sm:px-6">
     <DualTrackTabs programmeId={activeProgrammeId||undefined} active="therapeutics" therapeuticsHref="/disease-intelligence" vaccinesHref="/vaccines" />
     <div className="workspace-eyebrow">DISEASE &amp; PATHOGEN RESEARCH INTELLIGENCE</div>
