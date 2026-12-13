@@ -6,7 +6,7 @@ import {useActiveWorkspace} from "@/components/active-workspace-context";
 type Antigen=Record<string,any>;
 type SavedAntigen=Record<string,any>;
 export default function VaccinesPage(){
- const {activeProgrammeId,hydrated}=useActiveWorkspace();
+ const {activeProgrammeId,activeInvestigationId,hydrated}=useActiveWorkspace();
  const [pathogen,setPathogen]=useState("");
  const [kind,setKind]=useState("virus");
  const programmeId=activeProgrammeId;
@@ -63,7 +63,7 @@ export default function VaccinesPage(){
   if(!programmeId.trim()){setError("Select the research programme in the top bar before registering an antigen.");return;}
   setRegistering(String(antigen.accession));setError("");setNotice("");
   try{
-   const response=await fetch("/api/vaccines/discover-antigens",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({...antigen,programmeId,accession:antigen.accession,name:antigen.name,sequence:antigen.sequence,taxonId:antigen.taxonId})});
+   const response=await fetch("/api/vaccines/discover-antigens",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({...antigen,programmeId,diseaseInvestigationId:activeInvestigationId||null,accession:antigen.accession,name:antigen.name,sequence:antigen.sequence,taxonId:antigen.taxonId})});
    const result=await response.json();
    if(!response.ok)throw new Error(result.error||"Candidate registration failed.");
    const id=String(result.record.id);
