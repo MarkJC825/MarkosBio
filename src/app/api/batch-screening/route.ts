@@ -94,12 +94,12 @@ export async function POST(req: Request) {
     if (!canonicalSmiles && preferredName) {
       try {
         const response = await fetch("https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/" +
-          encodeURIComponent(preferredName) + "/property/CanonicalSMILES/JSON", {
+          encodeURIComponent(preferredName) + "/property/ConnectivitySMILES/JSON", {
           headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(12000),
         });
         if (response.ok) {
           const record = await response.json();
-          canonicalSmiles = record?.PropertyTable?.Properties?.[0]?.CanonicalSMILES ?? "";
+          canonicalSmiles = record?.PropertyTable?.Properties?.[0]?.ConnectivitySMILES ?? "";
         }
       } catch { /* Report unresolved compounds without creating partial run records. */ }
     }
