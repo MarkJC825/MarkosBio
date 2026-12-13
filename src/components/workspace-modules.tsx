@@ -101,7 +101,7 @@ export function ProgrammeModule(){
  const [editingId,setEditingId]=useState<string|null>(null);
  const emptyForm={name:"",diseaseArea:"",stage:"discovery",status:"active",methodology:"literature_investigation",objectives:"",questions:"",hypothesis:"",rationale:""};
  const [form,setForm]=useState(emptyForm);
- const [selectedTracks,setSelectedTracks]=useState<Record<ResearchTrackKey,{enabled:boolean;isPrimary:boolean}>>({literature_research:{enabled:true,isPrimary:true},experimental_validation:{enabled:true,isPrimary:false}});
+ const [selectedTracks,setSelectedTracks]=useState<Record<ResearchTrackKey,{enabled:boolean;isPrimary:boolean}>>({small_molecule_discovery:{enabled:false,isPrimary:false},vaccine_immunoinformatics:{enabled:false,isPrimary:false},diagnostic_research:{enabled:false,isPrimary:false},natural_product_research:{enabled:false,isPrimary:false},experimental_validation:{enabled:true,isPrimary:false},literature_research:{enabled:true,isPrimary:true}});
  const [query,setQuery]=useState("");
  const [busy,setBusy]=useState(false);
  async function refresh(){
@@ -118,7 +118,7 @@ export function ProgrammeModule(){
   setOpen(true);
   window.scrollTo({top:0,behavior:"smooth"});
  }
- function closeForm(){setOpen(false);setEditingId(null);setForm(emptyForm);setSelectedTracks({literature_research:{enabled:true,isPrimary:true},experimental_validation:{enabled:true,isPrimary:false}});}
+ function closeForm(){setOpen(false);setEditingId(null);setForm(emptyForm);setSelectedTracks({small_molecule_discovery:{enabled:false,isPrimary:false},vaccine_immunoinformatics:{enabled:false,isPrimary:false},diagnostic_research:{enabled:false,isPrimary:false},natural_product_research:{enabled:false,isPrimary:false},experimental_validation:{enabled:true,isPrimary:false},literature_research:{enabled:true,isPrimary:true}});}
  async function submit(e:FormEvent){
   e.preventDefault();if(busy)return;
   const enabledTracks=Object.entries(selectedTracks).filter(([,value])=>value.enabled);
