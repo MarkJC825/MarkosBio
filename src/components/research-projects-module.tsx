@@ -6,7 +6,6 @@ import { WorkspaceShell } from "@/components/workspace-modules";
 import { ResearchProjectRecordLinks } from "@/components/research-project-record-links";
 import {
   createResearchProject,
-  initialiseScdResearchPortfolio,
   getProjectWorkflowDetails,
   listResearchWorkspace,
   recordScientificWorkflowFact,
@@ -170,7 +169,8 @@ export function ResearchProjectsModule() {
     if (!result.ok) { setLoadMessage(result.message ?? "Could not load the research workspace."); return; }
     setWorkspace(result);
     setLoadMessage("");
-    if (!selectedProjectId && result.projects.length) setSelectedProjectId(result.projects[0].id);
+    const visibleProjects = result.projects.filter((project: AnyRow) => project.status !== "archived");
+    if (!visibleProjects.some((project: AnyRow) => project.id === selectedProjectId)) setSelectedProjectId(visibleProjects[0]?.id ?? "");
   }
 
   async function refreshDetails(projectId = selectedProjectId) {
@@ -198,17 +198,6 @@ export function ResearchProjectsModule() {
     await refreshWorkspace();
   }
 
-  async function initialiseScdPortfolio() {
-    const programme = workspace?.programmes.find(item => /sickle cell/i.test(item.name));
-    if (!programme) { setNotice("Create or select the Sickle Cell Disease Research Programme first."); return; }
-    setBusy(true); setNotice("");
-    const result = await initialiseScdResearchPortfolio(programme.id);
-    setBusy(false);
-    if (!result.ok) { setNotice(result.message ?? "Could not initialise the SCD research portfolio."); return; }
-    setNotice(result.message);
-    await refreshWorkspace();
-  }
-
   async function startWorkflow(templateId: string) {
     if (!selectedProjectId) return;
     setBusy(true); setNotice("");
@@ -220,7 +209,8 @@ export function ResearchProjectsModule() {
     await refreshDetails(selectedProjectId);
   }
 
-  const selectedProject = workspace?.projects.find(project => project.id === selectedProjectId);
+  const visibleProjects = workspace?.projects.filter(project => project.status !== "archived") ?? [];
+  const selectedProject = visibleProjects.find(project => project.id === selectedProjectId);
   const activeWorkflow = details?.workflows.find(workflow => workflow.id === selectedWorkflowId);
   const workflowSteps = details?.steps.filter(step => step.workflow_instance_id === selectedWorkflowId) ?? [];
   const workflowFacts = details?.facts.filter(fact => fact.workflow_instance_id === selectedWorkflowId) ?? [];
@@ -267,7 +257,6 @@ export function ResearchProjectsModule() {
     <div className="workspace-title-row">
       <div><h1>Research projects</h1><p>Focused investigations linked to an umbrella programme, each with its own scientific question, evidence and workflow.</p></div>
       <div className="flex flex-wrap gap-2">
-        {workspace?.programmes.some(item => /sickle cell/i.test(item.name)) && <button className="workspace-secondary" disabled={busy} onClick={() => void initialiseScdPortfolio()}>{busy ? "Preparing portfolio…" : "Initialise SCD portfolio · 9 projects"}</button>}
         <button className="workspace-primary" onClick={() => setShowProjectForm(value => !value)}><FolderPlus size={15}/> New project</button>
       </div>
     </div>
@@ -296,11 +285,11 @@ export function ResearchProjectsModule() {
     <div className="workflow-grid">
       <aside>
         <section className="workflow-panel">
-          <h2>Projects <span className="workflow-muted">({workspace?.projects.length ?? 0})</span></h2>
-          {workspace?.projects.map(project=><button key={project.id} className={`workflow-project ${selectedProjectId===project.id?"selected":""}`} onClick={()=>{setSelectedProjectId(project.id);setSelectedWorkflowId("");}}>
+          <h2>Projects <span className="workflow-muted">({visibleProjects.length})</span></h2>
+          {visibleProjects.map(project=><button key={project.id} className={`workflow-project ${selectedProjectId===project.id?"selected":""}`} onClick={()=>{setSelectedProjectId(project.id);setSelectedWorkflowId("");}}>
             <strong>{project.title}</strong><small>{project.status.replaceAll("_"," ")} · updated {formatDate(project.updated_at)}</small>
           </button>)}
-          {workspace && !workspace.projects.length && <p className="workflow-muted">No research projects yet. Create a project to begin.</p>}
+          {workspace && !visibleProjects.length && <p className="workflow-muted">No research projects yet. Create a project to begin.</p>}
         </section>
         {selectedProject && <section className="workflow-panel">
           <h2>Published pathways</h2>
