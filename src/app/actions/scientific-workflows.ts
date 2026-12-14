@@ -137,49 +137,6 @@ export async function createResearchProject(input: ProjectInput) {
   return { ok: true as const, project: data };
 }
 
-export async function initialiseScdResearchPortfolio(programmeId: string) {
-  if (!uuidPattern.test(programmeId)) return { ok: false as const, message: "Select a valid Sickle Cell Disease programme first." };
-  const c = await getContext();
-  if ("error" in c) return { ok: false as const, message: c.error };
-  const db = c.supabase as any;
-  const { data: programme, error: programmeError } = await db.from("programmes")
-    .select("id,name,disease_area").eq("id", programmeId).eq("organisation_id", c.organisationId).maybeSingle();
-  if (programmeError || !programme) return { ok: false as const, message: "The selected programme was not found in your research workspace." };
-  if (!/sickle cell/i.test(String(programme.name) + " " + String(programme.disease_area ?? ""))) {
-    return { ok: false as const, message: "This portfolio template is specifically for a Sickle Cell Disease programme." };
-  }
-  const portfolioKey = "scd_initial_portfolio_v1";
-  const { data: existing, error: existingError } = await db.from("research_projects")
-    .select("id,metadata").eq("organisation_id", c.organisationId).eq("programme_id", programmeId)
-    .contains("metadata", { portfolio_key: portfolioKey });
-  if (existingError) return { ok: false as const, message: "Could not check the existing SCD portfolio. No projects were created." };
-  const existingKeys = new Set((existing ?? []).map((row: any) => row.metadata?.portfolio_project_key).filter(Boolean));
-  const definitions = [
-    { key:"renal_complications", title:"SCD renal complications and kidney disease trajectory", question:"Which early renal abnormalities and clinical or biological factors are associated with progression to sickle cell nephropathy?", objective:"Map evidence on glomerular and tubular dysfunction, albuminuria, acute kidney injury and chronic kidney disease across SCD genotypes and populations.", context:"Inherited haemoglobinopathy; renal medullary hypoxia, haemolysis, endothelial injury and hyperfiltration are candidate mechanisms." },
-    { key:"cerebrovascular_neurological", title:"Cerebrovascular and neurological complications in SCD", question:"What biological, clinical and contextual factors explain overt stroke, silent cerebral infarction and neurocognitive outcomes in SCD?", objective:"Characterise cerebrovascular risk, neurological outcomes, screening evidence and unresolved prevention or care gaps.", context:"Cerebral vasculopathy, anaemia, haemolysis, oxygen delivery and vascular injury." },
-    { key:"cardiopulmonary_multiorgan", title:"Cardiopulmonary and multisystem complications in SCD", question:"What evidence links SCD pathophysiology to cardiopulmonary, retinal, hepatic and other vascular or tissue complications?", objective:"Build an organ-specific evidence map that distinguishes established associations from uncertain mechanisms and outcome measures.", context:"Pulmonary vascular disease, cardiac adaptation, retinal vasculopathy and hepatic injury." },
-    { key:"haemolysis_endothelium", title:"Haemolysis, endothelial dysfunction and vascular injury in SCD", question:"How do haemolysis-related products and endothelial activation contribute to vascular dysfunction and organ injury in SCD?", objective:"Evaluate evidence for free haemoglobin, nitric oxide bioavailability, adhesion, endothelial activation and microvascular injury.", context:"Haemolysis, nitric oxide scavenging, vascular adhesion and endothelial biology." },
-    { key:"hbs_polymerisation_red_cells", title:"HbS polymerisation and red-cell pathobiology", question:"How do HbS polymerisation kinetics and red-cell changes influence sickling, rheology and clinical disease severity?", objective:"Integrate evidence on oxygen-dependent polymerisation, red-cell deformability, membrane changes, hydration and sickling kinetics.", context:"Haemoglobin S polymerisation, red-cell rheology and membrane biology." },
-    { key:"inflammation_immunothrombosis", title:"Inflammation, immunothrombosis and immune interactions in SCD", question:"How do inflammatory, coagulation, platelet and immune pathways interact in SCD and modify clinical outcomes?", objective:"Map mechanistic and clinical evidence while separating causal findings, associations and unresolved hypotheses.", context:"Chronic inflammation, platelet activation, coagulation, innate and adaptive immune interactions." },
-    { key:"genetic_modifiers_heterogeneity", title:"Genetic modifiers and clinical heterogeneity in SCD", question:"How do genotype, HbF, alpha-thalassaemia and other genetic or contextual modifiers influence SCD phenotype and outcomes?", objective:"Assess genotype-stratified evidence and the reproducibility of genetic and non-genetic modifiers across diverse populations.", context:"HbSS, HbSC, HbS/beta-zero-thalassaemia, HbS/beta-plus-thalassaemia and other documented genotypes; avoid assuming equivalence." },
-    { key:"vaso_occlusive_pain", title:"Vaso-occlusive crises and pain biology in SCD", question:"Which biological, neurological, psychosocial and care-related factors contribute to acute and chronic pain burden in SCD?", objective:"Synthesize evidence on vaso-occlusion, nociception, pain recurrence, chronic pain and variation in pain experience.", context:"Microvascular obstruction, nociceptive and neuropathic mechanisms, inflammation and individual pain trajectories." },
-    { key:"biomarker_therapeutic_prioritisation", title:"SCD biomarker and therapeutic opportunity prioritisation", question:"Which biomarkers and intervention opportunities have the strongest convergent evidence, feasibility and relevance for further validation?", objective:"Integrate findings across the portfolio to prioritise evidence-backed biomarkers and therapeutic hypotheses without equating prediction with validation.", context:"Cross-project synthesis; evidence provenance, clinical relevance, feasibility, safety and validation gaps." }
-  ];
-  const missing = definitions.filter(item => !existingKeys.has(item.key));
-  if (!missing.length) return { ok: true as const, created: 0, existing: definitions.length, message: "The complete nine-project SCD portfolio is already present. No duplicates were created." };
-  const rows = missing.map(item => ({
-    organisation_id: c.organisationId, created_by: c.user.id, title: item.title,
-    objective: item.objective, research_question: item.question, programme_id: programmeId,
-    status: "active",
-    metadata: { research_domain:"human_disease", portfolio_key:portfolioKey, portfolio_project_key:item.key, population_context:"Africa-centred, multi-population evidence synthesis; Uganda and East Africa are important contexts, not proxies for all African populations.", biological_context:item.context, genotype_scope:"Record HbSS, HbSC, HbS/beta-zero-thalassaemia, HbS/beta-plus-thalassaemia and other/unknown separately; stratify where evidence permits." }
-  }));
-  const { data: inserted, error: insertError } = await db.from("research_projects").insert(rows).select("id,title");
-  if (insertError || (inserted ?? []).length !== rows.length) return { ok: false as const, message: "The SCD portfolio could not be fully created. Reload the workspace before retrying; existing portfolio entries are checked to prevent routine duplicates." };
-  revalidatePath("/research-projects");
-  revalidatePath("/programmes");
-  return { ok: true as const, created: inserted.length, existing: existingKeys.size, message: "SCD research portfolio initialised. Nine linked investigations are now available as projects." };
-}
-
 export async function startScientificWorkflow(projectId: string, templateId: string) {
   if (!uuidPattern.test(projectId) || !uuidPattern.test(templateId)) {
     return { ok: false as const, message: "Invalid project or workflow template identifier." };
