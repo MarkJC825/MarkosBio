@@ -353,7 +353,7 @@ export function ResearchProjectsModule() {
             <button className="workspace-secondary" type="button" onClick={()=>setApprovedQuestion(theme.direction)}>Use as starting point for question</button>
           </article>) : <p className="workflow-muted">The retrieved set did not contain a recurring term across at least two records. No direction has been inferred. Broaden the search or review the articles manually.</p>}
         </section>
-        {retrievedEvidence.map((item: AnyRow,index:number)=><article className="workflow-template" key={item.sourceId ?? index}>
+        {retrievedEvidence.map((item: RetrievedEvidence,index:number)=><article className="workflow-template" key={item.sourceId ?? index}>
           <h3>{item.title}</h3><div className="workflow-template-meta">{item.authors} · {item.year || "Date not supplied"} · {(item.sourceRefs?.length ? item.sourceRefs.map(ref => `${ref.source} (${ref.sourceId})`).join(" · ") : `${item.source} (${item.sourceId})`)}</div>
           {item.abstract ? <p>{item.abstract}</p> : <p className="workflow-muted">No abstract was supplied by the source record.</p>}
           <a href={item.url} target="_blank" rel="noreferrer">Open original record</a>
