@@ -159,7 +159,13 @@ export function ResearchProjectsModule() {
   const [details, setDetails] = useState<DetailData | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [selectedWorkflowId, setSelectedWorkflowId] = useState("");
-  const [showProjectForm, setShowProjectForm] = useState(true);\n  const [investigationBrief, setInvestigationBrief] = useState("");\n  const [projectTitle, setProjectTitle] = useState("");\n  const [approvedQuestion, setApprovedQuestion] = useState("");\n  const [retrievedEvidence, setRetrievedEvidence] = useState<AnyRow[]>([]);\n  const [retrievalQuery, setRetrievalQuery] = useState("");\n  const [retrievalBusy, setRetrievalBusy] = useState(false);
+  const [showProjectForm, setShowProjectForm] = useState(true);
+  const [investigationBrief, setInvestigationBrief] = useState("");
+  const [projectTitle, setProjectTitle] = useState("");
+  const [approvedQuestion, setApprovedQuestion] = useState("");
+  const [retrievedEvidence, setRetrievedEvidence] = useState<AnyRow[]>([]);
+  const [retrievalQuery, setRetrievalQuery] = useState("");
+  const [retrievalBusy, setRetrievalBusy] = useState(false);
   const [form, setForm] = useState({ title: "", objective: "", researchQuestion: "", programmeId: "", diseaseInvestigationId: "", domainKey: "other_biological" as "human_disease" | "infectious_disease" | "other_biological", populationContext: "", biologicalContext: "", genotypeScope: "" });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
