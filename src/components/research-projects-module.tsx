@@ -15,7 +15,8 @@ import {
 } from "@/app/actions/scientific-workflows";
 
 type AnyRow = Record<string, any>;
-type RetrievedEvidence = { source: "Europe PMC"; sourceId: string; title: string; authors: string; year: string; doi: string | null; pmid: string | null; abstract: string; url: string };\ntype EvidenceTheme = { theme: string; supportCount: number; supportingEvidence: Array<{ sourceId: string; title: string; url: string; year: string }>; direction: string; evidenceBasis: string };
+type RetrievedEvidence = { source: "Europe PMC"; sourceId: string; title: string; authors: string; year: string; doi: string | null; pmid: string | null; abstract: string; url: string };
+type EvidenceTheme = { theme: string; supportCount: number; supportingEvidence: Array<{ sourceId: string; title: string; url: string; year: string }>; direction: string; evidenceBasis: string };
 type WorkspaceData = { projects: AnyRow[]; templates: AnyRow[]; programmes: AnyRow[]; investigations: AnyRow[] };
 type DetailData = { project: AnyRow; workflows: AnyRow[]; steps: AnyRow[]; facts: AnyRow[]; events: AnyRow[] };
 
@@ -165,7 +166,8 @@ export function ResearchProjectsModule() {
   const [projectTitle, setProjectTitle] = useState("");
   const [approvedQuestion, setApprovedQuestion] = useState("");
   const [retrievedEvidence, setRetrievedEvidence] = useState<RetrievedEvidence[]>([]);
-  const [retrievalQuery, setRetrievalQuery] = useState("");\n  const [evidenceThemes, setEvidenceThemes] = useState<EvidenceTheme[]>([]);
+  const [retrievalQuery, setRetrievalQuery] = useState("");
+  const [evidenceThemes, setEvidenceThemes] = useState<EvidenceTheme[]>([]);
   const [retrievalBusy, setRetrievalBusy] = useState(false);
   const [form, setForm] = useState({ title: "", objective: "", researchQuestion: "", programmeId: "", diseaseInvestigationId: "", domainKey: "other_biological" as "human_disease" | "infectious_disease" | "other_biological", populationContext: "", biologicalContext: "", genotypeScope: "" });
   const [busy, setBusy] = useState(false);
@@ -286,13 +288,14 @@ export function ResearchProjectsModule() {
         setRetrievalBusy(false);
         if (!result.ok) { setRetrievedEvidence([]); setEvidenceThemes([]); setNotice(result.message ?? "Evidence retrieval failed."); return; }
         setRetrievedEvidence(result.evidence);
+        setEvidenceThemes(result.evidenceThemes ?? []);
         setRetrievalQuery(result.query);
         setProjectTitle(projectTitle || (investigationBrief.trim().split(/[.!?]/)[0].slice(0,100) || "Research investigation"));
         setApprovedQuestion(approvedQuestion || `What does the available evidence establish about ${investigationBrief.trim().replace(/[.!?]+$/,"")}?`);
         setNotice(result.message || `Retrieved ${result.evidence.length} records from Europe PMC (${result.totalHits} matching records reported). Review the source records before approval.`);
       }}>
-        <label className="wide">Research programme<select value={form.programmeId} onChange={event => {setForm({...form,programmeId:event.target.value});setRetrievedEvidence([]);}}><option value="">No programme linked</option>{workspace?.programmes.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
-        <label className="wide">What do you want to investigate?<textarea required minLength={12} maxLength={1200} rows={4} value={investigationBrief} onChange={event=>{setInvestigationBrief(event.target.value);setRetrievedEvidence([]);}} placeholder="Describe the disease mechanism, biological problem, therapeutic opportunity or scientific uncertainty you want to investigate. You do not need to know the target or project title yet."/></label>
+        <label className="wide">Research programme<select value={form.programmeId} onChange={event => {setForm({...form,programmeId:event.target.value});setRetrievedEvidence([]);setEvidenceThemes([]);}}><option value="">No programme linked</option>{workspace?.programmes.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
+        <label className="wide">What do you want to investigate?<textarea required minLength={12} maxLength={1200} rows={4} value={investigationBrief} onChange={event=>{setInvestigationBrief(event.target.value);setRetrievedEvidence([]);setEvidenceThemes([]);}} placeholder="Describe the disease mechanism, biological problem, therapeutic opportunity or scientific uncertainty you want to investigate. You do not need to know the target or project title yet."/></label>
         <div className="wide"><button className="workspace-primary" type="submit" disabled={retrievalBusy || investigationBrief.trim().length<12}><RefreshCw size={14}/>{retrievalBusy ? "Retrieving literature…" : "Retrieve literature evidence"}</button></div>
       </form>
       {retrievedEvidence.length > 0 && <div className="workflow-panel" style={{marginTop:14}}>
