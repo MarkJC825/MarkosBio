@@ -312,28 +312,34 @@ export async function retrieveResearchEvidence(input: { description: string; pro
 
     const allRecords = [...europePmcEvidence, ...pubmedResult.evidence];
     const merged = new Map<string, RetrievedEvidence>();
+    const aliases = new Map<string, string>();
     const normalizeTitle = (value: string) => value.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, " ").trim();
     for (const record of allRecords) {
-      const key = record.doi ? "doi:" + record.doi.toLowerCase()
-        : record.pmid ? "pmid:" + record.pmid
-        : "title:" + normalizeTitle(record.title) + ":" + String(record.year).match(/\d{4}/)?.[0];
+      const keys = [
+        record.doi ? "doi:" + record.doi.toLowerCase() : "",
+        record.pmid ? "pmid:" + record.pmid : "",
+        "title:" + normalizeTitle(record.title) + ":" + String(record.year).match(/\d{4}/)?.[0],
+      ].filter(Boolean);
+      const existingKey = keys.map(key => aliases.get(key) ?? (merged.has(key) ? key : "")).find(Boolean);
+      const key = existingKey || keys[0];
       const existing = merged.get(key);
       if (!existing) {
         merged.set(key, { ...record, sourceRefs: record.sourceRefs?.length ? record.sourceRefs : [{ source: record.source, sourceId: record.sourceId, url: record.url }] });
-        continue;
+      } else {
+        const sourceRefs = [...(existing.sourceRefs ?? []), ...(record.sourceRefs ?? [{ source: record.source, sourceId: record.sourceId, url: record.url }])];
+        const uniqueRefs = [...new Map(sourceRefs.map(ref => [ref.source + ":" + ref.sourceId, ref])).values()];
+        merged.set(key, {
+          ...existing,
+          authors: existing.authors || record.authors,
+          year: existing.year || record.year,
+          doi: existing.doi || record.doi,
+          pmid: existing.pmid || record.pmid,
+          abstract: existing.abstract || record.abstract,
+          url: existing.url || record.url,
+          sourceRefs: uniqueRefs,
+        });
       }
-      const sourceRefs = [...(existing.sourceRefs ?? []), ...(record.sourceRefs ?? [{ source: record.source, sourceId: record.sourceId, url: record.url }])];
-      const uniqueRefs = [...new Map(sourceRefs.map(ref => [ref.source + ":" + ref.sourceId, ref])).values()];
-      merged.set(key, {
-        ...existing,
-        authors: existing.authors || record.authors,
-        year: existing.year || record.year,
-        doi: existing.doi || record.doi,
-        pmid: existing.pmid || record.pmid,
-        abstract: existing.abstract || record.abstract,
-        url: existing.url || record.url,
-        sourceRefs: uniqueRefs,
-      });
+      for (const alias of keys) aliases.set(alias, key);
     }
     const evidence = [...merged.values()].slice(0, 100);
     if (!evidence.length) {
