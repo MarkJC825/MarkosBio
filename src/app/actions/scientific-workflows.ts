@@ -132,7 +132,8 @@ function buildEvidenceSearch(description: string) {
   const tokens = normalized.match(/[\p{L}\p{N}][\p{L}\p{N}-]{2,}/gu) ?? [];
   const conditionMatches = [...normalized.matchAll(/(?:[a-z][a-z-]*\s+){0,3}(?:disease|disorder|syndrome|infection|cancer|carcinoma|leukaemia|leukemia|lymphoma|malaria|tuberculosis|diabetes|asthma|arthritis|anaemia|anemia|virus|bacterium|bacteria)\b/g)]
     .map(match => match[0].trim());
-  const conditionPhrase = conditionMatches.sort((a,b) => b.split(/\s+/).length-a.split(/\s+/).length)[0] ?? "";
+  const cleanedConditionMatches = conditionMatches.map(value => { const parts = value.split(/\s+/); while (parts.length > 1 && evidenceQueryStopWords.has(parts[0])) parts.shift(); return parts.join(" "); }).filter(value => value.split(/\s+/).length >= 2);
+  const conditionPhrase = cleanedConditionMatches.sort((a,b) => b.split(/\s+/).length-a.split(/\s+/).length)[0] ?? "";
   const frequency = new Map<string, number>();
   for (const token of tokens) {
     if (token.length < 4 || evidenceQueryStopWords.has(token) || /^\d+$/.test(token)) continue;
