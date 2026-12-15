@@ -190,28 +190,66 @@ async function retrieveFromPubMed(search: ReturnType<typeof buildEvidenceSearch>
   const terms = search.concepts.map(term => '"' + term.replace(/"/g, "") + '"[Title/Abstract]');
   const conceptQuery = terms.join(" OR ");
   const conditionQuery = search.conditionPhrase ? '"' + search.conditionPhrase.replace(/"/g, "") + '"[Title/Abstract]' : "";
-  const query = conditionQuery && conceptQuery ? conditionQuery + " AND (" + conceptQuery + ")" : conceptQuery || conditionQuery;
-  if (!query) return { evidence: [] as RetrievedEvidence[], totalHits: 0, query };
+  // Run complementary precision and recall passes. A strict condition-plus-
+  // concepts query must never prevent PubMed from contributing records found
+  // by the broader concept or condition-only passes.
+  const queries = [
+    conditionQuery && conceptQuery ? conditionQuery + " AND (" + conceptQuery + ")" : "",
+    conceptQuery ? "(" + conceptQuery + ")" : "",
+    conditionQuery,
+  ].filter((query, index, all): query is string => Boolean(query) && all.indexOf(query) === index);
+  if (!queries.length) return { evidence: [] as RetrievedEvidence[], totalHits: 0, query: "", passCount: 0, failedPassCount: 0, error: "" };
+
   const base = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/";
-  const searchUrl = new URL("esearch.fcgi", base);
-  searchUrl.searchParams.set("db", "pubmed");
-  searchUrl.searchParams.set("term", query);
-  searchUrl.searchParams.set("retmode", "json");
-  searchUrl.searchParams.set("retmax", "50");
-  searchUrl.searchParams.set("sort", "relevance");
-  const searchResponse = await fetch(searchUrl, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(20000), cache: "no-store" });
-  if (!searchResponse.ok) throw new Error("PubMed search returned HTTP " + searchResponse.status);
-  const searchPayload = await searchResponse.json();
-  const ids = Array.isArray(searchPayload?.esearchresult?.idlist) ? searchPayload.esearchresult.idlist.map(String).filter((id: string) => /^\d+$/.test(id)) : [];
-  const totalHits = Number(searchPayload?.esearchresult?.count ?? 0);
-  if (!ids.length) return { evidence: [] as RetrievedEvidence[], totalHits, query };
-  const fetchUrl = new URL("efetch.fcgi", base);
-  fetchUrl.searchParams.set("db", "pubmed");
-  fetchUrl.searchParams.set("id", ids.join(","));
-  fetchUrl.searchParams.set("retmode", "xml");
-  const fetchResponse = await fetch(fetchUrl, { headers: { Accept: "application/xml,text/xml" }, signal: AbortSignal.timeout(20000), cache: "no-store" });
-  if (!fetchResponse.ok) throw new Error("PubMed record retrieval returned HTTP " + fetchResponse.status);
-  const xml = await fetchResponse.text();
+  const settled = await Promise.all(queries.map(async query => {
+    try {
+      const searchUrl = new URL("esearch.fcgi", base);
+      searchUrl.searchParams.set("db", "pubmed");
+      searchUrl.searchParams.set("term", query);
+      searchUrl.searchParams.set("retmode", "json");
+      searchUrl.searchParams.set("retmax", "50");
+      searchUrl.searchParams.set("sort", "relevance");
+      const response = await fetch(searchUrl, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(15000), cache: "no-store" });
+      if (!response.ok) throw new Error("PubMed search returned HTTP " + response.status);
+      const payload = await response.json();
+      const ids = Array.isArray(payload?.esearchresult?.idlist)
+        ? payload.esearchresult.idlist.map(String).filter((id: string) => /^\d+$/.test(id))
+        : [];
+      return { ids, totalHits: Number(payload?.esearchresult?.count ?? 0), error: "" };
+    } catch (error) {
+      return { ids: [] as string[], totalHits: 0, error: error instanceof Error ? error.message : "PubMed search failed" };
+    }
+  }));
+
+  const ids = [...new Set(settled.flatMap(result => result.ids))].slice(0, 100);
+  const totalHits = Math.max(0, ...settled.map(result => result.totalHits));
+  if (!ids.length) {
+    const errors = settled.map(result => result.error).filter(Boolean);
+    return {
+      evidence: [] as RetrievedEvidence[], totalHits, query: queries[0],
+      passCount: settled.length - errors.length, failedPassCount: errors.length,
+      error: errors.length === settled.length ? errors.join("; ") : "",
+    };
+  }
+
+  let xml: string;
+  try {
+    const fetchUrl = new URL("efetch.fcgi", base);
+    fetchUrl.searchParams.set("db", "pubmed");
+    fetchUrl.searchParams.set("id", ids.join(","));
+    fetchUrl.searchParams.set("retmode", "xml");
+    const fetchResponse = await fetch(fetchUrl, { headers: { Accept: "application/xml,text/xml" }, signal: AbortSignal.timeout(20000), cache: "no-store" });
+    if (!fetchResponse.ok) throw new Error("PubMed record retrieval returned HTTP " + fetchResponse.status);
+    xml = await fetchResponse.text();
+  } catch (error) {
+    return {
+      evidence: [] as RetrievedEvidence[], totalHits, query: queries[0],
+      passCount: settled.filter(result => !result.error).length,
+      failedPassCount: settled.filter(result => result.error).length,
+      error: error instanceof Error ? error.message : "PubMed record retrieval failed",
+    };
+  }
+
   const evidence: RetrievedEvidence[] = [];
   for (const match of xml.matchAll(/<PubmedArticle>([\s\S]*?)<\/PubmedArticle>/gi)) {
     const article = match[1];
@@ -239,9 +277,14 @@ async function retrieveFromPubMed(search: ReturnType<typeof buildEvidenceSearch>
       sourceRefs: [{ source: "PubMed", sourceId: "PMID:" + pmid, url: "https://pubmed.ncbi.nlm.nih.gov/" + encodeURIComponent(pmid) + "/" }],
     });
   }
-  return { evidence, totalHits, query };
+  const errors = settled.map(result => result.error).filter(Boolean);
+  return {
+    evidence: [...new Map(evidence.map(record => [record.sourceId, record])).values()],
+    totalHits, query: queries[0],
+    passCount: settled.length - errors.length, failedPassCount: errors.length,
+    error: errors.length === settled.length ? errors.join("; ") : "",
+  };
 }
-
 export async function retrieveResearchEvidence(input: { description: string; programmeId?: string }) {
   const description = input.description?.trim();
   if (!description || description.length < 12 || description.length > 4000) return { ok: false as const, message: "Describe the scientific problem in 12–4,000 characters." };
@@ -349,9 +392,11 @@ export async function retrieveResearchEvidence(input: { description: string; pro
       return { ok: false as const, message: "No records were retrieved from either literature provider. Europe PMC: " + europePmcStatus + ". PubMed: " + pubmedStatus + ". Your brief is retained; no project was created. Retry later or refine the search." };
     }
     const evidenceThemes = buildEvidenceThemes(evidence);
+    const uniqueCountForProvider = (provider: "Europe PMC" | "PubMed") =>
+      new Set(evidence.flatMap(record => (record.sourceRefs ?? []).filter(ref => ref.source === provider).map(ref => ref.sourceId))).size;
     const sources = [
-      { provider: "Europe PMC", retrievedCount: europePmcEvidence.length, totalHits: Math.max(0, ...payloads.map(({ payload }: { payload: any }) => Number(payload?.hitCount ?? 0))), error: settledPayloads.every(item => item.error) ? settledPayloads.map(item => item.error).filter(Boolean).join("; ") : "" },
-      { provider: "PubMed", retrievedCount: pubmedResult.evidence.length, totalHits: pubmedResult.totalHits, error: pubmedResult.error },
+      { provider: "Europe PMC", retrievedCount: uniqueCountForProvider("Europe PMC"), totalHits: Math.max(0, ...payloads.map(({ payload }: { payload: any }) => Number(payload?.hitCount ?? 0))), passCount: payloads.length, failedPassCount: settledPayloads.length - payloads.length, error: settledPayloads.every(item => item.error) ? settledPayloads.map(item => item.error).filter(Boolean).join("; ") : "" },
+      { provider: "PubMed", retrievedCount: uniqueCountForProvider("PubMed"), totalHits: pubmedResult.totalHits, passCount: pubmedResult.passCount, failedPassCount: pubmedResult.failedPassCount, error: pubmedResult.error },
     ];
     return {
       ok: true as const, query: search.query, searchQueries: search.queries, searchConcepts: search.concepts, conditionPhrase: search.conditionPhrase,
