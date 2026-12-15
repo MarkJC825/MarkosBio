@@ -165,6 +165,35 @@ export async function retrieveResearchEvidence(input: { description: string; pro
         url: doi ? `https://doi.org/${encodeURIComponent(doi)}` : pmid ? `https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(pmid)}/` : `https://europepmc.org/article/${encodeURIComponent(source)}/${encodeURIComponent(sourceId)}`,
       };
     }).filter((item: RetrievedEvidence) => item.title && item.sourceId);
+    const stopWords = new Set("about above after again against all also among and any are been before between both but can could did does during each few for from further had has have having how into its itself may more most not only other our out over same should some such than that the their them then there these they this those through under until very was were what when where which while who will with within without would your study studies research disease diseases patient patients patients human humans using use based results result methods method objective analysis evidence".split(" "));
+    const documentTerms = evidence.map(item => {
+      const words = (item.title + " " + item.abstract).toLowerCase().match(/[a-z][a-z0-9-]{3,}/g) ?? [];
+      return new Set(words.filter(word => !stopWords.has(word) && !/^\d+$/.test(word)));
+    });
+    const termDocuments = new Map<string, number[]>();
+    for (let index = 0; index < documentTerms.length; index++) {
+      for (const term of documentTerms[index]) {
+        const matches = termDocuments.get(term) ?? [];
+        matches.push(index);
+        termDocuments.set(term, matches);
+      }
+    }
+    const evidenceThemes = [...termDocuments.entries()]
+      .filter(([, indexes]) => indexes.length >= 2)
+      .map(([term, indexes]) => ({
+        theme: term,
+        supportCount: indexes.length,
+        supportingEvidence: indexes.slice(0, 5).map(index => ({
+          sourceId: evidence[index].sourceId,
+          title: evidence[index].title,
+          url: evidence[index].url,
+          year: evidence[index].year,
+        })),
+        direction: `Assess the role of ${term} in the stated research problem, then verify the underlying biological mechanism and relevance to the intended population.`,
+        evidenceBasis: "This theme recurs in multiple retrieved article titles or abstracts. Recurrence is a discovery signal, not proof of causality, therapeutic value or consensus.",
+      }))
+      .sort((a, b) => b.supportCount - a.supportCount || a.theme.localeCompare(b.theme))
+      .slice(0, 5);
     return {
       ok: true as const,
       query: queryText,
@@ -172,6 +201,7 @@ export async function retrieveResearchEvidence(input: { description: string; pro
       source: "Europe PMC",
       totalHits: Number(payload?.hitCount ?? evidence.length),
       evidence,
+      evidenceThemes,
       message: evidence.length ? "" : "No matching records were returned. Broaden or rephrase the research description; no project was created.",
     };
   } catch (error) {
