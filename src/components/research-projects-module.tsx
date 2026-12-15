@@ -158,7 +158,7 @@ export function ResearchProjectsModule() {
   const [details, setDetails] = useState<DetailData | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [selectedWorkflowId, setSelectedWorkflowId] = useState("");
-  const [showProjectForm, setShowProjectForm] = useState(false);
+  const [showProjectForm, setShowProjectForm] = useState(true);\n  const [investigationBrief, setInvestigationBrief] = useState("");\n  const [projectTitle, setProjectTitle] = useState("");\n  const [approvedQuestion, setApprovedQuestion] = useState("");\n  const [retrievedEvidence, setRetrievedEvidence] = useState<AnyRow[]>([]);\n  const [retrievalQuery, setRetrievalQuery] = useState("");\n  const [retrievalBusy, setRetrievalBusy] = useState(false);
   const [form, setForm] = useState({ title: "", objective: "", researchQuestion: "", programmeId: "", diseaseInvestigationId: "", domainKey: "other_biological" as "human_disease" | "infectious_disease" | "other_biological", populationContext: "", biologicalContext: "", genotypeScope: "" });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -189,11 +189,11 @@ export function ResearchProjectsModule() {
 
   async function createProject(event: FormEvent) {
     event.preventDefault(); setBusy(true); setNotice("");
-    const result = await createResearchProject(form);
+    if (!retrievedEvidence.length || approvedQuestion.trim().length < 10 || !projectTitle.trim()) { setNotice("Retrieve evidence and review a research question and project title before approval."); return; }\n    const result = await createResearchProject({ ...form, title: projectTitle, objective: investigationBrief, researchQuestion: approvedQuestion, evidenceRefs: retrievedEvidence });
     setBusy(false);
     if (!result.ok) { setNotice(result.message ?? "The operation could not be completed."); return; }
     setForm({ title: "", objective: "", researchQuestion: "", programmeId: "", diseaseInvestigationId: "", domainKey: "other_biological", populationContext: "", biologicalContext: "", genotypeScope: "" });
-    setShowProjectForm(false); setSelectedProjectId(result.project.id);
+    setShowProjectForm(false); setSelectedProjectId(result.project.id); setRetrievedEvidence([]); setInvestigationBrief(""); setApprovedQuestion(""); setProjectTitle("");
     setNotice("Research project created in Supabase.");
     await refreshWorkspace();
   }
@@ -257,7 +257,7 @@ export function ResearchProjectsModule() {
     <div className="workspace-title-row">
       <div><h1>Research projects</h1><p>Focused investigations linked to an umbrella programme, each with its own scientific question, evidence and workflow.</p></div>
       <div className="flex flex-wrap gap-2">
-        <button className="workspace-primary" onClick={() => setShowProjectForm(value => !value)}><FolderPlus size={15}/> New project</button>
+        <button className="workspace-primary" onClick={() => setShowProjectForm(value => !value)}><FolderPlus size={15}/> {showProjectForm ? "Hide initiation" : "Start investigation"}</button>
       </div>
     </div>
     <div className="workspace-callout">
@@ -267,29 +267,51 @@ export function ResearchProjectsModule() {
     {loadMessage && <div className="workspace-transfer-notice" role="status">{loadMessage}<button onClick={() => void refreshWorkspace()}>Retry</button></div>}
 
     {showProjectForm && <section className="workflow-panel">
-      <h2>Create a research project</h2>
-      <form className="workflow-create-form" onSubmit={createProject}>
-        <label>Project title<input required minLength={2} maxLength={240} value={form.title} onChange={event => setForm({...form,title:event.target.value})} placeholder="e.g. Renal trajectory in sickle cell disease"/></label>
-        <label>Research domain<select value={form.domainKey} onChange={event => setForm({...form,domainKey:event.target.value as typeof form.domainKey})}><option value="human_disease">Human disease / genetic disorder</option><option value="infectious_disease">Infectious disease / pathogen</option><option value="other_biological">Other biological research</option></select></label>
-        <label>Population context<input value={form.populationContext} onChange={event => setForm({...form,populationContext:event.target.value})} placeholder="e.g. Children and adults with SCD in East Africa"/></label>
-        <label>Biological context<input value={form.biologicalContext} onChange={event => setForm({...form,biologicalContext:event.target.value})} placeholder="e.g. Inherited haemoglobinopathy; HbS polymerisation"/></label>
-        <label>Genotype / subgroup scope<input value={form.genotypeScope} onChange={event => setForm({...form,genotypeScope:event.target.value})} placeholder="e.g. HbSS, HbSC, HbS/β0, HbS/β+; stratify analyses"/></label>
-        <label>Research question<input value={form.researchQuestion} onChange={event => setForm({...form,researchQuestion:event.target.value})} placeholder="What do you need to establish?"/></label>
-        <label className="wide">Scientific objective<textarea required minLength={2} maxLength={1200} rows={3} value={form.objective} onChange={event => setForm({...form,objective:event.target.value})} placeholder="Describe the intended research outcome and scope."/></label>
-        <label>Programme (optional)<select value={form.programmeId} onChange={event => setForm({...form,programmeId:event.target.value})}><option value="">No programme linked</option>{workspace?.programmes.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
-        <label>Disease investigation (optional)<select value={form.diseaseInvestigationId} onChange={event => setForm({...form,diseaseInvestigationId:event.target.value})}><option value="">No investigation linked</option>{workspace?.investigations.map(row=><option key={row.id} value={row.id}>{row.name} · {row.disease}</option>)}</select></label>
-        <div className="wide"><button className="workspace-primary" disabled={busy}>{busy ? "Saving…" : "Create research project"}</button></div>
+      <div className="workspace-eyebrow">LEVEL 2 · RESEARCH PROJECT INITIATION</div>
+      <h2>Describe what you want to investigate</h2>
+      <p className="workflow-muted">Start with the scientific problem in your own words. The system retrieves literature first. It does not create a project until you review and approve the research question.</p>
+      <form className="workflow-create-form" onSubmit={async event => {
+        event.preventDefault();
+        setRetrievalBusy(true); setNotice("");
+        const result = await retrieveResearchEvidence({ description: investigationBrief, programmeId: form.programmeId || undefined });
+        setRetrievalBusy(false);
+        if (!result.ok) { setRetrievedEvidence([]); setNotice(result.message); return; }
+        setRetrievedEvidence(result.evidence);
+        setRetrievalQuery(result.query);
+        setProjectTitle(projectTitle || (investigationBrief.trim().split(/[.!?]/)[0].slice(0,100) || "Research investigation"));
+        setApprovedQuestion(approvedQuestion || `What does the available evidence establish about ${investigationBrief.trim().replace(/[.!?]+$/,"")}?`);
+        setNotice(result.message || `Retrieved ${result.evidence.length} records from Europe PMC (${result.totalHits} matching records reported). Review the evidence before approval.`);
+      }}>
+        <label className="wide">Research programme<select value={form.programmeId} onChange={event => {setForm({...form,programmeId:event.target.value});setRetrievedEvidence([]);}}><option value="">No programme linked</option>{workspace?.programmes.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
+        <label className="wide">What do you want to investigate?<textarea required minLength={12} maxLength={2000} rows={4} value={investigationBrief} onChange={event=>{setInvestigationBrief(event.target.value);setRetrievedEvidence([]);}} placeholder="Describe the disease mechanism, biological problem, therapeutic opportunity or scientific uncertainty you want to investigate. You do not need to know the target or project title yet."/></label>
+        <div className="wide"><button className="workspace-primary" type="submit" disabled={retrievalBusy || investigationBrief.trim().length<12}><RefreshCw size={14}/>{retrievalBusy ? "Retrieving literature…" : "Retrieve evidence and propose directions"}</button></div>
       </form>
-    </section>}
-
-    <div className="workflow-grid">
+      {retrievedEvidence.length > 0 && <div className="workflow-panel" style={{marginTop:14}}>
+        <div className="workspace-eyebrow">EVIDENCE RETRIEVAL · EUROPE PMC</div><h2>Retrieved evidence ({retrievedEvidence.length})</h2>
+        <p className="workflow-muted">Query: {retrievalQuery} · Records are source material, not verified conclusions.</p>
+        {retrievedEvidence.map((item: AnyRow,index:number)=><article className="workflow-template" key={item.sourceId ?? index}>
+          <h3>{item.title}</h3><div className="workflow-template-meta">{item.authors} · {item.year || "Date not supplied"} · {item.sourceId}</div>
+          {item.abstract ? <p>{item.abstract}</p> : <p className="workflow-muted">No abstract was supplied by the source record.</p>}
+          <a href={item.url} target="_blank" rel="noreferrer">Open original record</a>
+        </article>)}
+        <form className="workflow-create-form" onSubmit={createProject}>
+          <div className="wide"><div className="workspace-eyebrow">YOUR SCIENTIFIC REVIEW AND APPROVAL</div></div>
+          <label className="wide">Proposed project title<input required minLength={3} maxLength={240} value={projectTitle} onChange={event=>setProjectTitle(event.target.value)}/></label>
+          <label className="wide">Research question to approve<textarea required minLength={10} maxLength={1200} rows={3} value={approvedQuestion} onChange={event=>setApprovedQuestion(event.target.value)}/></label>
+          <label>Research domain<select value={form.domainKey} onChange={event=>setForm({...form,domainKey:event.target.value as typeof form.domainKey})}><option value="human_disease">Human disease / genetic disorder</option><option value="infectious_disease">Infectious disease / pathogen</option><option value="other_biological">Other biological research</option></select></label>
+          <label>Population context<input value={form.populationContext} onChange={event=>setForm({...form,populationContext:event.target.value})} placeholder="Optional; only enter if relevant"/></label>
+          <label className="wide">Biological context<input value={form.biologicalContext} onChange={event=>setForm({...form,biologicalContext:event.target.value})} placeholder="Optional; can be established during investigation"/></label>
+          <div className="wide"><p className="workflow-muted">Approval creates one project and saves retrieved source records and the retrieval timestamp in its provenance metadata. It does not claim that the literature proves a treatment works.</p><button className="workspace-primary" disabled={busy || !projectTitle.trim() || approvedQuestion.trim().length<10}>{busy ? "Creating approved project…" : "Approve question and establish project"}</button></div>
+        </form>
+      </div>}
+    </section>}<div className="workflow-grid">
       <aside>
         <section className="workflow-panel">
           <h2>Projects <span className="workflow-muted">({visibleProjects.length})</span></h2>
           {visibleProjects.map(project=><button key={project.id} className={`workflow-project ${selectedProjectId===project.id?"selected":""}`} onClick={()=>{setSelectedProjectId(project.id);setSelectedWorkflowId("");}}>
             <strong>{project.title}</strong><small>{project.status.replaceAll("_"," ")} · updated {formatDate(project.updated_at)}</small>
           </button>)}
-          {workspace && !visibleProjects.length && <p className="workflow-muted">No research projects yet. Create a project to begin.</p>}
+          {workspace && !visibleProjects.length && <p className="workflow-muted">No research projects yet. Describe an investigation above to retrieve evidence and establish the first project.</p>}
         </section>
         {selectedProject && <section className="workflow-panel">
           <h2>Published pathways</h2>
