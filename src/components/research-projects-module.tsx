@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { CheckCircle2, FolderPlus, History, Play, Plus, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-modules";
 import { ResearchProjectRecordLinks } from "@/components/research-project-record-links";
+import { useActiveWorkspace } from "@/components/active-workspace-context";
 import {
   createResearchProject,
   retrieveResearchEvidence,
@@ -157,6 +158,7 @@ function StepCard({ step, onChanged }: { step: AnyRow; onChanged: () => Promise<
 }
 
 export function ResearchProjectsModule() {
+  const { activeProgrammeId } = useActiveWorkspace();
   const [workspace, setWorkspace] = useState<WorkspaceData | null>(null);
   const [details, setDetails] = useState<DetailData | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState("");
@@ -196,6 +198,7 @@ export function ResearchProjectsModule() {
   }
 
   useEffect(() => { void refreshWorkspace(); }, []);
+  useEffect(() => { if (activeProgrammeId && workspace?.programmes.some(programme => programme.id === activeProgrammeId)) setForm(current => ({ ...current, programmeId: activeProgrammeId })); }, [activeProgrammeId, workspace?.programmes]);
   useEffect(() => { void refreshDetails(selectedProjectId); }, [selectedProjectId]);
 
   async function createProject(event: FormEvent) {
@@ -204,7 +207,7 @@ export function ResearchProjectsModule() {
     const result = await createResearchProject({ ...form, title: projectTitle, objective: investigationBrief, researchQuestion: approvedQuestion, evidenceRefs: retrievedEvidence, evidenceRetrievedAt: retrievedAt });
     setBusy(false);
     if (!result.ok) { setNotice(result.message ?? "The operation could not be completed."); return; }
-    setForm({ title: "", objective: "", researchQuestion: "", programmeId: "", diseaseInvestigationId: "", domainKey: "other_biological", populationContext: "", biologicalContext: "", genotypeScope: "" });
+    setForm({ title: "", objective: "", researchQuestion: "", programmeId: activeProgrammeId, diseaseInvestigationId: "", domainKey: "other_biological", populationContext: "", biologicalContext: "", genotypeScope: "" });
     setShowProjectForm(false); setSelectedProjectId(result.project.id); setRetrievedEvidence([]); setEvidenceThemes([]); setRetrievedAt(""); setInvestigationBrief(""); setApprovedQuestion(""); setProjectTitle("");
     setNotice("Research project created in Supabase.");
     await refreshWorkspace();
