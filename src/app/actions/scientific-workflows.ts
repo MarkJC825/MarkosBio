@@ -140,8 +140,16 @@ function buildEvidenceSearch(description: string) {
     frequency.set(token, (frequency.get(token) ?? 0) + 1);
   }
   const concepts = [...frequency.entries()].sort((a,b) => b[1]-a[1] || b[0].length-a[0].length).map(([term]) => term).slice(0, 6);
-  const conditionQuery = conditionPhrase ? 'TITLE_ABS:"' + conditionPhrase + '"' : "";
-  const expanded = [...new Set(concepts.flatMap(term => [term, ...(biomedicalSynonyms[term] ?? [])]))].slice(0, 12);
+  const conditionVariants = conditionPhrase === "sickle cell disease"
+    ? ["sickle cell disease", "sickle cell", "sickle-cell disease", "sickle cell anemia", "sickle cell anaemia"]
+    : conditionPhrase ? [conditionPhrase] : [];
+  const conditionQuery = conditionVariants.length
+    ? "(" + conditionVariants.map(term => 'TITLE_ABS:"' + term + '"').join(" OR ") + ")"
+    : "";
+  const renalTerms = /\\b(kidney|renal|nephr|albuminuria|proteinuria|glomerul|tubular|creatinine|e\s*gfr|egfr)\\w*\\b/i.test(normalized)
+    ? ["kidney", "renal", "nephropathy", "nephro", "albuminuria", "proteinuria", "glomerular", "tubular", "creatinine", "eGFR"]
+    : [];
+  const expanded = [...new Set([...concepts.flatMap(term => [term, ...(biomedicalSynonyms[term] ?? [])]), ...renalTerms])].slice(0, 18);
   const conceptQuery = expanded.map(term => "TITLE_ABS:" + term).join(" OR ");
   const query = conditionQuery && conceptQuery ? conditionQuery + " AND (" + conceptQuery + ")" : conceptQuery || conditionQuery;
   return { query, concepts: expanded, conditionPhrase };
@@ -190,7 +198,7 @@ export async function retrieveResearchEvidence(input: { description: string; pro
   const url = new URL("https://www.ebi.ac.uk/europepmc/webservices/rest/search");
   url.searchParams.set("query", search.query);
   url.searchParams.set("format", "json");
-  url.searchParams.set("pageSize", "25");
+  url.searchParams.set("pageSize", "50");
   url.searchParams.set("resultType", "core");
   try {
     const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(45000), cache: "no-store" });
