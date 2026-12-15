@@ -321,7 +321,7 @@ export async function retrieveResearchEvidence(input: { description: string; pro
         "title:" + normalizeTitle(record.title) + ":" + String(record.year).match(/\d{4}/)?.[0],
       ].filter(Boolean);
       const existingKey = keys.map(key => aliases.get(key) ?? (merged.has(key) ? key : "")).find(Boolean);
-      const key = existingKey || keys[0];
+      const key = existingKey || keys[0] || "title:" + normalizeTitle(record.title);
       const existing = merged.get(key);
       if (!existing) {
         merged.set(key, { ...record, sourceRefs: record.sourceRefs?.length ? record.sourceRefs : [{ source: record.source, sourceId: record.sourceId, url: record.url }] });
