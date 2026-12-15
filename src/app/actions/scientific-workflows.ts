@@ -239,7 +239,7 @@ async function retrieveFromPubMed(search: ReturnType<typeof buildEvidenceSearch>
       if (!response.ok) throw new Error("PubMed search returned HTTP " + response.status);
       const payload = await response.json();
       const ids = Array.isArray(payload?.esearchresult?.idlist)
-        ? payload.esearchresult.idlist.map(String).filter((id: string) => /^\\d+$/.test(id))
+        ? payload.esearchresult.idlist.map(String).filter((id: string) => /^\d+$/.test(id))
         : [];
       settled.push({ ids, totalHits: Number(payload?.esearchresult?.count ?? 0), error: "" });
       if (ids.length) break;
