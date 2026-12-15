@@ -219,11 +219,24 @@ export function ResearchProjectsModule() {
     const workflowRecommendations = rankWorkflowTemplates(workspace?.templates ?? [], approvedQuestion + " " + investigationBrief).filter(template => template.relevance > 0).slice(0, 2);
     const workflowStarts = await Promise.all(workflowRecommendations.map(template => startScientificWorkflow(result.project.id, template.id)));
     const startedWorkflows = workflowStarts.filter(item => item.ok);
+    const approvedQuestionEvidence = retrievedEvidence.slice(0, 10).map(source => ({ type: "external_url", url: source.url, sourceId: source.sourceId, title: source.title }));
+    const approvalFacts = await Promise.all(workflowRecommendations.flatMap((template, index) => {
+      const started = workflowStarts[index];
+      const firstSteps = Array.isArray(template.definition?.steps) ? template.definition.steps : [];
+      const requiresApprovedQuestion = firstSteps.some((step: AnyRow) => Array.isArray(step.requires) && step.requires.includes("research_question.approved"));
+      return started.ok && requiresApprovedQuestion ? [recordScientificWorkflowFact({
+        workflowInstanceId: started.workflowInstanceId,
+        factKey: "research_question.approved",
+        value: true,
+        rationale: "The researcher reviewed and explicitly approved this research question before the project and workflow were created.",
+        evidenceRefs: approvedQuestionEvidence,
+      })] : [];
+    }));
     setBusy(false);
     setForm({ title: "", objective: "", researchQuestion: "", programmeId: activeProgrammeId, diseaseInvestigationId: "", domainKey: "other_biological", populationContext: "", biologicalContext: "", genotypeScope: "" });
     setShowProjectForm(false); setSelectedProjectId(result.project.id); setRetrievedEvidence([]); setEvidenceThemes([]); setRetrievedAt(""); setInvestigationBrief(""); setApprovedQuestion(""); setProjectTitle("");
     setSelectedWorkflowId(startedWorkflows[0]?.workflowInstanceId ?? "");
-    setNotice(`Research project created with source provenance. Automatically initialized ${startedWorkflows.length} relevant Level 3 workflow(s) from published templates.`);
+    setNotice(`Research project created with source provenance. Automatically initialized ${startedWorkflows.length} relevant Level 3 workflow(s) from published templates; ${approvalFacts.filter(item => item.ok).length} approved-question prerequisite fact(s) recorded with source links.`);
     await refreshWorkspace();
     await refreshDetails(result.project.id);
   }
