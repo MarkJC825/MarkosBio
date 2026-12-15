@@ -116,6 +116,7 @@ export type RetrievedEvidence = {
   pmid: string | null;
   abstract: string;
   url: string;
+  sourceRefs?: Array<{ source: "Europe PMC" | "PubMed"; sourceId: string; url: string }>;
 };
 
 const evidenceQueryStopWords = new Set("about above after again against all also among and any are been before between both but can could did does during each few for from further had has have having how into its itself may more most not only other our out over same should some such than that the their them then there these they this those through under until very was were what when where which while who will with within without would your study studies research disease diseases patient patients human humans using use based results result methods method objective analysis evidence investigate investigation role assess assessment candidate potential relevant relevance establish established understanding identify determine evaluate evaluation prevalence clinical manifestations biological mechanisms progression complications opportunities early future therapeutic".split(" "));
@@ -254,49 +255,42 @@ export async function retrieveResearchEvidence(input: { description: string; pro
   const search = buildEvidenceSearch(description);
   if (!search.query || search.concepts.length < 2) return { ok: false as const, message: "The brief did not yield enough specific scientific concepts for a reliable search. Add the condition, affected system or biological process, and intended population." };
   try {
-    // A slow secondary query must not discard records returned by a faster
-    // successful query. Bound each pass independently and retain partial results.
-    const settledPayloads = await Promise.all(search.queries.map(async query => {
-      try {
-        const url = new URL("https://www.ebi.ac.uk/europepmc/webservices/rest/search");
-        url.searchParams.set("query", query);
-        url.searchParams.set("format", "json");
-        url.searchParams.set("pageSize", "50");
-        url.searchParams.set("resultType", "core");
-        const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(15000), cache: "no-store" });
-        if (!response.ok) return { query, payload: null, error: "HTTP " + response.status };
-        return { query, payload: await response.json(), error: null };
-      } catch (error) {
-        return { query, payload: null, error: error instanceof Error ? error.message : "Request failed" };
-      }
-    }));
+    // Search Europe PMC and PubMed for every brief. Independent providers are
+    // queried concurrently so a small result set from one never suppresses
+    // useful records from the other.
+    const [settledPayloads, pubmedResult] = await Promise.all([
+      Promise.all(search.queries.map(async query => {
+        try {
+          const url = new URL("https://www.ebi.ac.uk/europepmc/webservices/rest/search");
+          url.searchParams.set("query", query);
+          url.searchParams.set("format", "json");
+          url.searchParams.set("pageSize", "50");
+          url.searchParams.set("resultType", "core");
+          const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(15000), cache: "no-store" });
+          if (!response.ok) return { query, payload: null, error: "HTTP " + response.status };
+          return { query, payload: await response.json(), error: null };
+        } catch (error) {
+          return { query, payload: null, error: error instanceof Error ? error.message : "Request failed" };
+        }
+      })),
+      (async () => {
+        try {
+          const result = await retrieveFromPubMed(search);
+          return { ...result, error: "" };
+        } catch (error) {
+          return { evidence: [] as RetrievedEvidence[], totalHits: 0, query: "", error: error instanceof Error ? error.message : "PubMed request failed" };
+        }
+      })(),
+    ]);
+
     const payloads = settledPayloads.filter((item): item is { query: string; payload: any; error: null } => item.payload !== null);
     const rawResults = payloads.flatMap(({ query, payload }) => {
       const results = Array.isArray(payload?.resultList?.result) ? payload.resultList.result : [];
       return results.map((item: any) => ({ item, matchedQuery: query }));
     });
-    let fallbackEvidence: RetrievedEvidence[] = [];
-    let fallbackHits = 0;
-    let fallbackQuery = "";
-    let fallbackError = "";
-    if (!rawResults.length) {
-      try {
-        const fallback = await retrieveFromPubMed(search);
-        fallbackEvidence = fallback.evidence;
-        fallbackHits = fallback.totalHits;
-        fallbackQuery = fallback.query;
-      } catch (error) {
-        fallbackError = error instanceof Error ? error.message : "PubMed request failed";
-      }
-    }
-    if (!rawResults.length && !fallbackEvidence.length) {
-      const primaryFailure = settledPayloads.map(item => item.error).filter(Boolean).join("; ");
-      return { ok: false as const, message: "No records were retrieved from Europe PMC or PubMed. Europe PMC: " + (primaryFailure || "no matching records") + ". PubMed: " + (fallbackError || "no matching records") + ". Your brief is retained; no project was created. Retry later or refine the search." };
-    }
     const now = Date.now();
-    const seen = new Set<string>();
     const excludedFutureDates: string[] = [];
-    const primaryEvidence = rawResults.map(({ item }: { item: any; matchedQuery: string }) => {
+    const europePmcEvidence = rawResults.map(({ item }: { item: any; matchedQuery: string }) => {
       const sourceId = String(item.id ?? "");
       const source = String(item.source ?? "MED");
       const pmid = item.pmid ? String(item.pmid) : null;
@@ -304,33 +298,66 @@ export async function retrieveResearchEvidence(input: { description: string; pro
       const publicationDate = String(item.firstPublicationDate ?? "");
       const parsedDate = publicationDate ? Date.parse(publicationDate) : NaN;
       if (Number.isFinite(parsedDate) && parsedDate > now + 86400000) { excludedFutureDates.push(source + ":" + sourceId); return null; }
-      const dedupeKey = doi ? "doi:" + doi : pmid ? "pmid:" + pmid : "title:" + String(item.title ?? "").toLowerCase().replace(/[^a-z0-9]+/g," ").trim() + ":" + String(item.pubYear ?? "");
-      if (!sourceId || !String(item.title ?? "").trim() || seen.has(dedupeKey)) return null;
-      seen.add(dedupeKey);
+      const title = String(item.title ?? "").trim();
+      if (!sourceId || !title) return null;
+      const url = doi ? "https://doi.org/" + encodeURIComponent(doi) : pmid ? "https://pubmed.ncbi.nlm.nih.gov/" + encodeURIComponent(pmid) + "/" : "https://europepmc.org/article/" + encodeURIComponent(source) + "/" + encodeURIComponent(sourceId);
       return {
-        source: "Europe PMC" as const,
-        sourceId: source + ":" + sourceId,
-        title: String(item.title ?? "Untitled record"),
-        authors: String(item.authorString ?? ""),
-        year: publicationDate || String(item.pubYear ?? ""),
-        doi, pmid,
-        abstract: String(item.abstractText ?? "").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,5000),
-        url: doi ? "https://doi.org/" + encodeURIComponent(doi) : pmid ? "https://pubmed.ncbi.nlm.nih.gov/" + encodeURIComponent(pmid) + "/" : "https://europepmc.org/article/" + encodeURIComponent(source) + "/" + encodeURIComponent(sourceId),
-      };
-    }).filter(Boolean) as RetrievedEvidence[];
-    const evidence: RetrievedEvidence[] = primaryEvidence.length ? primaryEvidence : fallbackEvidence;
+        source: "Europe PMC" as const, sourceId: source + ":" + sourceId, title,
+        authors: String(item.authorString ?? ""), year: publicationDate || String(item.pubYear ?? ""),
+        doi, pmid, abstract: String(item.abstractText ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 5000),
+        url, sourceRefs: [{ source: "Europe PMC" as const, sourceId: source + ":" + sourceId, url }],
+      } satisfies RetrievedEvidence;
+    }).filter((item): item is RetrievedEvidence => item !== null);
+
+    const allRecords = [...europePmcEvidence, ...pubmedResult.evidence];
+    const merged = new Map<string, RetrievedEvidence>();
+    const normalizeTitle = (value: string) => value.toLowerCase().normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+    for (const record of allRecords) {
+      const key = record.doi ? "doi:" + record.doi.toLowerCase()
+        : record.pmid ? "pmid:" + record.pmid
+        : "title:" + normalizeTitle(record.title) + ":" + String(record.year).match(/\\d{4}/)?.[0];
+      const existing = merged.get(key);
+      if (!existing) {
+        merged.set(key, { ...record, sourceRefs: record.sourceRefs?.length ? record.sourceRefs : [{ source: record.source, sourceId: record.sourceId, url: record.url }] });
+        continue;
+      }
+      const sourceRefs = [...(existing.sourceRefs ?? []), ...(record.sourceRefs ?? [{ source: record.source, sourceId: record.sourceId, url: record.url }])];
+      const uniqueRefs = [...new Map(sourceRefs.map(ref => [ref.source + ":" + ref.sourceId, ref])).values()];
+      merged.set(key, {
+        ...existing,
+        authors: existing.authors || record.authors,
+        year: existing.year || record.year,
+        doi: existing.doi || record.doi,
+        pmid: existing.pmid || record.pmid,
+        abstract: existing.abstract || record.abstract,
+        url: existing.url || record.url,
+        sourceRefs: uniqueRefs,
+      });
+    }
+    const evidence = [...merged.values()].slice(0, 100);
+    if (!evidence.length) {
+      const europePmcErrors = settledPayloads.map(item => item.error).filter(Boolean);
+      const europePmcStatus = europePmcErrors.length ? europePmcErrors.join("; ") : "no matching records";
+      const pubmedStatus = pubmedResult.error || "no matching records";
+      return { ok: false as const, message: "No records were retrieved from either literature provider. Europe PMC: " + europePmcStatus + ". PubMed: " + pubmedStatus + ". Your brief is retained; no project was created. Retry later or refine the search." };
+    }
     const evidenceThemes = buildEvidenceThemes(evidence);
+    const sources = [
+      { provider: "Europe PMC", retrievedCount: europePmcEvidence.length, totalHits: Math.max(0, ...payloads.map(({ payload }: { payload: any }) => Number(payload?.hitCount ?? 0))), error: settledPayloads.every(item => item.error) ? settledPayloads.map(item => item.error).filter(Boolean).join("; ") : "" },
+      { provider: "PubMed", retrievedCount: pubmedResult.evidence.length, totalHits: pubmedResult.totalHits, error: pubmedResult.error },
+    ];
     return {
       ok: true as const, query: search.query, searchQueries: search.queries, searchConcepts: search.concepts, conditionPhrase: search.conditionPhrase,
-      retrievedAt: new Date().toISOString(), source: primaryEvidence.length ? "Europe PMC" : "PubMed", fallbackUsed: !primaryEvidence.length && fallbackEvidence.length > 0,
-      fallbackQuery: !primaryEvidence.length ? fallbackQuery : "",
-      totalHits: primaryEvidence.length ? Math.max(0, ...payloads.map(({ payload }: { payload: any }) => Number(payload?.hitCount ?? 0))) : fallbackHits,
+      retrievedAt: new Date().toISOString(),
+      source: sources.filter(item => item.retrievedCount > 0).map(item => item.provider).join(" + "),
+      sources, fallbackUsed: false, fallbackQuery: pubmedResult.query,
+      totalHits: sources.reduce((total, item) => total + item.totalHits, 0),
       searchPassCount: payloads.length, failedSearchPassCount: settledPayloads.length - payloads.length,
       evidence, evidenceThemes, excludedFutureDateCount: excludedFutureDates.length,
-      message: evidence.length ? "" : "No valid, deduplicated records with publication dates no later than today were returned. Broaden or rephrase the research description; no project was created.",
+      message: "",
     };
-  } catch {
-    return { ok: false as const, message: "Europe PMC could not be reached. Your research brief has been retained; no project was created." };
+  } catch (error) {
+    return { ok: false as const, message: "Literature retrieval could not be completed. " + (error instanceof Error ? error.message : "An unexpected error occurred.") + " Your research brief has been retained; no project was created." };
   }
 }
 
@@ -343,7 +370,7 @@ export async function createResearchProject(input: ProjectInput) {
   }
   if (input.programmeId && !uuidPattern.test(input.programmeId)) return { ok: false as const, message: "Invalid programme identifier." };
   if (input.diseaseInvestigationId && !uuidPattern.test(input.diseaseInvestigationId)) return { ok: false as const, message: "Invalid disease investigation identifier." };
-  const evidenceRefs = Array.isArray(input.evidenceRefs) ? input.evidenceRefs.slice(0, 30).filter(ref => (ref?.source === "Europe PMC" || ref?.source === "PubMed") && typeof ref.sourceId === "string" && ref.sourceId.length <= 80 && typeof ref.title === "string" && ref.title.length <= 2000 && typeof ref.url === "string" && /^https:\/\/(?:doi\.org|pubmed\.ncbi\.nlm\.nih\.gov|europepmc\.org)\//i.test(ref.url)) : [];
+  const evidenceRefs = Array.isArray(input.evidenceRefs) ? input.evidenceRefs.slice(0, 100).filter(ref => (ref?.source === "Europe PMC" || ref?.source === "PubMed") && typeof ref.sourceId === "string" && ref.sourceId.length <= 80 && typeof ref.title === "string" && ref.title.length <= 2000 && typeof ref.url === "string" && /^https:\/\/(?:doi\.org|pubmed\.ncbi\.nlm\.nih\.gov|europepmc\.org)\//i.test(ref.url) && (!ref.sourceRefs || (Array.isArray(ref.sourceRefs) && ref.sourceRefs.length <= 4 && ref.sourceRefs.every(source => (source.source === "Europe PMC" || source.source === "PubMed") && typeof source.sourceId === "string" && typeof source.url === "string" && /^https:\/\/(?:doi\.org|pubmed\.ncbi\.nlm\.nih\.gov|europepmc\.org)\//i.test(source.url))))) : [];
   if (!evidenceRefs.length) return { ok: false as const, message: "At least one valid Europe PMC or PubMed source record is required before project approval." };
   if (!input.evidenceRetrievedAt || !Number.isFinite(Date.parse(input.evidenceRetrievedAt))) return { ok: false as const, message: "The evidence retrieval timestamp is missing or invalid. Retrieve the evidence again." };
 
