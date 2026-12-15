@@ -133,13 +133,18 @@ function buildEvidenceSearch(description: string) {
     frequency.set(token, (frequency.get(token) ?? 0) + 1);
   }
   const concepts = [...frequency.entries()].sort((a,b) => b[1]-a[1] || b[0].length-a[0].length).map(([term]) => term).slice(0, 6);
-  const conditionQuery = conditionPhrase ? 'TITLE_ABS:"' + conditionPhrase + '"' : "";
-  // Build the query entirely from the researcher's brief. Do not privilege a
-  // particular disease, organ system, or preselected therapeutic area.
-  const expanded = [...new Set(concepts)].slice(0, 10);
+  // All terms come from the researcher's own brief. Run complementary
+  // precision and recall passes so an over-specific phrase cannot suppress
+  // otherwise relevant literature.
+  const expanded = [...new Set(concepts)].slice(0, 8);
   const conceptQuery = expanded.map(term => "TITLE_ABS:" + term).join(" OR ");
-  const query = conditionQuery && conceptQuery ? conditionQuery + " AND (" + conceptQuery + ")" : conceptQuery || conditionQuery;
-  return { query, concepts: expanded, conditionPhrase };
+  const conditionQuery = conditionPhrase ? 'TITLE_ABS:"' + conditionPhrase.replace(/"/g, "") + '"' : "";
+  const queries = [
+    conditionQuery && conceptQuery ? conditionQuery + " AND (" + conceptQuery + ")" : "",
+    conceptQuery ? "(" + conceptQuery + ")" : "",
+    conditionQuery,
+  ].filter((query, index, all): query is string => Boolean(query) && all.indexOf(query) === index);
+  return { query: queries[0] ?? "", queries, concepts: expanded, conditionPhrase };
 }
 function buildEvidenceThemes(evidence: RetrievedEvidence[]) {
   const phraseDocuments = new Map<string, Set<number>>();
@@ -182,20 +187,25 @@ export async function retrieveResearchEvidence(input: { description: string; pro
   }
   const search = buildEvidenceSearch(description);
   if (!search.query || search.concepts.length < 2) return { ok: false as const, message: "The brief did not yield enough specific scientific concepts for a reliable search. Add the condition, affected system or biological process, and intended population." };
-  const url = new URL("https://www.ebi.ac.uk/europepmc/webservices/rest/search");
-  url.searchParams.set("query", search.query);
-  url.searchParams.set("format", "json");
-  url.searchParams.set("pageSize", "50");
-  url.searchParams.set("resultType", "core");
   try {
-    const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(45000), cache: "no-store" });
-    if (!response.ok) return { ok: false as const, message: "Europe PMC evidence retrieval returned HTTP " + response.status + ". No project was created." };
-    const payload = await response.json();
-    const results = Array.isArray(payload?.resultList?.result) ? payload.resultList.result : [];
+    const payloads = await Promise.all(search.queries.map(async query => {
+      const url = new URL("https://www.ebi.ac.uk/europepmc/webservices/rest/search");
+      url.searchParams.set("query", query);
+      url.searchParams.set("format", "json");
+      url.searchParams.set("pageSize", "50");
+      url.searchParams.set("resultType", "core");
+      const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(45000), cache: "no-store" });
+      if (!response.ok) throw new Error("Europe PMC returned HTTP " + response.status);
+      return { query, payload: await response.json() };
+    }));
+    const rawResults = payloads.flatMap(({ query, payload }) => {
+      const results = Array.isArray(payload?.resultList?.result) ? payload.resultList.result : [];
+      return results.map((item: any) => ({ item, matchedQuery: query }));
+    });
     const now = Date.now();
     const seen = new Set<string>();
     const excludedFutureDates: string[] = [];
-    const evidence: RetrievedEvidence[] = results.map((item: any) => {
+    const evidence: RetrievedEvidence[] = rawResults.map(({ item }: { item: any; matchedQuery: string }) => {
       const sourceId = String(item.id ?? "");
       const source = String(item.source ?? "MED");
       const pmid = item.pmid ? String(item.pmid) : null;
@@ -219,8 +229,8 @@ export async function retrieveResearchEvidence(input: { description: string; pro
     }).filter((item: RetrievedEvidence | null): item is RetrievedEvidence => item !== null);
     const evidenceThemes = buildEvidenceThemes(evidence);
     return {
-      ok: true as const, query: search.query, searchConcepts: search.concepts, conditionPhrase: search.conditionPhrase,
-      retrievedAt: new Date().toISOString(), source: "Europe PMC", totalHits: Number(payload?.hitCount ?? evidence.length),
+      ok: true as const, query: search.query, searchQueries: search.queries, searchConcepts: search.concepts, conditionPhrase: search.conditionPhrase,
+      retrievedAt: new Date().toISOString(), source: "Europe PMC", totalHits: Math.max(0, ...payloads.map(({ payload }: { payload: any }) => Number(payload?.hitCount ?? 0))), searchPassCount: payloads.length,
       evidence, evidenceThemes, excludedFutureDateCount: excludedFutureDates.length,
       message: evidence.length ? "" : "No valid, deduplicated records with publication dates no later than today were returned. Broaden or rephrase the research description; no project was created.",
     };
