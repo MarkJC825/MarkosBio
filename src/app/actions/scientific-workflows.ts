@@ -120,8 +120,8 @@ export type RetrievedEvidence = {
 
 export async function retrieveResearchEvidence(input: { description: string; programmeId?: string }) {
   const description = input.description?.trim();
-  if (!description || description.length < 12 || description.length > 2000) {
-    return { ok: false as const, message: "Describe the scientific problem in 12–2,000 characters." };
+  if (!description || description.length < 12 || description.length > 4000) {
+    return { ok: false as const, message: "Describe the scientific problem in 12–4,000 characters." };
   }
   if (input.programmeId && !uuidPattern.test(input.programmeId)) {
     return { ok: false as const, message: "Invalid programme identifier." };
@@ -137,10 +137,15 @@ export async function retrieveResearchEvidence(input: { description: string; pro
     programmeName = data.name;
   }
 
-  const safeTerms = description.replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
-  const queryText = [programmeName, safeTerms].filter(Boolean).join(" ");
+  // Keep the full researcher brief for the project record, but construct a concise
+  // discovery query so a long narrative does not become an over-restrictive AND search.
+  const stopWords = new Set("about above after again against all also among and any are been before between both but can could did does during each few for from further had has have having how into its itself may more most not only other our out over same should some such than that the their them then there these they this those through under until very was were what when where which while who will with within without would your study studies research disease diseases patient patients human humans using use based results result methods method objective analysis evidence investigate investigate the role".split(" "));
+  const queryTerms = [...new Set((description.toLowerCase().match(/[\\p{L}\\p{N}][\\p{L}\\p{N}-]{2,}/gu) ?? [])
+    .filter(term => !stopWords.has(term) && !/^\\d+$/.test(term)))].slice(0, 24);
+  if (queryTerms.length < 2) return { ok: false as const, message: "Add a little more scientific detail so the literature search has at least two meaningful concepts." };
+  const queryText = queryTerms.map(term => `TITLE_ABS:${term}`).join(" OR ");
   const url = new URL("https://www.ebi.ac.uk/europepmc/webservices/rest/search");
-  url.searchParams.set("query", `TITLE_ABS:(${queryText})`);
+  url.searchParams.set("query", `(${queryText})`);
   url.searchParams.set("format", "json");
   url.searchParams.set("pageSize", "15");
   url.searchParams.set("resultType", "core");
