@@ -328,8 +328,8 @@ export function ResearchProjectsModule() {
         setRetrievalQuery(result.query);
         setRetrievedAt(result.retrievedAt);
         setProjectTitle(projectTitle || (investigationBrief.trim().split(/[.!?]/)[0].slice(0,100) || "Research investigation"));
-        setApprovedQuestion(approvedQuestion || `What does the available evidence establish about ${investigationBrief.trim().replace(/[.!?]+$/,"")}?`);
-        setNotice(result.message || `Retrieved ${result.evidence.length} records from Europe PMC (${result.totalHits} matching records reported). Review the source records before approval.`);
+        setApprovedQuestion("");
+        setNotice(result.message || `Retrieved ${result.evidence.length} deduplicated records from Europe PMC (${result.totalHits} matching records reported). ${result.excludedFutureDateCount ? `Excluded ${result.excludedFutureDateCount} records with future publication dates. ` : ""}Review the abstracts and original sources before approval.`);
       }}>
         <label className="wide">Research programme<select value={form.programmeId} onChange={event => {setForm({...form,programmeId:event.target.value});setRetrievedEvidence([]);setEvidenceThemes([]);}}><option value="">No programme linked</option>{workspace?.programmes.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
         <label className="wide">What do you want to investigate?<textarea required minLength={12} maxLength={4000} rows={6} value={investigationBrief} onChange={event=>{setInvestigationBrief(event.target.value);setRetrievedEvidence([]);setEvidenceThemes([]);}} placeholder="Describe the disease mechanism, biological problem, therapeutic opportunity or scientific uncertainty you want to investigate. You do not need to know the target or project title yet."/><span className="workflow-muted">{investigationBrief.length.toLocaleString()} / 4,000 characters. Your full brief is retained; the literature search uses a focused set of key concepts.</span></label>
@@ -340,14 +340,14 @@ export function ResearchProjectsModule() {
         <p className="workflow-muted">Query: {retrievalQuery} · Records are source material, not verified conclusions. Retrieved at {formatDate(retrievedAt)}.</p>
         <section className="workflow-panel" style={{marginTop:12}}>
           <div className="workspace-eyebrow">PRELIMINARY EVIDENCE THEMES</div>
-          <h3>Candidate research directions</h3>
-          <p className="workflow-muted">These directions are generated from terms recurring across retrieved article titles and abstracts. Each is linked to its supporting records. Recurrence is a discovery signal only; it does not establish causation, clinical benefit, target validity or scientific consensus. Review the original sources before selecting a direction.</p>
+          <h3>Recurring evidence concepts for review</h3>
+          <p className="workflow-muted">These concepts are extracted from phrases recurring across distinct retrieved records, including abstracts where supplied. They are prompts for scientific review, not validated hypotheses or recommendations. Check whether each is relevant to your population and research problem before drafting a question.</p>
           {evidenceThemes.length ? evidenceThemes.map(theme=><article className="workflow-template" key={theme.theme}>
             <div className="workflow-template-meta">Theme: {theme.theme} · appears in {theme.supportCount} retrieved records</div>
             <h3>{theme.direction}</h3>
             <p className="workflow-muted">{theme.evidenceBasis}</p>
             <div className="workflow-refs"><b>Supporting records</b>{theme.supportingEvidence.map(ref=><div key={ref.sourceId}><a href={ref.url} target="_blank" rel="noreferrer">{ref.title}</a> · {ref.year || "Year not supplied"} · {ref.sourceId}</div>)}</div>
-            <button className="workspace-secondary" type="button" onClick={()=>setApprovedQuestion(theme.direction)}>Use as draft research question</button>
+            <button className="workspace-secondary" type="button" onClick={()=>setApprovedQuestion(theme.direction)}>Use as starting point for question</button>
           </article>) : <p className="workflow-muted">The retrieved set did not contain a recurring term across at least two records. No direction has been inferred. Broaden the search or review the articles manually.</p>}
         </section>
         {retrievedEvidence.map((item: AnyRow,index:number)=><article className="workflow-template" key={item.sourceId ?? index}>
