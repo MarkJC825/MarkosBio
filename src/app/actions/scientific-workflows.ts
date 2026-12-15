@@ -118,95 +118,115 @@ export type RetrievedEvidence = {
   url: string;
 };
 
+const evidenceQueryStopWords = new Set("about above after again against all also among and any are been before between both but can could did does during each few for from further had has have having how into its itself may more most not only other our out over same should some such than that the their them then there these they this those through under until very was were what when where which while who will with within without would your study studies research disease diseases patient patients human humans using use based results result methods method objective analysis evidence investigate investigation role assess assessment candidate potential relevant relevance establish established understanding identify determine evaluate evaluation prevalence clinical manifestations biological mechanisms progression complications opportunities early future therapeutic".split(" "));
+const evidenceThemeStopWords = new Set([...evidenceQueryStopWords, "model", "models", "study", "studies", "case", "report", "reports", "review", "reviews", "analysis", "associated", "association", "among", "patients", "patient", "adult", "adults", "children", "child", "new", "novel", "impact", "effect", "effects", "using", "based", "data", "results", "conclusion", "conclusions"]);
+const biomedicalSynonyms: Record<string, string[]> = {
+  kidney: ["renal", "nephro"], renal: ["kidney", "nephro"], nephropathy: ["renal", "kidney"],
+  heart: ["cardiac"], cardiac: ["heart"], brain: ["cerebral", "neurologic"], cerebral: ["brain"],
+  lung: ["pulmonary"], pulmonary: ["lung"], blood: ["hematologic", "haematologic"],
+  tumor: ["tumour", "neoplasm"], tumour: ["tumor", "neoplasm"],
+  malaria: ["plasmodium"], hiv: ["human immunodeficiency virus"],
+};
+function buildEvidenceSearch(description: string) {
+  const normalized = description.toLowerCase().replace(/[’']/g, "'");
+  const tokens = normalized.match(/[\p{L}\p{N}][\p{L}\p{N}-]{2,}/gu) ?? [];
+  const conditionMatches = [...normalized.matchAll(/(?:[a-z][a-z-]*\s+){0,3}(?:disease|disorder|syndrome|infection|cancer|carcinoma|leukaemia|leukemia|lymphoma|malaria|tuberculosis|diabetes|asthma|arthritis|anaemia|anemia|virus|bacterium|bacteria)\b/g)]
+    .map(match => match[0].trim());
+  const conditionPhrase = conditionMatches.sort((a,b) => b.split(/\s+/).length-a.split(/\s+/).length)[0] ?? "";
+  const frequency = new Map<string, number>();
+  for (const token of tokens) {
+    if (token.length < 4 || evidenceQueryStopWords.has(token) || /^\d+$/.test(token)) continue;
+    frequency.set(token, (frequency.get(token) ?? 0) + 1);
+  }
+  const concepts = [...frequency.entries()].sort((a,b) => b[1]-a[1] || b[0].length-a[0].length).map(([term]) => term).slice(0, 6);
+  const conditionQuery = conditionPhrase ? 'TITLE_ABS:"' + conditionPhrase + '"' : "";
+  const expanded = [...new Set(concepts.flatMap(term => [term, ...(biomedicalSynonyms[term] ?? [])]))].slice(0, 12);
+  const conceptQuery = expanded.map(term => "TITLE_ABS:" + term).join(" OR ");
+  const query = conditionQuery && conceptQuery ? conditionQuery + " AND (" + conceptQuery + ")" : conceptQuery || conditionQuery;
+  return { query, concepts: expanded, conditionPhrase };
+}
+function buildEvidenceThemes(evidence: RetrievedEvidence[]) {
+  const phraseDocuments = new Map<string, Set<number>>();
+  evidence.forEach((item, index) => {
+    const words = (item.title + " " + item.abstract).toLowerCase().match(/[a-z][a-z0-9-]{3,}/g) ?? [];
+    const meaningful = words.filter(word => !evidenceThemeStopWords.has(word) && !/^\d+$/.test(word));
+    const phrases = new Set<string>();
+    for (let n = 0; n < meaningful.length - 1; n++) {
+      phrases.add(meaningful[n] + " " + meaningful[n+1]);
+      if (n < meaningful.length - 2) phrases.add(meaningful[n] + " " + meaningful[n+1] + " " + meaningful[n+2]);
+    }
+    for (const phrase of phrases) {
+      const docs = phraseDocuments.get(phrase) ?? new Set<number>();
+      docs.add(index);
+      phraseDocuments.set(phrase, docs);
+    }
+  });
+  return [...phraseDocuments.entries()].filter(([, docs]) => docs.size >= 2).map(([theme, docs]) => {
+    const indexes = [...docs].slice(0, 5);
+    return {
+      theme,
+      supportCount: docs.size,
+      supportingEvidence: indexes.map(index => ({ sourceId: evidence[index].sourceId, title: evidence[index].title, url: evidence[index].url, year: evidence[index].year })),
+      direction: "Assess whether " + theme + " is relevant to the stated research problem. Examine the biological mechanism, population, measured outcomes and limitations in the supporting studies before defining a research question.",
+      evidenceBasis: "This phrase occurs in " + docs.size + " distinct retrieved records. It is a literature-navigation signal, not evidence of causation, clinical benefit or scientific consensus.",
+    };
+  }).sort((a,b) => b.supportCount-a.supportCount || b.theme.split(" ").length-a.theme.split(" ").length || a.theme.localeCompare(b.theme)).slice(0, 6);
+}
+
 export async function retrieveResearchEvidence(input: { description: string; programmeId?: string }) {
   const description = input.description?.trim();
-  if (!description || description.length < 12 || description.length > 4000) {
-    return { ok: false as const, message: "Describe the scientific problem in 12–4,000 characters." };
-  }
-  if (input.programmeId && !uuidPattern.test(input.programmeId)) {
-    return { ok: false as const, message: "Invalid programme identifier." };
-  }
+  if (!description || description.length < 12 || description.length > 4000) return { ok: false as const, message: "Describe the scientific problem in 12–4,000 characters." };
+  if (input.programmeId && !uuidPattern.test(input.programmeId)) return { ok: false as const, message: "Invalid programme identifier." };
   const c = await getContext();
   if ("error" in c) return { ok: false as const, message: c.error };
   const db = c.supabase as any;
   if (input.programmeId) {
-    const { data, error } = await db.from("programmes").select("id,name")
-      .eq("id", input.programmeId).eq("organisation_id", c.organisationId).maybeSingle();
+    const { data, error } = await db.from("programmes").select("id,name").eq("id", input.programmeId).eq("organisation_id", c.organisationId).maybeSingle();
     if (error || !data) return { ok: false as const, message: "The selected programme could not be verified in this workspace." };
   }
-
-  // Keep the full researcher brief for the project record, but construct a concise
-  // discovery query so a long narrative does not become an over-restrictive AND search.
-  const stopWords = new Set("about above after again against all also among and any are been before between both but can could did does during each few for from further had has have having how into its itself may more most not only other our out over same should some such than that the their them then there these they this those through under until very was were what when where which while who will with within without would your study studies research disease diseases patient patients human humans using use based results result methods method objective analysis evidence investigate investigate the role".split(" "));
-  const queryTerms = [...new Set((description.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}-]{2,}/gu) ?? [])
-    .filter(term => !stopWords.has(term) && !/^\d+$/.test(term)))].slice(0, 8);
-  if (queryTerms.length < 2) return { ok: false as const, message: "Add a little more scientific detail so the literature search has at least two meaningful concepts." };
-  const queryText = queryTerms.map(term => `TITLE_ABS:${term}`).join(" OR ");
+  const search = buildEvidenceSearch(description);
+  if (!search.query || search.concepts.length < 2) return { ok: false as const, message: "The brief did not yield enough specific scientific concepts for a reliable search. Add the condition, affected system or biological process, and intended population." };
   const url = new URL("https://www.ebi.ac.uk/europepmc/webservices/rest/search");
-  url.searchParams.set("query", `(${queryText})`);
+  url.searchParams.set("query", search.query);
   url.searchParams.set("format", "json");
-  url.searchParams.set("pageSize", "10");
-  url.searchParams.set("resultType", "lite");
+  url.searchParams.set("pageSize", "25");
+  url.searchParams.set("resultType", "core");
   try {
     const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(45000), cache: "no-store" });
-    if (!response.ok) return { ok: false as const, message: `Europe PMC evidence retrieval returned HTTP ${response.status}. No project was created.` };
+    if (!response.ok) return { ok: false as const, message: "Europe PMC evidence retrieval returned HTTP " + response.status + ". No project was created." };
     const payload = await response.json();
     const results = Array.isArray(payload?.resultList?.result) ? payload.resultList.result : [];
+    const now = Date.now();
+    const seen = new Set<string>();
+    const excludedFutureDates: string[] = [];
     const evidence: RetrievedEvidence[] = results.map((item: any) => {
       const sourceId = String(item.id ?? "");
       const source = String(item.source ?? "MED");
       const pmid = item.pmid ? String(item.pmid) : null;
-      const doi = item.doi ? String(item.doi) : null;
+      const doi = item.doi ? String(item.doi).toLowerCase() : null;
+      const publicationDate = String(item.firstPublicationDate ?? "");
+      const parsedDate = publicationDate ? Date.parse(publicationDate) : NaN;
+      if (Number.isFinite(parsedDate) && parsedDate > now + 86400000) { excludedFutureDates.push(source + ":" + sourceId); return null; }
+      const dedupeKey = doi ? "doi:" + doi : pmid ? "pmid:" + pmid : "title:" + String(item.title ?? "").toLowerCase().replace(/[^a-z0-9]+/g," ").trim() + ":" + String(item.pubYear ?? "");
+      if (!sourceId || !String(item.title ?? "").trim() || seen.has(dedupeKey)) return null;
+      seen.add(dedupeKey);
       return {
-        source: "Europe PMC",
-        sourceId: `${source}:${sourceId}`,
+        source: "Europe PMC" as const,
+        sourceId: source + ":" + sourceId,
         title: String(item.title ?? "Untitled record"),
         authors: String(item.authorString ?? ""),
-        year: String(item.firstPublicationDate ?? item.pubYear ?? ""),
-        doi,
-        pmid,
-        abstract: "",
-        url: doi ? `https://doi.org/${encodeURIComponent(doi)}` : pmid ? `https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(pmid)}/` : `https://europepmc.org/article/${encodeURIComponent(source)}/${encodeURIComponent(sourceId)}`,
+        year: publicationDate || String(item.pubYear ?? ""),
+        doi, pmid,
+        abstract: String(item.abstractText ?? "").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,5000),
+        url: doi ? "https://doi.org/" + encodeURIComponent(doi) : pmid ? "https://pubmed.ncbi.nlm.nih.gov/" + encodeURIComponent(pmid) + "/" : "https://europepmc.org/article/" + encodeURIComponent(source) + "/" + encodeURIComponent(sourceId),
       };
-    }).filter((item: RetrievedEvidence) => item.title && item.sourceId);
-    const stopWords = new Set("about above after again against all also among and any are been before between both but can could did does during each few for from further had has have having how into its itself may more most not only other our out over same should some such than that the their them then there these they this those through under until very was were what when where which while who will with within without would your study studies research disease diseases patient patients patients human humans using use based results result methods method objective analysis evidence".split(" "));
-    const documentTerms = evidence.map(item => {
-      const words = (item.title + " " + item.abstract).toLowerCase().match(/[a-z][a-z0-9-]{3,}/g) ?? [];
-      return new Set(words.filter(word => !stopWords.has(word) && !/^\d+$/.test(word)));
-    });
-    const termDocuments = new Map<string, number[]>();
-    for (let index = 0; index < documentTerms.length; index++) {
-      for (const term of documentTerms[index]) {
-        const matches = termDocuments.get(term) ?? [];
-        matches.push(index);
-        termDocuments.set(term, matches);
-      }
-    }
-    const evidenceThemes = [...termDocuments.entries()]
-      .filter(([, indexes]) => indexes.length >= 2)
-      .map(([term, indexes]) => ({
-        theme: term,
-        supportCount: indexes.length,
-        supportingEvidence: indexes.slice(0, 5).map(index => ({
-          sourceId: evidence[index].sourceId,
-          title: evidence[index].title,
-          url: evidence[index].url,
-          year: evidence[index].year,
-        })),
-        direction: `Assess the role of ${term} in the stated research problem, then verify the underlying biological mechanism and relevance to the intended population.`,
-        evidenceBasis: "This theme recurs in multiple retrieved article titles or abstracts. Recurrence is a discovery signal, not proof of causality, therapeutic value or consensus.",
-      }))
-      .sort((a, b) => b.supportCount - a.supportCount || a.theme.localeCompare(b.theme))
-      .slice(0, 5);
+    }).filter((item: RetrievedEvidence | null): item is RetrievedEvidence => item !== null);
+    const evidenceThemes = buildEvidenceThemes(evidence);
     return {
-      ok: true as const,
-      query: queryText,
-      retrievedAt: new Date().toISOString(),
-      source: "Europe PMC",
-      totalHits: Number(payload?.hitCount ?? evidence.length),
-      evidence,
-      evidenceThemes,
-      message: evidence.length ? "" : "No matching records were returned. Broaden or rephrase the research description; no project was created.",
+      ok: true as const, query: search.query, searchConcepts: search.concepts, conditionPhrase: search.conditionPhrase,
+      retrievedAt: new Date().toISOString(), source: "Europe PMC", totalHits: Number(payload?.hitCount ?? evidence.length),
+      evidence, evidenceThemes, excludedFutureDateCount: excludedFutureDates.length,
+      message: evidence.length ? "" : "No valid, deduplicated records with publication dates no later than today were returned. Broaden or rephrase the research description; no project was created.",
     };
   } catch (error) {
     return { ok: false as const, message: error instanceof Error && error.name === "TimeoutError" ? "Europe PMC did not respond within 45 seconds. No project was created. Please retry; your research brief has been retained." : "Europe PMC could not be reached. No project was created." };
