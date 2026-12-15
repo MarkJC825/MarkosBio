@@ -188,16 +188,26 @@ export async function retrieveResearchEvidence(input: { description: string; pro
   const search = buildEvidenceSearch(description);
   if (!search.query || search.concepts.length < 2) return { ok: false as const, message: "The brief did not yield enough specific scientific concepts for a reliable search. Add the condition, affected system or biological process, and intended population." };
   try {
-    const payloads = await Promise.all(search.queries.map(async query => {
-      const url = new URL("https://www.ebi.ac.uk/europepmc/webservices/rest/search");
-      url.searchParams.set("query", query);
-      url.searchParams.set("format", "json");
-      url.searchParams.set("pageSize", "50");
-      url.searchParams.set("resultType", "core");
-      const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(45000), cache: "no-store" });
-      if (!response.ok) throw new Error("Europe PMC returned HTTP " + response.status);
-      return { query, payload: await response.json() };
+    // A slow secondary query must not discard records returned by a faster
+    // successful query. Bound each pass independently and retain partial results.
+    const settledPayloads = await Promise.all(search.queries.map(async query => {
+      try {
+        const url = new URL("https://www.ebi.ac.uk/europepmc/webservices/rest/search");
+        url.searchParams.set("query", query);
+        url.searchParams.set("format", "json");
+        url.searchParams.set("pageSize", "50");
+        url.searchParams.set("resultType", "core");
+        const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(15000), cache: "no-store" });
+        if (!response.ok) return { query, payload: null, error: "HTTP " + response.status };
+        return { query, payload: await response.json(), error: null };
+      } catch (error) {
+        return { query, payload: null, error: error instanceof Error ? error.message : "Request failed" };
+      }
     }));
+    const payloads = settledPayloads.filter((item): item is { query: string; payload: any; error: null } => item.payload !== null);
+    if (!payloads.length) {
+      return { ok: false as const, message: "Europe PMC did not return a response to any search pass within 15 seconds. Your brief is retained; no project was created. Please try again shortly." };
+    }
     const rawResults = payloads.flatMap(({ query, payload }) => {
       const results = Array.isArray(payload?.resultList?.result) ? payload.resultList.result : [];
       return results.map((item: any) => ({ item, matchedQuery: query }));
@@ -230,12 +240,12 @@ export async function retrieveResearchEvidence(input: { description: string; pro
     const evidenceThemes = buildEvidenceThemes(evidence);
     return {
       ok: true as const, query: search.query, searchQueries: search.queries, searchConcepts: search.concepts, conditionPhrase: search.conditionPhrase,
-      retrievedAt: new Date().toISOString(), source: "Europe PMC", totalHits: Math.max(0, ...payloads.map(({ payload }: { payload: any }) => Number(payload?.hitCount ?? 0))), searchPassCount: payloads.length,
+      retrievedAt: new Date().toISOString(), source: "Europe PMC", totalHits: Math.max(0, ...payloads.map(({ payload }: { payload: any }) => Number(payload?.hitCount ?? 0))), searchPassCount: payloads.length, failedSearchPassCount: settledPayloads.length - payloads.length,
       evidence, evidenceThemes, excludedFutureDateCount: excludedFutureDates.length,
       message: evidence.length ? "" : "No valid, deduplicated records with publication dates no later than today were returned. Broaden or rephrase the research description; no project was created.",
     };
-  } catch (error) {
-    return { ok: false as const, message: error instanceof Error && error.name === "TimeoutError" ? "Europe PMC did not respond within 45 seconds. No project was created. Please retry; your research brief has been retained." : "Europe PMC could not be reached. No project was created." };
+  } catch {
+    return { ok: false as const, message: "Europe PMC could not be reached. Your research brief has been retained; no project was created." };
   }
 }
 
