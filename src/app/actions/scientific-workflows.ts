@@ -120,13 +120,6 @@ export type RetrievedEvidence = {
 
 const evidenceQueryStopWords = new Set("about above after again against all also among and any are been before between both but can could did does during each few for from further had has have having how into its itself may more most not only other our out over same should some such than that the their them then there these they this those through under until very was were what when where which while who will with within without would your study studies research disease diseases patient patients human humans using use based results result methods method objective analysis evidence investigate investigation role assess assessment candidate potential relevant relevance establish established understanding identify determine evaluate evaluation prevalence clinical manifestations biological mechanisms progression complications opportunities early future therapeutic".split(" "));
 const evidenceThemeStopWords = new Set([...evidenceQueryStopWords, "model", "models", "study", "studies", "case", "report", "reports", "review", "reviews", "analysis", "associated", "association", "among", "patients", "patient", "adult", "adults", "children", "child", "new", "novel", "impact", "effect", "effects", "using", "based", "data", "results", "conclusion", "conclusions"]);
-const biomedicalSynonyms: Record<string, string[]> = {
-  kidney: ["renal", "nephro"], renal: ["kidney", "nephro"], nephropathy: ["renal", "kidney"],
-  heart: ["cardiac"], cardiac: ["heart"], brain: ["cerebral", "neurologic"], cerebral: ["brain"],
-  lung: ["pulmonary"], pulmonary: ["lung"], blood: ["hematologic", "haematologic"],
-  tumor: ["tumour", "neoplasm"], tumour: ["tumor", "neoplasm"],
-  malaria: ["plasmodium"], hiv: ["human immunodeficiency virus"],
-};
 function buildEvidenceSearch(description: string) {
   const normalized = description.toLowerCase().replace(/[’']/g, "'");
   const tokens = normalized.match(/[\p{L}\p{N}][\p{L}\p{N}-]{2,}/gu) ?? [];
@@ -140,16 +133,10 @@ function buildEvidenceSearch(description: string) {
     frequency.set(token, (frequency.get(token) ?? 0) + 1);
   }
   const concepts = [...frequency.entries()].sort((a,b) => b[1]-a[1] || b[0].length-a[0].length).map(([term]) => term).slice(0, 6);
-  const conditionVariants = conditionPhrase === "sickle cell disease"
-    ? ["sickle cell disease", "sickle cell", "sickle-cell disease", "sickle cell anemia", "sickle cell anaemia"]
-    : conditionPhrase ? [conditionPhrase] : [];
-  const conditionQuery = conditionVariants.length
-    ? "(" + conditionVariants.map(term => 'TITLE_ABS:"' + term + '"').join(" OR ") + ")"
-    : "";
-  const renalTerms = /\\b(kidney|renal|nephr|albuminuria|proteinuria|glomerul|tubular|creatinine|e\s*gfr|egfr)\\w*\\b/i.test(normalized)
-    ? ["kidney", "renal", "nephropathy", "nephro", "albuminuria", "proteinuria", "glomerular", "tubular", "creatinine", "eGFR"]
-    : [];
-  const expanded = [...new Set([...concepts.flatMap(term => [term, ...(biomedicalSynonyms[term] ?? [])]), ...renalTerms])].slice(0, 18);
+  const conditionQuery = conditionPhrase ? 'TITLE_ABS:"' + conditionPhrase + '"' : "";
+  // Build the query entirely from the researcher's brief. Do not privilege a
+  // particular disease, organ system, or preselected therapeutic area.
+  const expanded = [...new Set(concepts)].slice(0, 10);
   const conceptQuery = expanded.map(term => "TITLE_ABS:" + term).join(" OR ");
   const query = conditionQuery && conceptQuery ? conditionQuery + " AND (" + conceptQuery + ")" : conceptQuery || conditionQuery;
   return { query, concepts: expanded, conditionPhrase };
