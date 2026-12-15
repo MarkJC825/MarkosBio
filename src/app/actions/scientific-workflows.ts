@@ -14,6 +14,7 @@ type ProjectInput = {
   populationContext?: string;
   biologicalContext?: string;
   genotypeScope?: string;
+  evidenceRefs?: RetrievedEvidence[];
 };
 type FactInput = {
   workflowInstanceId: string;
@@ -135,7 +136,7 @@ export async function retrieveResearchEvidence(input: { description: string; pro
     programmeName = data.name;
   }
 
-  const safeTerms = description.replace(/[{}\\[\\]^~:*?"'!()+\\-]/g, " ").replace(/\\s+/g, " ").trim();
+  const safeTerms = description.replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
   const queryText = [programmeName, safeTerms].filter(Boolean).join(" ");
   const url = new URL("https://www.ebi.ac.uk/europepmc/webservices/rest/search");
   url.searchParams.set("query", `TITLE_ABS:(${queryText})`);
