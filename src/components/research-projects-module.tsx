@@ -215,11 +215,11 @@ export function ResearchProjectsModule() {
     event.preventDefault(); setBusy(true); setNotice("");
     if (!retrievedEvidence.length || approvedQuestion.trim().length < 10 || !projectTitle.trim()) { setNotice("Retrieve evidence and review a research question and project title before approval."); setBusy(false); return; }
     const result = await createResearchProject({ ...form, title: projectTitle, objective: investigationBrief, researchQuestion: approvedQuestion, evidenceRefs: retrievedEvidence, evidenceRetrievedAt: retrievedAt });
-    setBusy(false);
-    if (!result.ok) { setNotice(result.message ?? "The operation could not be completed."); return; }
+    if (!result.ok) { setBusy(false); setNotice(result.message ?? "The operation could not be completed."); return; }
     const workflowRecommendations = rankWorkflowTemplates(workspace?.templates ?? [], approvedQuestion + " " + investigationBrief).filter(template => template.relevance > 0).slice(0, 2);
     const workflowStarts = await Promise.all(workflowRecommendations.map(template => startScientificWorkflow(result.project.id, template.id)));
-    const startedWorkflows = workflowStarts.filter((item): item is Extract<typeof item, { ok: true }> => item.ok);
+    const startedWorkflows = workflowStarts.filter(item => item.ok);
+    setBusy(false);
     setForm({ title: "", objective: "", researchQuestion: "", programmeId: activeProgrammeId, diseaseInvestigationId: "", domainKey: "other_biological", populationContext: "", biologicalContext: "", genotypeScope: "" });
     setShowProjectForm(false); setSelectedProjectId(result.project.id); setRetrievedEvidence([]); setEvidenceThemes([]); setRetrievedAt(""); setInvestigationBrief(""); setApprovedQuestion(""); setProjectTitle("");
     setSelectedWorkflowId(startedWorkflows[0]?.workflowInstanceId ?? "");
