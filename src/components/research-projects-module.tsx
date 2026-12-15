@@ -255,7 +255,7 @@ export function ResearchProjectsModule() {
       @media(max-width:900px){.workflow-grid{grid-template-columns:1fr}.workflow-fact-fields{grid-template-columns:1fr 1fr}.workflow-failure-row{flex-wrap:wrap}}
       @media(max-width:560px){.workflow-create-form{grid-template-columns:1fr}.workflow-create-form .wide{grid-column:auto}.workflow-fact-fields{grid-template-columns:1fr}.workflow-failure-row{display:grid;grid-template-columns:1fr}}
     `}</style>
-    <div className="workspace-eyebrow">PROGRAMME PORTFOLIO · VERSIONED SCIENTIFIC WORKFLOWS</div>
+    <div className="workspace-eyebrow">LEVEL 2 · RESEARCH PROJECTS · CONNECTED LEVEL 3 WORKFLOWS</div>
     <div className="workspace-title-row">
       <div><h1>Research projects</h1><p>Focused investigations linked to an umbrella programme, each with its own scientific question, evidence and workflow.</p></div>
       <div className="flex flex-wrap gap-2">
@@ -285,7 +285,7 @@ export function ResearchProjectsModule() {
         setNotice(result.message || `Retrieved ${result.evidence.length} records from Europe PMC (${result.totalHits} matching records reported). Review the evidence before approval.`);
       }}>
         <label className="wide">Research programme<select value={form.programmeId} onChange={event => {setForm({...form,programmeId:event.target.value});setRetrievedEvidence([]);}}><option value="">No programme linked</option>{workspace?.programmes.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
-        <label className="wide">What do you want to investigate?<textarea required minLength={12} maxLength={2000} rows={4} value={investigationBrief} onChange={event=>{setInvestigationBrief(event.target.value);setRetrievedEvidence([]);}} placeholder="Describe the disease mechanism, biological problem, therapeutic opportunity or scientific uncertainty you want to investigate. You do not need to know the target or project title yet."/></label>
+        <label className="wide">What do you want to investigate?<textarea required minLength={12} maxLength={1200} rows={4} value={investigationBrief} onChange={event=>{setInvestigationBrief(event.target.value);setRetrievedEvidence([]);}} placeholder="Describe the disease mechanism, biological problem, therapeutic opportunity or scientific uncertainty you want to investigate. You do not need to know the target or project title yet."/></label>
         <div className="wide"><button className="workspace-primary" type="submit" disabled={retrievalBusy || investigationBrief.trim().length<12}><RefreshCw size={14}/>{retrievalBusy ? "Retrieving literature…" : "Retrieve evidence and propose directions"}</button></div>
       </form>
       {retrievedEvidence.length > 0 && <div className="workflow-panel" style={{marginTop:14}}>
@@ -316,7 +316,7 @@ export function ResearchProjectsModule() {
           {workspace && !visibleProjects.length && <p className="workflow-muted">No research projects yet. Describe an investigation above to retrieve evidence and establish the first project.</p>}
         </section>
         {selectedProject && <section className="workflow-panel">
-          <h2>Published pathways</h2>
+          <div className="workspace-eyebrow">LEVEL 3 · CONNECTED RESEARCH WORKFLOWS</div><h2>Available scientific pathways</h2><p className="workflow-muted">Choose pathways that match the approved research question. Each workflow is version-pinned and records its own evidence, outputs and execution history.</p>
           {workspace?.templates.map(template=><article className="workflow-template" key={template.id}>
             <div className="workflow-template-meta">{template.discipline.replaceAll("_"," ")} · v{template.version}</div>
             <h3>{template.title}</h3><p>{template.description}</p>
