@@ -178,12 +178,12 @@ function buildEvidenceThemes(evidence: RetrievedEvidence[]) {
 function decodeXml(value: string) {
   return value.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
-    .replace(/&#(\\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
     .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)));
 }
 function xmlText(fragment: string, tag: string) {
-  const match = fragment.match(new RegExp("<" + tag + "(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/" + tag + ">", "i"));
-  return match ? decodeXml(match[1].replace(/<[^>]*>/g, " ").replace(/\\\\s+/g, " ").trim()) : "";
+  const match = fragment.match(new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)<\\/" + tag + ">", "i"));
+  return match ? decodeXml(match[1].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()) : "";
 }
 async function retrieveFromPubMed(search: ReturnType<typeof buildEvidenceSearch>) {
   const terms = search.concepts.map(term => '"' + term.replace(/"/g, "") + '"[Title/Abstract]');
@@ -201,7 +201,7 @@ async function retrieveFromPubMed(search: ReturnType<typeof buildEvidenceSearch>
   const searchResponse = await fetch(searchUrl, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(20000), cache: "no-store" });
   if (!searchResponse.ok) throw new Error("PubMed search returned HTTP " + searchResponse.status);
   const searchPayload = await searchResponse.json();
-  const ids = Array.isArray(searchPayload?.esearchresult?.idlist) ? searchPayload.esearchresult.idlist.map(String).filter((id: string) => /^\\\\d+$/.test(id)) : [];
+  const ids = Array.isArray(searchPayload?.esearchresult?.idlist) ? searchPayload.esearchresult.idlist.map(String).filter((id: string) => /^\d+$/.test(id)) : [];
   const totalHits = Number(searchPayload?.esearchresult?.count ?? 0);
   if (!ids.length) return { evidence: [] as RetrievedEvidence[], totalHits, query };
   const fetchUrl = new URL("efetch.fcgi", base);
@@ -212,7 +212,7 @@ async function retrieveFromPubMed(search: ReturnType<typeof buildEvidenceSearch>
   if (!fetchResponse.ok) throw new Error("PubMed record retrieval returned HTTP " + fetchResponse.status);
   const xml = await fetchResponse.text();
   const evidence: RetrievedEvidence[] = [];
-  for (const match of xml.matchAll(/<PubmedArticle>([\\\\s\\\\S]*?)<\\\\/PubmedArticle>/gi)) {
+  for (const match of xml.matchAll(/<PubmedArticle>([\s\S]*?)<\/PubmedArticle>/gi)) {
     const article = match[1];
     const pmid = xmlText(article, "PMID");
     const title = xmlText(article, "ArticleTitle");
@@ -221,15 +221,15 @@ async function retrieveFromPubMed(search: ReturnType<typeof buildEvidenceSearch>
     const month = xmlText(article, "Month");
     const day = xmlText(article, "Day");
     const publicationDate = [year, month, day].filter(Boolean).join(" ");
-    const yearNumber = Number((year.match(/\\\\d{4}/) ?? [])[0]);
+    const yearNumber = Number((year.match(/\d{4}/) ?? [])[0]);
     if (Number.isFinite(yearNumber) && yearNumber > new Date().getUTCFullYear()) continue;
-    const authorNames = [...article.matchAll(/<Author(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/Author>/gi)].map(author => {
+    const authorNames = [...article.matchAll(/<Author(?:\s[^>]*)?>([\s\S]*?)<\/Author>/gi)].map(author => {
       const collective = xmlText(author[1], "CollectiveName");
       return collective || [xmlText(author[1], "LastName"), xmlText(author[1], "Initials")].filter(Boolean).join(" ");
     }).filter(Boolean).slice(0, 12);
-    const abstractParts = [...article.matchAll(/<AbstractText(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/AbstractText>/gi)]
-      .map(part => decodeXml(part[1].replace(/<[^>]*>/g, " ").replace(/\\\\s+/g, " ").trim())).filter(Boolean);
-    const doiMatch = article.match(/<ArticleId\\\\s+IdType=["']doi["'][^>]*>([\\\\s\\\\S]*?)<\\\\/ArticleId>/i);
+    const abstractParts = [...article.matchAll(/<AbstractText(?:\s[^>]*)?>([\s\S]*?)<\/AbstractText>/gi)]
+      .map(part => decodeXml(part[1].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim())).filter(Boolean);
+    const doiMatch = article.match(/<ArticleId\s+IdType=["']doi["'][^>]*>([\s\S]*?)<\/ArticleId>/i);
     const doi = doiMatch ? decodeXml(doiMatch[1].trim()).toLowerCase() : null;
     evidence.push({
       source: "PubMed", sourceId: "PMID:" + pmid, title, authors: authorNames.join(", "),
@@ -239,7 +239,8 @@ async function retrieveFromPubMed(search: ReturnType<typeof buildEvidenceSearch>
   }
   return { evidence, totalHits, query };
 }
-\nexport async function retrieveResearchEvidence(input: { description: string; programmeId?: string }) {
+
+export async function retrieveResearchEvidence(input: { description: string; programmeId?: string }) {
   const description = input.description?.trim();
   if (!description || description.length < 12 || description.length > 4000) return { ok: false as const, message: "Describe the scientific problem in 12–4,000 characters." };
   if (input.programmeId && !uuidPattern.test(input.programmeId)) return { ok: false as const, message: "Invalid programme identifier." };
