@@ -15,7 +15,7 @@ import {
 } from "@/app/actions/scientific-workflows";
 
 type AnyRow = Record<string, any>;
-type RetrievedEvidence = { source: "Europe PMC"; sourceId: string; title: string; authors: string; year: string; doi: string | null; pmid: string | null; abstract: string; url: string };
+type RetrievedEvidence = { source: "Europe PMC"; sourceId: string; title: string; authors: string; year: string; doi: string | null; pmid: string | null; abstract: string; url: string };\ntype EvidenceTheme = { theme: string; supportCount: number; supportingEvidence: Array<{ sourceId: string; title: string; url: string; year: string }>; direction: string; evidenceBasis: string };
 type WorkspaceData = { projects: AnyRow[]; templates: AnyRow[]; programmes: AnyRow[]; investigations: AnyRow[] };
 type DetailData = { project: AnyRow; workflows: AnyRow[]; steps: AnyRow[]; facts: AnyRow[]; events: AnyRow[] };
 
@@ -165,7 +165,7 @@ export function ResearchProjectsModule() {
   const [projectTitle, setProjectTitle] = useState("");
   const [approvedQuestion, setApprovedQuestion] = useState("");
   const [retrievedEvidence, setRetrievedEvidence] = useState<RetrievedEvidence[]>([]);
-  const [retrievalQuery, setRetrievalQuery] = useState("");
+  const [retrievalQuery, setRetrievalQuery] = useState("");\n  const [evidenceThemes, setEvidenceThemes] = useState<EvidenceTheme[]>([]);
   const [retrievalBusy, setRetrievalBusy] = useState(false);
   const [form, setForm] = useState({ title: "", objective: "", researchQuestion: "", programmeId: "", diseaseInvestigationId: "", domainKey: "other_biological" as "human_disease" | "infectious_disease" | "other_biological", populationContext: "", biologicalContext: "", genotypeScope: "" });
   const [busy, setBusy] = useState(false);
@@ -202,7 +202,7 @@ export function ResearchProjectsModule() {
     setBusy(false);
     if (!result.ok) { setNotice(result.message ?? "The operation could not be completed."); return; }
     setForm({ title: "", objective: "", researchQuestion: "", programmeId: "", diseaseInvestigationId: "", domainKey: "other_biological", populationContext: "", biologicalContext: "", genotypeScope: "" });
-    setShowProjectForm(false); setSelectedProjectId(result.project.id); setRetrievedEvidence([]); setInvestigationBrief(""); setApprovedQuestion(""); setProjectTitle("");
+    setShowProjectForm(false); setSelectedProjectId(result.project.id); setRetrievedEvidence([]); setEvidenceThemes([]); setInvestigationBrief(""); setApprovedQuestion(""); setProjectTitle("");
     setNotice("Research project created in Supabase.");
     await refreshWorkspace();
   }
@@ -284,7 +284,7 @@ export function ResearchProjectsModule() {
         setRetrievalBusy(true); setNotice("");
         const result = await retrieveResearchEvidence({ description: investigationBrief, programmeId: form.programmeId || undefined });
         setRetrievalBusy(false);
-        if (!result.ok) { setRetrievedEvidence([]); setNotice(result.message ?? "Evidence retrieval failed."); return; }
+        if (!result.ok) { setRetrievedEvidence([]); setEvidenceThemes([]); setNotice(result.message ?? "Evidence retrieval failed."); return; }
         setRetrievedEvidence(result.evidence);
         setRetrievalQuery(result.query);
         setProjectTitle(projectTitle || (investigationBrief.trim().split(/[.!?]/)[0].slice(0,100) || "Research investigation"));
@@ -298,6 +298,18 @@ export function ResearchProjectsModule() {
       {retrievedEvidence.length > 0 && <div className="workflow-panel" style={{marginTop:14}}>
         <div className="workspace-eyebrow">EVIDENCE RETRIEVAL · EUROPE PMC</div><h2>Retrieved evidence ({retrievedEvidence.length})</h2>
         <p className="workflow-muted">Query: {retrievalQuery} · Records are source material, not verified conclusions.</p>
+        <section className="workflow-panel" style={{marginTop:12}}>
+          <div className="workspace-eyebrow">PRELIMINARY EVIDENCE THEMES</div>
+          <h3>Candidate research directions</h3>
+          <p className="workflow-muted">These directions are generated from terms recurring across retrieved article titles and abstracts. Each is linked to its supporting records. Recurrence is a discovery signal only; it does not establish causation, clinical benefit, target validity or scientific consensus. Review the original sources before selecting a direction.</p>
+          {evidenceThemes.length ? evidenceThemes.map(theme=><article className="workflow-template" key={theme.theme}>
+            <div className="workflow-template-meta">Theme: {theme.theme} · appears in {theme.supportCount} retrieved records</div>
+            <h3>{theme.direction}</h3>
+            <p className="workflow-muted">{theme.evidenceBasis}</p>
+            <div className="workflow-refs"><b>Supporting records</b>{theme.supportingEvidence.map(ref=><div key={ref.sourceId}><a href={ref.url} target="_blank" rel="noreferrer">{ref.title}</a> · {ref.year || "Year not supplied"} · {ref.sourceId}</div>)}</div>
+            <button className="workspace-secondary" type="button" onClick={()=>setApprovedQuestion(theme.direction)}>Use as draft research question</button>
+          </article>) : <p className="workflow-muted">The retrieved set did not contain a recurring term across at least two records. No direction has been inferred. Broaden the search or review the articles manually.</p>}
+        </section>
         {retrievedEvidence.map((item: AnyRow,index:number)=><article className="workflow-template" key={item.sourceId ?? index}>
           <h3>{item.title}</h3><div className="workflow-template-meta">{item.authors} · {item.year || "Date not supplied"} · {item.sourceId}</div>
           {item.abstract ? <p>{item.abstract}</p> : <p className="workflow-muted">No abstract was supplied by the source record.</p>}
