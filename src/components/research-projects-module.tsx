@@ -16,7 +16,7 @@ import {
 } from "@/app/actions/scientific-workflows";
 
 type AnyRow = Record<string, any>;
-type RetrievedEvidence = { source: "Europe PMC" | "PubMed"; sourceId: string; title: string; authors: string; year: string; doi: string | null; pmid: string | null; abstract: string; url: string };
+type RetrievedEvidence = { source: "Europe PMC" | "PubMed"; sourceId: string; title: string; authors: string; year: string; doi: string | null; pmid: string | null; abstract: string; url: string; sourceRefs?: Array<{ source: "Europe PMC" | "PubMed"; sourceId: string; url: string }> };
 type EvidenceTheme = { theme: string; supportCount: number; supportingEvidence: Array<{ sourceId: string; title: string; url: string; year: string }>; direction: string; evidenceBasis: string };
 type WorkspaceData = { projects: AnyRow[]; templates: AnyRow[]; programmes: AnyRow[]; investigations: AnyRow[] };
 type DetailData = { project: AnyRow; workflows: AnyRow[]; steps: AnyRow[]; facts: AnyRow[]; events: AnyRow[] };
@@ -179,6 +179,7 @@ export function ResearchProjectsModule() {
   const [approvedQuestion, setApprovedQuestion] = useState("");
   const [retrievedEvidence, setRetrievedEvidence] = useState<RetrievedEvidence[]>([]);
   const [retrievalQuery, setRetrievalQuery] = useState("");
+  const [retrievalSources, setRetrievalSources] = useState<Array<{ provider: string; retrievedCount: number; totalHits: number; error: string }>>([]);
   const [retrievedAt, setRetrievedAt] = useState("");
   const [evidenceThemes, setEvidenceThemes] = useState<EvidenceTheme[]>([]);
   const [retrievalBusy, setRetrievalBusy] = useState(false);
@@ -322,22 +323,24 @@ export function ResearchProjectsModule() {
         setRetrievalBusy(true); setNotice("");
         const result = await retrieveResearchEvidence({ description: investigationBrief, programmeId: form.programmeId || undefined });
         setRetrievalBusy(false);
-        if (!result.ok) { setRetrievedEvidence([]); setEvidenceThemes([]); setNotice(result.message ?? "Evidence retrieval failed."); return; }
+        if (!result.ok) { setRetrievedEvidence([]); setEvidenceThemes([]); setRetrievalSources([]); setNotice(result.message ?? "Evidence retrieval failed."); return; }
         setRetrievedEvidence(result.evidence);
         setEvidenceThemes(result.evidenceThemes ?? []);
+        setRetrievalSources(result.sources ?? []);
         setRetrievalQuery(result.query);
         setRetrievedAt(result.retrievedAt);
         setProjectTitle(projectTitle || (investigationBrief.trim().split(/[.!?]/)[0].slice(0,100) || "Research investigation"));
         setApprovedQuestion("");
         setNotice(result.message || `Retrieved ${result.evidence.length} deduplicated records from ${result.source} (${result.totalHits} matching records reported). ${result.excludedFutureDateCount ? `Excluded ${result.excludedFutureDateCount} records with future publication dates. ` : ""}Review the abstracts and original sources before approval.`);
       }}>
-        <label className="wide">Research programme<select value={form.programmeId} onChange={event => {setForm({...form,programmeId:event.target.value});setRetrievedEvidence([]);setEvidenceThemes([]);}}><option value="">No programme linked</option>{workspace?.programmes.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
+        <label className="wide">Research programme<select value={form.programmeId} onChange={event => {setForm({...form,programmeId:event.target.value});setRetrievedEvidence([]);setEvidenceThemes([]);setRetrievalSources([]);}}><option value="">No programme linked</option>{workspace?.programmes.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
         <label className="wide">What do you want to investigate?<textarea required minLength={12} maxLength={4000} rows={6} value={investigationBrief} onChange={event=>{setInvestigationBrief(event.target.value);setRetrievedEvidence([]);setEvidenceThemes([]);}} placeholder="Describe the disease mechanism, biological problem, therapeutic opportunity or scientific uncertainty you want to investigate. You do not need to know the target or project title yet."/><span className="workflow-muted">{investigationBrief.length.toLocaleString()} / 4,000 characters. Your full brief is retained; the literature search uses a focused set of key concepts.</span></label>
         <div className="wide"><button className="workspace-primary" type="submit" disabled={retrievalBusy || investigationBrief.trim().length<12}><RefreshCw size={14}/>{retrievalBusy ? "Retrieving literature…" : "Retrieve literature evidence"}</button></div>
       </form>
       {retrievedEvidence.length > 0 && <div className="workflow-panel" style={{marginTop:14}}>
-        <div className="workspace-eyebrow">EVIDENCE RETRIEVAL · EUROPE PMC</div><h2>Retrieved evidence ({retrievedEvidence.length})</h2>
-        <p className="workflow-muted">Query: {retrievalQuery} · Records are source material, not verified conclusions. Retrieved at {formatDate(retrievedAt)}.</p>
+        <div className="workspace-eyebrow">EVIDENCE RETRIEVAL · {retrievalSources.filter(source => source.retrievedCount > 0).map(source => source.provider.toUpperCase()).join(" + ")}</div><h2>Retrieved evidence ({retrievedEvidence.length} unique records)</h2>
+        <p className="workflow-muted">Both Europe PMC and PubMed are searched independently. Matching articles are merged and deduplicated while their provider identifiers remain attached. Records are source material, not verified conclusions. Retrieved at {formatDate(retrievedAt)}.</p>
+        <div className="workflow-template-meta">{retrievalSources.map(source => `${source.provider}: ${source.retrievedCount} records retrieved · ${source.totalHits} matching records reported${source.error ? ` · provider issue: ${source.error}` : ""}`).join(" | ")}</div>
         <section className="workflow-panel" style={{marginTop:12}}>
           <div className="workspace-eyebrow">PRELIMINARY EVIDENCE THEMES</div>
           <h3>Recurring evidence concepts for review</h3>
@@ -351,7 +354,7 @@ export function ResearchProjectsModule() {
           </article>) : <p className="workflow-muted">The retrieved set did not contain a recurring term across at least two records. No direction has been inferred. Broaden the search or review the articles manually.</p>}
         </section>
         {retrievedEvidence.map((item: AnyRow,index:number)=><article className="workflow-template" key={item.sourceId ?? index}>
-          <h3>{item.title}</h3><div className="workflow-template-meta">{item.authors} · {item.year || "Date not supplied"} · {item.sourceId}</div>
+          <h3>{item.title}</h3><div className="workflow-template-meta">{item.authors} · {item.year || "Date not supplied"} · {(item.sourceRefs?.length ? item.sourceRefs.map(ref => `${ref.source} (${ref.sourceId})`).join(" · ") : `${item.source} (${item.sourceId})`)}</div>
           {item.abstract ? <p>{item.abstract}</p> : <p className="workflow-muted">No abstract was supplied by the source record.</p>}
           <a href={item.url} target="_blank" rel="noreferrer">Open original record</a>
         </article>)}
