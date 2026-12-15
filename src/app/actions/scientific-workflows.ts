@@ -236,6 +236,7 @@ async function retrieveFromPubMed(search: ReturnType<typeof buildEvidenceSearch>
       source: "PubMed", sourceId: "PMID:" + pmid, title, authors: authorNames.join(", "),
       year: publicationDate, doi, pmid, abstract: abstractParts.join(" ").slice(0, 5000),
       url: "https://pubmed.ncbi.nlm.nih.gov/" + encodeURIComponent(pmid) + "/",
+      sourceRefs: [{ source: "PubMed", sourceId: "PMID:" + pmid, url: "https://pubmed.ncbi.nlm.nih.gov/" + encodeURIComponent(pmid) + "/" }],
     });
   }
   return { evidence, totalHits, query };
@@ -311,11 +312,11 @@ export async function retrieveResearchEvidence(input: { description: string; pro
 
     const allRecords = [...europePmcEvidence, ...pubmedResult.evidence];
     const merged = new Map<string, RetrievedEvidence>();
-    const normalizeTitle = (value: string) => value.toLowerCase().normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+    const normalizeTitle = (value: string) => value.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, " ").trim();
     for (const record of allRecords) {
       const key = record.doi ? "doi:" + record.doi.toLowerCase()
         : record.pmid ? "pmid:" + record.pmid
-        : "title:" + normalizeTitle(record.title) + ":" + String(record.year).match(/\\d{4}/)?.[0];
+        : "title:" + normalizeTitle(record.title) + ":" + String(record.year).match(/\d{4}/)?.[0];
       const existing = merged.get(key);
       if (!existing) {
         merged.set(key, { ...record, sourceRefs: record.sourceRefs?.length ? record.sourceRefs : [{ source: record.source, sourceId: record.sourceId, url: record.url }] });
