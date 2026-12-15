@@ -186,6 +186,27 @@ function xmlText(fragment: string, tag: string) {
   const match = fragment.match(new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)<\\/" + tag + ">", "i"));
   return match ? decodeXml(match[1].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()) : "";
 }
+async function fetchLiteratureWithRetry(url: URL, headers: Record<string, string>, timeoutMs: number) {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(url, { headers, signal: AbortSignal.timeout(timeoutMs), cache: "no-store" });
+      if (response.ok || attempt === 1 || ![429, 500, 502, 503, 504].includes(response.status)) return response;
+      const retryHeader = response.headers.get("retry-after");
+      const retrySeconds = retryHeader ? Number(retryHeader) : NaN;
+      const retryDate = retryHeader && !Number.isFinite(retrySeconds) ? Date.parse(retryHeader) : NaN;
+      const waitMs = Number.isFinite(retrySeconds) ? retrySeconds * 1000 : Number.isFinite(retryDate) ? retryDate - Date.now() : 800;
+      await new Promise(resolve => setTimeout(resolve, Math.min(1500, Math.max(350, waitMs))));
+    } catch (error) {
+      lastError = error;
+      if (attempt === 1) throw error;
+      await new Promise(resolve => setTimeout(resolve, 400));
+    }
+  }
+  if (lastError instanceof Error) throw lastError;
+  throw new Error("Literature provider request failed after retry.");
+}
+
 async function retrieveFromPubMed(search: ReturnType<typeof buildEvidenceSearch>) {
   const terms = search.concepts.map(term => '"' + term.replace(/"/g, "") + '"[Title/Abstract]');
   const conceptQuery = terms.join(" OR ");
@@ -201,7 +222,12 @@ async function retrieveFromPubMed(search: ReturnType<typeof buildEvidenceSearch>
   if (!queries.length) return { evidence: [] as RetrievedEvidence[], totalHits: 0, query: "", passCount: 0, failedPassCount: 0, error: "" };
 
   const base = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/";
-  const settled = await Promise.all(queries.map(async query => {
+  // Prefer the broad concept query. Only run the condition-only fallback when
+  // the first pass returns no IDs; parallel E-utilities bursts trigger HTTP 429.
+  const preferredQuery = conceptQuery ? "(" + conceptQuery + ")" : conditionQuery;
+  const fallbackQuery = conditionQuery && conditionQuery !== preferredQuery ? conditionQuery : "";
+  const settled: Array<{ ids: string[]; totalHits: number; error: string }> = [];
+  for (const query of [preferredQuery, fallbackQuery].filter(Boolean)) {
     try {
       const searchUrl = new URL("esearch.fcgi", base);
       searchUrl.searchParams.set("db", "pubmed");
@@ -209,26 +235,28 @@ async function retrieveFromPubMed(search: ReturnType<typeof buildEvidenceSearch>
       searchUrl.searchParams.set("retmode", "json");
       searchUrl.searchParams.set("retmax", "50");
       searchUrl.searchParams.set("sort", "relevance");
-      const response = await fetch(searchUrl, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(9000), cache: "no-store" });
+      const response = await fetchLiteratureWithRetry(searchUrl, { Accept: "application/json" }, 7000);
       if (!response.ok) throw new Error("PubMed search returned HTTP " + response.status);
       const payload = await response.json();
       const ids = Array.isArray(payload?.esearchresult?.idlist)
-        ? payload.esearchresult.idlist.map(String).filter((id: string) => /^\d+$/.test(id))
+        ? payload.esearchresult.idlist.map(String).filter((id: string) => /^\\d+$/.test(id))
         : [];
-      return { ids, totalHits: Number(payload?.esearchresult?.count ?? 0), error: "" };
+      settled.push({ ids, totalHits: Number(payload?.esearchresult?.count ?? 0), error: "" });
+      if (ids.length) break;
     } catch (error) {
-      return { ids: [] as string[], totalHits: 0, error: error instanceof Error ? error.message : "PubMed search failed" };
+      settled.push({ ids: [], totalHits: 0, error: error instanceof Error ? error.message : "PubMed search failed" });
     }
-  }));
+    await new Promise(resolve => setTimeout(resolve, 400));
+  }
 
   const ids = [...new Set(settled.flatMap(result => result.ids))].slice(0, 100);
   const totalHits = Math.max(0, ...settled.map(result => result.totalHits));
   if (!ids.length) {
     const errors = settled.map(result => result.error).filter(Boolean);
     return {
-      evidence: [] as RetrievedEvidence[], totalHits, query: queries[0],
+      evidence: [] as RetrievedEvidence[], totalHits, query: preferredQuery,
       passCount: settled.length - errors.length, failedPassCount: errors.length,
-      error: errors.length === settled.length ? errors.join("; ") : "",
+      error: errors.length ? errors.join("; ") : "",
     };
   }
 
@@ -238,7 +266,7 @@ async function retrieveFromPubMed(search: ReturnType<typeof buildEvidenceSearch>
     fetchUrl.searchParams.set("db", "pubmed");
     fetchUrl.searchParams.set("id", ids.join(","));
     fetchUrl.searchParams.set("retmode", "xml");
-    const fetchResponse = await fetch(fetchUrl, { headers: { Accept: "application/xml,text/xml" }, signal: AbortSignal.timeout(12000), cache: "no-store" });
+    const fetchResponse = await fetchLiteratureWithRetry(fetchUrl, { Accept: "application/xml,text/xml" }, 9000);
     if (!fetchResponse.ok) throw new Error("PubMed record retrieval returned HTTP " + fetchResponse.status);
     xml = await fetchResponse.text();
   } catch (error) {
@@ -303,20 +331,28 @@ export async function retrieveResearchEvidence(input: { description: string; pro
     // queried concurrently so a small result set from one never suppresses
     // useful records from the other.
     const [settledPayloads, pubmedResult] = await Promise.all([
-      Promise.all(search.queries.map(async query => {
-        try {
-          const url = new URL("https://www.ebi.ac.uk/europepmc/webservices/rest/search");
-          url.searchParams.set("query", query);
-          url.searchParams.set("format", "json");
-          url.searchParams.set("pageSize", "50");
-          url.searchParams.set("resultType", "core");
-          const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(9000), cache: "no-store" });
-          if (!response.ok) return { query, payload: null, error: "HTTP " + response.status };
-          return { query, payload: await response.json(), error: null };
-        } catch (error) {
-          return { query, payload: null, error: error instanceof Error ? error.message : "Request failed" };
+      (async () => {
+        const passes: Array<{ query: string; payload: any | null; error: string | null }> = [];
+        // Pace a maximum of two complementary passes instead of firing three
+        // simultaneous requests at the same provider. This reduces 429s and
+        // keeps the full operation inside the serverless request budget.
+        for (const query of search.queries.slice(0, 2)) {
+          try {
+            const url = new URL("https://www.ebi.ac.uk/europepmc/webservices/rest/search");
+            url.searchParams.set("query", query);
+            url.searchParams.set("format", "json");
+            url.searchParams.set("pageSize", "50");
+            url.searchParams.set("resultType", "core");
+            const response = await fetchLiteratureWithRetry(url, { Accept: "application/json" }, 7000);
+            if (!response.ok) passes.push({ query, payload: null, error: "HTTP " + response.status });
+            else passes.push({ query, payload: await response.json(), error: null });
+          } catch (error) {
+            passes.push({ query, payload: null, error: error instanceof Error ? error.message : "Request failed" });
+          }
+          if (passes.length < Math.min(2, search.queries.length)) await new Promise(resolve => setTimeout(resolve, 350));
         }
-      })),
+        return passes;
+      })(),
       (async () => {
         try {
           const result = await retrieveFromPubMed(search);
