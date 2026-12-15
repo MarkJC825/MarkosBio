@@ -103,6 +103,81 @@ export async function getProjectWorkflowDetails(projectId: string) {
   return { ok: true as const, project, workflows: instances, steps: steps.data ?? [], facts: facts.data ?? [], events: events.data ?? [] };
 }
 
+
+export type RetrievedEvidence = {
+  source: "Europe PMC";
+  sourceId: string;
+  title: string;
+  authors: string;
+  year: string;
+  doi: string | null;
+  pmid: string | null;
+  abstract: string;
+  url: string;
+};
+
+export async function retrieveResearchEvidence(input: { description: string; programmeId?: string }) {
+  const description = input.description?.trim();
+  if (!description || description.length < 12 || description.length > 2000) {
+    return { ok: false as const, message: "Describe the scientific problem in 12–2,000 characters." };
+  }
+  if (input.programmeId && !uuidPattern.test(input.programmeId)) {
+    return { ok: false as const, message: "Invalid programme identifier." };
+  }
+  const c = await getContext();
+  if ("error" in c) return { ok: false as const, message: c.error };
+  const db = c.supabase as any;
+  let programmeName = "";
+  if (input.programmeId) {
+    const { data, error } = await db.from("programmes").select("id,name")
+      .eq("id", input.programmeId).eq("organisation_id", c.organisationId).maybeSingle();
+    if (error || !data) return { ok: false as const, message: "The selected programme could not be verified in this workspace." };
+    programmeName = data.name;
+  }
+
+  const safeTerms = description.replace(/[{}\\[\\]^~:*?"'!()+\\-]/g, " ").replace(/\\s+/g, " ").trim();
+  const queryText = [programmeName, safeTerms].filter(Boolean).join(" ");
+  const url = new URL("https://www.ebi.ac.uk/europepmc/webservices/rest/search");
+  url.searchParams.set("query", `TITLE_ABS:(${queryText})`);
+  url.searchParams.set("format", "json");
+  url.searchParams.set("pageSize", "15");
+  url.searchParams.set("resultType", "core");
+  try {
+    const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(20000), cache: "no-store" });
+    if (!response.ok) return { ok: false as const, message: `Europe PMC evidence retrieval returned HTTP ${response.status}. No project was created.` };
+    const payload = await response.json();
+    const results = Array.isArray(payload?.resultList?.result) ? payload.resultList.result : [];
+    const evidence: RetrievedEvidence[] = results.map((item: any) => {
+      const sourceId = String(item.id ?? "");
+      const source = String(item.source ?? "MED");
+      const pmid = item.pmid ? String(item.pmid) : null;
+      const doi = item.doi ? String(item.doi) : null;
+      return {
+        source: "Europe PMC",
+        sourceId: `${source}:${sourceId}`,
+        title: String(item.title ?? "Untitled record"),
+        authors: String(item.authorString ?? ""),
+        year: String(item.firstPublicationDate ?? item.pubYear ?? ""),
+        doi,
+        pmid,
+        abstract: String(item.abstractText ?? "").replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim().slice(0, 1800),
+        url: doi ? `https://doi.org/${encodeURIComponent(doi)}` : pmid ? `https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(pmid)}/` : `https://europepmc.org/article/${encodeURIComponent(source)}/${encodeURIComponent(sourceId)}`,
+      };
+    }).filter((item: RetrievedEvidence) => item.title && item.sourceId);
+    return {
+      ok: true as const,
+      query: queryText,
+      retrievedAt: new Date().toISOString(),
+      source: "Europe PMC",
+      totalHits: Number(payload?.hitCount ?? evidence.length),
+      evidence,
+      message: evidence.length ? "" : "No matching records were returned. Broaden or rephrase the research description; no project was created.",
+    };
+  } catch (error) {
+    return { ok: false as const, message: error instanceof Error && error.name === "TimeoutError" ? "Europe PMC retrieval timed out. No project was created." : "Europe PMC could not be reached. No project was created." };
+  }
+}
+
 export async function createResearchProject(input: ProjectInput) {
   if (!input.title?.trim() || input.title.trim().length < 2 || input.title.trim().length > 240) {
     return { ok: false as const, message: "Project title must contain 2–240 characters." };
@@ -129,7 +204,7 @@ export async function createResearchProject(input: ProjectInput) {
       research_domain: input.domainKey || "other_biological",
       population_context: input.populationContext?.trim() || null,
       biological_context: input.biologicalContext?.trim() || null,
-      genotype_scope: input.genotypeScope?.trim() || null,
+      genotype_scope: input.genotypeScope?.trim() || null,\n      evidence_sources: Array.isArray(input.evidenceRefs) ? input.evidenceRefs.slice(0, 30) : [],\n      evidence_retrieved_at: Array.isArray(input.evidenceRefs) && input.evidenceRefs.length ? new Date().toISOString() : null,
     },
   }).select("*").single();
   if (error) return { ok: false as const, message: "Could not create the research project. Check your organisation role and linked records." };
