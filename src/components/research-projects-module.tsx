@@ -179,7 +179,7 @@ export function ResearchProjectsModule() {
   const [approvedQuestion, setApprovedQuestion] = useState("");
   const [retrievedEvidence, setRetrievedEvidence] = useState<RetrievedEvidence[]>([]);
   const [retrievalQuery, setRetrievalQuery] = useState("");
-  const [retrievalSources, setRetrievalSources] = useState<Array<{ provider: string; retrievedCount: number; totalHits: number; error: string }>>([]);
+  const [retrievalSources, setRetrievalSources] = useState<Array<{ provider: string; retrievedCount: number; totalHits: number; passCount?: number; failedPassCount?: number; error: string }>>([]);
   const [retrievedAt, setRetrievedAt] = useState("");
   const [evidenceThemes, setEvidenceThemes] = useState<EvidenceTheme[]>([]);
   const [retrievalBusy, setRetrievalBusy] = useState(false);
@@ -340,7 +340,7 @@ export function ResearchProjectsModule() {
       {retrievedEvidence.length > 0 && <div className="workflow-panel" style={{marginTop:14}}>
         <div className="workspace-eyebrow">EVIDENCE RETRIEVAL · {retrievalSources.filter(source => source.retrievedCount > 0).map(source => source.provider.toUpperCase()).join(" + ")}</div><h2>Retrieved evidence ({retrievedEvidence.length} unique records)</h2>
         <p className="workflow-muted">Both Europe PMC and PubMed are searched independently. Matching articles are merged and deduplicated while their provider identifiers remain attached. Records are source material, not verified conclusions. Retrieved at {formatDate(retrievedAt)}.</p>
-        <div className="workflow-template-meta">{retrievalSources.map(source => `${source.provider}: ${source.retrievedCount} records retrieved · ${source.totalHits} matching records reported${source.error ? ` · provider issue: ${source.error}` : ""}`).join(" | ")}</div>
+        <div className="workflow-template-meta">{retrievalSources.map(source => `${source.provider}: ${source.retrievedCount} unique linked records · ${source.totalHits} matching records reported${source.passCount !== undefined ? ` · ${source.passCount} search passes completed` : ""}${source.failedPassCount ? ` · ${source.failedPassCount} search passes failed` : ""}${source.error ? ` · provider issue: ${source.error}` : ""}`).join(" | ")}</div>
         <section className="workflow-panel" style={{marginTop:12}}>
           <div className="workspace-eyebrow">PRELIMINARY EVIDENCE THEMES</div>
           <h3>Recurring evidence concepts for review</h3>
