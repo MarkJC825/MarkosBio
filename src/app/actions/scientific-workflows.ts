@@ -317,8 +317,8 @@ export async function retrieveResearchEvidence(input: { description: string; pro
         abstract: String(item.abstractText ?? "").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,5000),
         url: doi ? "https://doi.org/" + encodeURIComponent(doi) : pmid ? "https://pubmed.ncbi.nlm.nih.gov/" + encodeURIComponent(pmid) + "/" : "https://europepmc.org/article/" + encodeURIComponent(source) + "/" + encodeURIComponent(sourceId),
       };
-    }).filter((item: RetrievedEvidence | null): item is RetrievedEvidence => item !== null);
-    const evidence = primaryEvidence.length ? primaryEvidence : fallbackEvidence;
+    }).filter(Boolean) as RetrievedEvidence[];
+    const evidence: RetrievedEvidence[] = primaryEvidence.length ? primaryEvidence : fallbackEvidence;
     const evidenceThemes = buildEvidenceThemes(evidence);
     return {
       ok: true as const, query: search.query, searchQueries: search.queries, searchConcepts: search.concepts, conditionPhrase: search.conditionPhrase,
