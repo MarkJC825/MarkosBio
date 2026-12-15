@@ -157,6 +157,16 @@ function StepCard({ step, onChanged }: { step: AnyRow; onChanged: () => Promise<
   </article>;
 }
 
+function rankWorkflowTemplates(templates: AnyRow[], researchText: string) {
+  const stop = new Set(["about","after","again","also","among","and","are","based","been","before","between","both","but","can","could","does","during","each","for","from","have","into","its","may","more","most","not","only","other","our","over","same","should","some","such","than","that","the","their","them","then","there","these","this","those","through","under","using","with","within","without","your"]);
+  const terms = new Set(researchText.toLowerCase().match(/[a-z][a-z0-9-]{3,}/g)?.filter(term => !stop.has(term)) ?? []);
+  return templates.map(template => {
+    const description = (String(template.title ?? "") + " " + String(template.objective ?? "") + " " + String(template.description ?? "")).toLowerCase();
+    const matchedTerms = [...terms].filter(term => description.includes(term));
+    return { ...template, matchedTerms, relevance: matchedTerms.length };
+  }).sort((a,b) => b.relevance-a.relevance || String(a.title).localeCompare(String(b.title)));
+}
+
 export function ResearchProjectsModule() {
   const { activeProgrammeId } = useActiveWorkspace();
   const [workspace, setWorkspace] = useState<WorkspaceData | null>(null);
@@ -207,10 +217,15 @@ export function ResearchProjectsModule() {
     const result = await createResearchProject({ ...form, title: projectTitle, objective: investigationBrief, researchQuestion: approvedQuestion, evidenceRefs: retrievedEvidence, evidenceRetrievedAt: retrievedAt });
     setBusy(false);
     if (!result.ok) { setNotice(result.message ?? "The operation could not be completed."); return; }
+    const workflowRecommendations = rankWorkflowTemplates(workspace?.templates ?? [], approvedQuestion + " " + investigationBrief).filter(template => template.relevance > 0).slice(0, 2);
+    const workflowStarts = await Promise.all(workflowRecommendations.map(template => startScientificWorkflow(result.project.id, template.id)));
+    const startedWorkflows = workflowStarts.filter((item): item is Extract<typeof item, { ok: true }> => item.ok);
     setForm({ title: "", objective: "", researchQuestion: "", programmeId: activeProgrammeId, diseaseInvestigationId: "", domainKey: "other_biological", populationContext: "", biologicalContext: "", genotypeScope: "" });
     setShowProjectForm(false); setSelectedProjectId(result.project.id); setRetrievedEvidence([]); setEvidenceThemes([]); setRetrievedAt(""); setInvestigationBrief(""); setApprovedQuestion(""); setProjectTitle("");
-    setNotice("Research project created in Supabase.");
+    setSelectedWorkflowId(startedWorkflows[0]?.workflowInstanceId ?? "");
+    setNotice(`Research project created with source provenance. Automatically initialized ${startedWorkflows.length} relevant Level 3 workflow(s) from published templates.`);
     await refreshWorkspace();
+    await refreshDetails(result.project.id);
   }
 
   async function startWorkflow(templateId: string) {
@@ -226,15 +241,10 @@ export function ResearchProjectsModule() {
 
   const visibleProjects = workspace?.projects.filter(project => project.status !== "archived") ?? [];
   const selectedProject = visibleProjects.find(project => project.id === selectedProjectId);
-  const recommendedTemplates = useMemo(() => {
-    const stop = new Set(["about","after","again","also","among","and","are","based","been","before","between","both","but","can","could","does","during","each","for","from","have","into","its","may","more","most","not","only","other","our","over","same","should","some","such","than","that","the","their","them","then","there","these","this","those","through","under","using","with","within","without","your"]);
-    const terms = new Set((String(selectedProject?.objective ?? "") + " " + String(selectedProject?.research_question ?? "")).toLowerCase().match(/[a-z][a-z0-9-]{3,}/g)?.filter(term => !stop.has(term)) ?? []);
-    return (workspace?.templates ?? []).map(template => {
-      const description = (String(template.title ?? "") + " " + String(template.objective ?? "") + " " + String(template.description ?? "")).toLowerCase();
-      const matchedTerms = [...terms].filter(term => description.includes(term));
-      return { ...template, matchedTerms, relevance: matchedTerms.length };
-    }).sort((a,b) => b.relevance-a.relevance || String(a.title).localeCompare(String(b.title)));
-  }, [workspace?.templates, selectedProject?.objective, selectedProject?.research_question]);
+  const recommendedTemplates = useMemo(
+    () => rankWorkflowTemplates(workspace?.templates ?? [], String(selectedProject?.objective ?? "") + " " + String(selectedProject?.research_question ?? "")),
+    [workspace?.templates, selectedProject?.objective, selectedProject?.research_question]
+  );
   const activeWorkflow = details?.workflows.find(workflow => workflow.id === selectedWorkflowId);
   const workflowSteps = details?.steps.filter(step => step.workflow_instance_id === selectedWorkflowId) ?? [];
   const workflowFacts = details?.facts.filter(fact => fact.workflow_instance_id === selectedWorkflowId) ?? [];
