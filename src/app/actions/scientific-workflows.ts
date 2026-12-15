@@ -139,16 +139,16 @@ export async function retrieveResearchEvidence(input: { description: string; pro
   // discovery query so a long narrative does not become an over-restrictive AND search.
   const stopWords = new Set("about above after again against all also among and any are been before between both but can could did does during each few for from further had has have having how into its itself may more most not only other our out over same should some such than that the their them then there these they this those through under until very was were what when where which while who will with within without would your study studies research disease diseases patient patients human humans using use based results result methods method objective analysis evidence investigate investigate the role".split(" "));
   const queryTerms = [...new Set((description.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}-]{2,}/gu) ?? [])
-    .filter(term => !stopWords.has(term) && !/^\d+$/.test(term)))].slice(0, 24);
+    .filter(term => !stopWords.has(term) && !/^\d+$/.test(term)))].slice(0, 16);
   if (queryTerms.length < 2) return { ok: false as const, message: "Add a little more scientific detail so the literature search has at least two meaningful concepts." };
   const queryText = queryTerms.map(term => `TITLE_ABS:${term}`).join(" OR ");
   const url = new URL("https://www.ebi.ac.uk/europepmc/webservices/rest/search");
   url.searchParams.set("query", `(${queryText})`);
   url.searchParams.set("format", "json");
-  url.searchParams.set("pageSize", "15");
+  url.searchParams.set("pageSize", "10");
   url.searchParams.set("resultType", "core");
   try {
-    const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(20000), cache: "no-store" });
+    const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(45000), cache: "no-store" });
     if (!response.ok) return { ok: false as const, message: `Europe PMC evidence retrieval returned HTTP ${response.status}. No project was created.` };
     const payload = await response.json();
     const results = Array.isArray(payload?.resultList?.result) ? payload.resultList.result : [];
@@ -209,7 +209,7 @@ export async function retrieveResearchEvidence(input: { description: string; pro
       message: evidence.length ? "" : "No matching records were returned. Broaden or rephrase the research description; no project was created.",
     };
   } catch (error) {
-    return { ok: false as const, message: error instanceof Error && error.name === "TimeoutError" ? "Europe PMC retrieval timed out. No project was created." : "Europe PMC could not be reached. No project was created." };
+    return { ok: false as const, message: error instanceof Error && error.name === "TimeoutError" ? "Europe PMC did not respond within 45 seconds. No project was created. Please retry; your research brief has been retained." : "Europe PMC could not be reached. No project was created." };
   }
 }
 
