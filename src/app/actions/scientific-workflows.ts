@@ -209,7 +209,7 @@ async function retrieveFromPubMed(search: ReturnType<typeof buildEvidenceSearch>
       searchUrl.searchParams.set("retmode", "json");
       searchUrl.searchParams.set("retmax", "50");
       searchUrl.searchParams.set("sort", "relevance");
-      const response = await fetch(searchUrl, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(15000), cache: "no-store" });
+      const response = await fetch(searchUrl, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(9000), cache: "no-store" });
       if (!response.ok) throw new Error("PubMed search returned HTTP " + response.status);
       const payload = await response.json();
       const ids = Array.isArray(payload?.esearchresult?.idlist)
@@ -238,14 +238,14 @@ async function retrieveFromPubMed(search: ReturnType<typeof buildEvidenceSearch>
     fetchUrl.searchParams.set("db", "pubmed");
     fetchUrl.searchParams.set("id", ids.join(","));
     fetchUrl.searchParams.set("retmode", "xml");
-    const fetchResponse = await fetch(fetchUrl, { headers: { Accept: "application/xml,text/xml" }, signal: AbortSignal.timeout(20000), cache: "no-store" });
+    const fetchResponse = await fetch(fetchUrl, { headers: { Accept: "application/xml,text/xml" }, signal: AbortSignal.timeout(12000), cache: "no-store" });
     if (!fetchResponse.ok) throw new Error("PubMed record retrieval returned HTTP " + fetchResponse.status);
     xml = await fetchResponse.text();
   } catch (error) {
     return {
       evidence: [] as RetrievedEvidence[], totalHits, query: queries[0],
       passCount: settled.filter(result => !result.error).length,
-      failedPassCount: settled.filter(result => result.error).length,
+      failedPassCount: settled.filter(result => result.error).length + 1,
       error: error instanceof Error ? error.message : "PubMed record retrieval failed",
     };
   }
@@ -310,7 +310,7 @@ export async function retrieveResearchEvidence(input: { description: string; pro
           url.searchParams.set("format", "json");
           url.searchParams.set("pageSize", "50");
           url.searchParams.set("resultType", "core");
-          const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(15000), cache: "no-store" });
+          const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(9000), cache: "no-store" });
           if (!response.ok) return { query, payload: null, error: "HTTP " + response.status };
           return { query, payload: await response.json(), error: null };
         } catch (error) {
@@ -320,7 +320,7 @@ export async function retrieveResearchEvidence(input: { description: string; pro
       (async () => {
         try {
           const result = await retrieveFromPubMed(search);
-          return { ...result, error: "" };
+          return result;
         } catch (error) {
           return { evidence: [] as RetrievedEvidence[], totalHits: 0, query: "", passCount: 0, failedPassCount: 0, error: error instanceof Error ? error.message : "PubMed request failed" };
         }
