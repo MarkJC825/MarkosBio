@@ -322,7 +322,7 @@ export async function retrieveResearchEvidence(input: { description: string; pro
           const result = await retrieveFromPubMed(search);
           return { ...result, error: "" };
         } catch (error) {
-          return { evidence: [] as RetrievedEvidence[], totalHits: 0, query: "", error: error instanceof Error ? error.message : "PubMed request failed" };
+          return { evidence: [] as RetrievedEvidence[], totalHits: 0, query: "", passCount: 0, failedPassCount: 0, error: error instanceof Error ? error.message : "PubMed request failed" };
         }
       })(),
     ]);
