@@ -190,7 +190,8 @@ export function ResearchProjectsModule() {
 
   async function createProject(event: FormEvent) {
     event.preventDefault(); setBusy(true); setNotice("");
-    if (!retrievedEvidence.length || approvedQuestion.trim().length < 10 || !projectTitle.trim()) { setNotice("Retrieve evidence and review a research question and project title before approval."); setBusy(false); return; }\n    const result = await createResearchProject({ ...form, title: projectTitle, objective: investigationBrief, researchQuestion: approvedQuestion, evidenceRefs: retrievedEvidence });
+    if (!retrievedEvidence.length || approvedQuestion.trim().length < 10 || !projectTitle.trim()) { setNotice("Retrieve evidence and review a research question and project title before approval."); setBusy(false); return; }
+    const result = await createResearchProject({ ...form, title: projectTitle, objective: investigationBrief, researchQuestion: approvedQuestion, evidenceRefs: retrievedEvidence });
     setBusy(false);
     if (!result.ok) { setNotice(result.message ?? "The operation could not be completed."); return; }
     setForm({ title: "", objective: "", researchQuestion: "", programmeId: "", diseaseInvestigationId: "", domainKey: "other_biological", populationContext: "", biologicalContext: "", genotypeScope: "" });
