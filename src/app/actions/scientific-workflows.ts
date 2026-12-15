@@ -107,7 +107,7 @@ export async function getProjectWorkflowDetails(projectId: string) {
 
 
 export type RetrievedEvidence = {
-  source: "Europe PMC";
+  source: "Europe PMC" | "PubMed";
   sourceId: string;
   title: string;
   authors: string;
@@ -174,7 +174,72 @@ function buildEvidenceThemes(evidence: RetrievedEvidence[]) {
   }).sort((a,b) => b.supportCount-a.supportCount || b.theme.split(" ").length-a.theme.split(" ").length || a.theme.localeCompare(b.theme)).slice(0, 6);
 }
 
-export async function retrieveResearchEvidence(input: { description: string; programmeId?: string }) {
+
+function decodeXml(value: string) {
+  return value.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+    .replace(/&#(\\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)));
+}
+function xmlText(fragment: string, tag: string) {
+  const match = fragment.match(new RegExp("<" + tag + "(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/" + tag + ">", "i"));
+  return match ? decodeXml(match[1].replace(/<[^>]*>/g, " ").replace(/\\\\s+/g, " ").trim()) : "";
+}
+async function retrieveFromPubMed(search: ReturnType<typeof buildEvidenceSearch>) {
+  const terms = search.concepts.map(term => '"' + term.replace(/"/g, "") + '"[Title/Abstract]');
+  const conceptQuery = terms.join(" OR ");
+  const conditionQuery = search.conditionPhrase ? '"' + search.conditionPhrase.replace(/"/g, "") + '"[Title/Abstract]' : "";
+  const query = conditionQuery && conceptQuery ? conditionQuery + " AND (" + conceptQuery + ")" : conceptQuery || conditionQuery;
+  if (!query) return { evidence: [] as RetrievedEvidence[], totalHits: 0, query };
+  const base = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/";
+  const searchUrl = new URL("esearch.fcgi", base);
+  searchUrl.searchParams.set("db", "pubmed");
+  searchUrl.searchParams.set("term", query);
+  searchUrl.searchParams.set("retmode", "json");
+  searchUrl.searchParams.set("retmax", "50");
+  searchUrl.searchParams.set("sort", "relevance");
+  const searchResponse = await fetch(searchUrl, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(20000), cache: "no-store" });
+  if (!searchResponse.ok) throw new Error("PubMed search returned HTTP " + searchResponse.status);
+  const searchPayload = await searchResponse.json();
+  const ids = Array.isArray(searchPayload?.esearchresult?.idlist) ? searchPayload.esearchresult.idlist.map(String).filter((id: string) => /^\\\\d+$/.test(id)) : [];
+  const totalHits = Number(searchPayload?.esearchresult?.count ?? 0);
+  if (!ids.length) return { evidence: [] as RetrievedEvidence[], totalHits, query };
+  const fetchUrl = new URL("efetch.fcgi", base);
+  fetchUrl.searchParams.set("db", "pubmed");
+  fetchUrl.searchParams.set("id", ids.join(","));
+  fetchUrl.searchParams.set("retmode", "xml");
+  const fetchResponse = await fetch(fetchUrl, { headers: { Accept: "application/xml,text/xml" }, signal: AbortSignal.timeout(20000), cache: "no-store" });
+  if (!fetchResponse.ok) throw new Error("PubMed record retrieval returned HTTP " + fetchResponse.status);
+  const xml = await fetchResponse.text();
+  const evidence: RetrievedEvidence[] = [];
+  for (const match of xml.matchAll(/<PubmedArticle>([\\\\s\\\\S]*?)<\\\\/PubmedArticle>/gi)) {
+    const article = match[1];
+    const pmid = xmlText(article, "PMID");
+    const title = xmlText(article, "ArticleTitle");
+    if (!pmid || !title) continue;
+    const year = xmlText(article, "Year") || xmlText(article, "MedlineDate");
+    const month = xmlText(article, "Month");
+    const day = xmlText(article, "Day");
+    const publicationDate = [year, month, day].filter(Boolean).join(" ");
+    const yearNumber = Number((year.match(/\\\\d{4}/) ?? [])[0]);
+    if (Number.isFinite(yearNumber) && yearNumber > new Date().getUTCFullYear()) continue;
+    const authorNames = [...article.matchAll(/<Author(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/Author>/gi)].map(author => {
+      const collective = xmlText(author[1], "CollectiveName");
+      return collective || [xmlText(author[1], "LastName"), xmlText(author[1], "Initials")].filter(Boolean).join(" ");
+    }).filter(Boolean).slice(0, 12);
+    const abstractParts = [...article.matchAll(/<AbstractText(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)<\\\\/AbstractText>/gi)]
+      .map(part => decodeXml(part[1].replace(/<[^>]*>/g, " ").replace(/\\\\s+/g, " ").trim())).filter(Boolean);
+    const doiMatch = article.match(/<ArticleId\\\\s+IdType=["']doi["'][^>]*>([\\\\s\\\\S]*?)<\\\\/ArticleId>/i);
+    const doi = doiMatch ? decodeXml(doiMatch[1].trim()).toLowerCase() : null;
+    evidence.push({
+      source: "PubMed", sourceId: "PMID:" + pmid, title, authors: authorNames.join(", "),
+      year: publicationDate, doi, pmid, abstract: abstractParts.join(" ").slice(0, 5000),
+      url: "https://pubmed.ncbi.nlm.nih.gov/" + encodeURIComponent(pmid) + "/",
+    });
+  }
+  return { evidence, totalHits, query };
+}
+\nexport async function retrieveResearchEvidence(input: { description: string; programmeId?: string }) {
   const description = input.description?.trim();
   if (!description || description.length < 12 || description.length > 4000) return { ok: false as const, message: "Describe the scientific problem in 12–4,000 characters." };
   if (input.programmeId && !uuidPattern.test(input.programmeId)) return { ok: false as const, message: "Invalid programme identifier." };
@@ -205,17 +270,32 @@ export async function retrieveResearchEvidence(input: { description: string; pro
       }
     }));
     const payloads = settledPayloads.filter((item): item is { query: string; payload: any; error: null } => item.payload !== null);
-    if (!payloads.length) {
-      return { ok: false as const, message: "Europe PMC did not return a response to any search pass within 15 seconds. Your brief is retained; no project was created. Please try again shortly." };
-    }
     const rawResults = payloads.flatMap(({ query, payload }) => {
       const results = Array.isArray(payload?.resultList?.result) ? payload.resultList.result : [];
       return results.map((item: any) => ({ item, matchedQuery: query }));
     });
+    let fallbackEvidence: RetrievedEvidence[] = [];
+    let fallbackHits = 0;
+    let fallbackQuery = "";
+    let fallbackError = "";
+    if (!rawResults.length) {
+      try {
+        const fallback = await retrieveFromPubMed(search);
+        fallbackEvidence = fallback.evidence;
+        fallbackHits = fallback.totalHits;
+        fallbackQuery = fallback.query;
+      } catch (error) {
+        fallbackError = error instanceof Error ? error.message : "PubMed request failed";
+      }
+    }
+    if (!rawResults.length && !fallbackEvidence.length) {
+      const primaryFailure = settledPayloads.map(item => item.error).filter(Boolean).join("; ");
+      return { ok: false as const, message: "No records were retrieved from Europe PMC or PubMed. Europe PMC: " + (primaryFailure || "no matching records") + ". PubMed: " + (fallbackError || "no matching records") + ". Your brief is retained; no project was created. Retry later or refine the search." };
+    }
     const now = Date.now();
     const seen = new Set<string>();
     const excludedFutureDates: string[] = [];
-    const evidence: RetrievedEvidence[] = rawResults.map(({ item }: { item: any; matchedQuery: string }) => {
+    const primaryEvidence: RetrievedEvidence[] = rawResults.map(({ item }: { item: any; matchedQuery: string }) => {
       const sourceId = String(item.id ?? "");
       const source = String(item.source ?? "MED");
       const pmid = item.pmid ? String(item.pmid) : null;
@@ -237,10 +317,14 @@ export async function retrieveResearchEvidence(input: { description: string; pro
         url: doi ? "https://doi.org/" + encodeURIComponent(doi) : pmid ? "https://pubmed.ncbi.nlm.nih.gov/" + encodeURIComponent(pmid) + "/" : "https://europepmc.org/article/" + encodeURIComponent(source) + "/" + encodeURIComponent(sourceId),
       };
     }).filter((item: RetrievedEvidence | null): item is RetrievedEvidence => item !== null);
+    const evidence = primaryEvidence.length ? primaryEvidence : fallbackEvidence;
     const evidenceThemes = buildEvidenceThemes(evidence);
     return {
       ok: true as const, query: search.query, searchQueries: search.queries, searchConcepts: search.concepts, conditionPhrase: search.conditionPhrase,
-      retrievedAt: new Date().toISOString(), source: "Europe PMC", totalHits: Math.max(0, ...payloads.map(({ payload }: { payload: any }) => Number(payload?.hitCount ?? 0))), searchPassCount: payloads.length, failedSearchPassCount: settledPayloads.length - payloads.length,
+      retrievedAt: new Date().toISOString(), source: primaryEvidence.length ? "Europe PMC" : "PubMed", fallbackUsed: !primaryEvidence.length && fallbackEvidence.length > 0,
+      fallbackQuery: !primaryEvidence.length ? fallbackQuery : "",
+      totalHits: primaryEvidence.length ? Math.max(0, ...payloads.map(({ payload }: { payload: any }) => Number(payload?.hitCount ?? 0))) : fallbackHits,
+      searchPassCount: payloads.length, failedSearchPassCount: settledPayloads.length - payloads.length,
       evidence, evidenceThemes, excludedFutureDateCount: excludedFutureDates.length,
       message: evidence.length ? "" : "No valid, deduplicated records with publication dates no later than today were returned. Broaden or rephrase the research description; no project was created.",
     };
@@ -258,8 +342,8 @@ export async function createResearchProject(input: ProjectInput) {
   }
   if (input.programmeId && !uuidPattern.test(input.programmeId)) return { ok: false as const, message: "Invalid programme identifier." };
   if (input.diseaseInvestigationId && !uuidPattern.test(input.diseaseInvestigationId)) return { ok: false as const, message: "Invalid disease investigation identifier." };
-  const evidenceRefs = Array.isArray(input.evidenceRefs) ? input.evidenceRefs.slice(0, 30).filter(ref => ref?.source === "Europe PMC" && typeof ref.sourceId === "string" && ref.sourceId.length <= 80 && typeof ref.title === "string" && ref.title.length <= 2000 && typeof ref.url === "string" && /^https:\/\/(?:doi\.org|pubmed\.ncbi\.nlm\.nih\.gov|europepmc\.org)\//i.test(ref.url)) : [];
-  if (!evidenceRefs.length) return { ok: false as const, message: "At least one valid Europe PMC source record is required before project approval." };
+  const evidenceRefs = Array.isArray(input.evidenceRefs) ? input.evidenceRefs.slice(0, 30).filter(ref => (ref?.source === "Europe PMC" || ref?.source === "PubMed") && typeof ref.sourceId === "string" && ref.sourceId.length <= 80 && typeof ref.title === "string" && ref.title.length <= 2000 && typeof ref.url === "string" && /^https:\/\/(?:doi\.org|pubmed\.ncbi\.nlm\.nih\.gov|europepmc\.org)\//i.test(ref.url)) : [];
+  if (!evidenceRefs.length) return { ok: false as const, message: "At least one valid Europe PMC or PubMed source record is required before project approval." };
   if (!input.evidenceRetrievedAt || !Number.isFinite(Date.parse(input.evidenceRetrievedAt))) return { ok: false as const, message: "The evidence retrieval timestamp is missing or invalid. Retrieve the evidence again." };
 
   const c = await getContext();
