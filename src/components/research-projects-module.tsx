@@ -16,7 +16,7 @@ import {
 } from "@/app/actions/scientific-workflows";
 
 type AnyRow = Record<string, any>;
-type RetrievedEvidence = { source: "Europe PMC"; sourceId: string; title: string; authors: string; year: string; doi: string | null; pmid: string | null; abstract: string; url: string };
+type RetrievedEvidence = { source: "Europe PMC" | "PubMed"; sourceId: string; title: string; authors: string; year: string; doi: string | null; pmid: string | null; abstract: string; url: string };
 type EvidenceTheme = { theme: string; supportCount: number; supportingEvidence: Array<{ sourceId: string; title: string; url: string; year: string }>; direction: string; evidenceBasis: string };
 type WorkspaceData = { projects: AnyRow[]; templates: AnyRow[]; programmes: AnyRow[]; investigations: AnyRow[] };
 type DetailData = { project: AnyRow; workflows: AnyRow[]; steps: AnyRow[]; facts: AnyRow[]; events: AnyRow[] };
@@ -329,7 +329,7 @@ export function ResearchProjectsModule() {
         setRetrievedAt(result.retrievedAt);
         setProjectTitle(projectTitle || (investigationBrief.trim().split(/[.!?]/)[0].slice(0,100) || "Research investigation"));
         setApprovedQuestion("");
-        setNotice(result.message || `Retrieved ${result.evidence.length} deduplicated records from Europe PMC (${result.totalHits} matching records reported). ${result.excludedFutureDateCount ? `Excluded ${result.excludedFutureDateCount} records with future publication dates. ` : ""}Review the abstracts and original sources before approval.`);
+        setNotice(result.message || `Retrieved ${result.evidence.length} deduplicated records from ${result.source} (${result.totalHits} matching records reported). ${result.excludedFutureDateCount ? `Excluded ${result.excludedFutureDateCount} records with future publication dates. ` : ""}Review the abstracts and original sources before approval.`);
       }}>
         <label className="wide">Research programme<select value={form.programmeId} onChange={event => {setForm({...form,programmeId:event.target.value});setRetrievedEvidence([]);setEvidenceThemes([]);}}><option value="">No programme linked</option>{workspace?.programmes.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
         <label className="wide">What do you want to investigate?<textarea required minLength={12} maxLength={4000} rows={6} value={investigationBrief} onChange={event=>{setInvestigationBrief(event.target.value);setRetrievedEvidence([]);setEvidenceThemes([]);}} placeholder="Describe the disease mechanism, biological problem, therapeutic opportunity or scientific uncertainty you want to investigate. You do not need to know the target or project title yet."/><span className="workflow-muted">{investigationBrief.length.toLocaleString()} / 4,000 characters. Your full brief is retained; the literature search uses a focused set of key concepts.</span></label>
