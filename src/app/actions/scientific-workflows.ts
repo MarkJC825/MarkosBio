@@ -58,7 +58,7 @@ export async function listResearchWorkspace() {
   const [projects, templates, programmes, investigations] = await Promise.all([
     db.from("research_projects").select("*").eq("organisation_id", c.organisationId).order("updated_at", { ascending: false }),
     db.from("scientific_workflow_templates").select("id,workflow_key,version,discipline,title,objective,description,definition,definition_sha256,status,published_at").eq("status", "published").order("discipline").order("title"),
-    db.from("programmes").select("id,name").eq("organisation_id", c.organisationId).order("name"),
+    db.from("programmes").select("id").eq("organisation_id", c.organisationId).order("name"),
     db.from("disease_investigations").select("id,name,disease").eq("organisation_id", c.organisationId).order("name"),
   ]);
 
@@ -129,19 +129,17 @@ export async function retrieveResearchEvidence(input: { description: string; pro
   const c = await getContext();
   if ("error" in c) return { ok: false as const, message: c.error };
   const db = c.supabase as any;
-  let programmeName = "";
   if (input.programmeId) {
     const { data, error } = await db.from("programmes").select("id,name")
       .eq("id", input.programmeId).eq("organisation_id", c.organisationId).maybeSingle();
     if (error || !data) return { ok: false as const, message: "The selected programme could not be verified in this workspace." };
-    programmeName = data.name;
   }
 
   // Keep the full researcher brief for the project record, but construct a concise
   // discovery query so a long narrative does not become an over-restrictive AND search.
   const stopWords = new Set("about above after again against all also among and any are been before between both but can could did does during each few for from further had has have having how into its itself may more most not only other our out over same should some such than that the their them then there these they this those through under until very was were what when where which while who will with within without would your study studies research disease diseases patient patients human humans using use based results result methods method objective analysis evidence investigate investigate the role".split(" "));
-  const queryTerms = [...new Set((description.toLowerCase().match(/[\\p{L}\\p{N}][\\p{L}\\p{N}-]{2,}/gu) ?? [])
-    .filter(term => !stopWords.has(term) && !/^\\d+$/.test(term)))].slice(0, 24);
+  const queryTerms = [...new Set((description.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}-]{2,}/gu) ?? [])
+    .filter(term => !stopWords.has(term) && !/^\d+$/.test(term)))].slice(0, 24);
   if (queryTerms.length < 2) return { ok: false as const, message: "Add a little more scientific detail so the literature search has at least two meaningful concepts." };
   const queryText = queryTerms.map(term => `TITLE_ABS:${term}`).join(" OR ");
   const url = new URL("https://www.ebi.ac.uk/europepmc/webservices/rest/search");
