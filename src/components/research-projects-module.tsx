@@ -167,6 +167,7 @@ export function ResearchProjectsModule() {
   const [approvedQuestion, setApprovedQuestion] = useState("");
   const [retrievedEvidence, setRetrievedEvidence] = useState<RetrievedEvidence[]>([]);
   const [retrievalQuery, setRetrievalQuery] = useState("");
+  const [retrievedAt, setRetrievedAt] = useState("");
   const [evidenceThemes, setEvidenceThemes] = useState<EvidenceTheme[]>([]);
   const [retrievalBusy, setRetrievalBusy] = useState(false);
   const [form, setForm] = useState({ title: "", objective: "", researchQuestion: "", programmeId: "", diseaseInvestigationId: "", domainKey: "other_biological" as "human_disease" | "infectious_disease" | "other_biological", populationContext: "", biologicalContext: "", genotypeScope: "" });
@@ -200,11 +201,11 @@ export function ResearchProjectsModule() {
   async function createProject(event: FormEvent) {
     event.preventDefault(); setBusy(true); setNotice("");
     if (!retrievedEvidence.length || approvedQuestion.trim().length < 10 || !projectTitle.trim()) { setNotice("Retrieve evidence and review a research question and project title before approval."); setBusy(false); return; }
-    const result = await createResearchProject({ ...form, title: projectTitle, objective: investigationBrief, researchQuestion: approvedQuestion, evidenceRefs: retrievedEvidence });
+    const result = await createResearchProject({ ...form, title: projectTitle, objective: investigationBrief, researchQuestion: approvedQuestion, evidenceRefs: retrievedEvidence, evidenceRetrievedAt: retrievedAt });
     setBusy(false);
     if (!result.ok) { setNotice(result.message ?? "The operation could not be completed."); return; }
     setForm({ title: "", objective: "", researchQuestion: "", programmeId: "", diseaseInvestigationId: "", domainKey: "other_biological", populationContext: "", biologicalContext: "", genotypeScope: "" });
-    setShowProjectForm(false); setSelectedProjectId(result.project.id); setRetrievedEvidence([]); setEvidenceThemes([]); setInvestigationBrief(""); setApprovedQuestion(""); setProjectTitle("");
+    setShowProjectForm(false); setSelectedProjectId(result.project.id); setRetrievedEvidence([]); setEvidenceThemes([]); setRetrievedAt(""); setInvestigationBrief(""); setApprovedQuestion(""); setProjectTitle("");
     setNotice("Research project created in Supabase.");
     await refreshWorkspace();
   }
@@ -290,6 +291,7 @@ export function ResearchProjectsModule() {
         setRetrievedEvidence(result.evidence);
         setEvidenceThemes(result.evidenceThemes ?? []);
         setRetrievalQuery(result.query);
+        setRetrievedAt(result.retrievedAt);
         setProjectTitle(projectTitle || (investigationBrief.trim().split(/[.!?]/)[0].slice(0,100) || "Research investigation"));
         setApprovedQuestion(approvedQuestion || `What does the available evidence establish about ${investigationBrief.trim().replace(/[.!?]+$/,"")}?`);
         setNotice(result.message || `Retrieved ${result.evidence.length} records from Europe PMC (${result.totalHits} matching records reported). Review the source records before approval.`);
@@ -300,7 +302,7 @@ export function ResearchProjectsModule() {
       </form>
       {retrievedEvidence.length > 0 && <div className="workflow-panel" style={{marginTop:14}}>
         <div className="workspace-eyebrow">EVIDENCE RETRIEVAL · EUROPE PMC</div><h2>Retrieved evidence ({retrievedEvidence.length})</h2>
-        <p className="workflow-muted">Query: {retrievalQuery} · Records are source material, not verified conclusions.</p>
+        <p className="workflow-muted">Query: {retrievalQuery} · Records are source material, not verified conclusions. Retrieved at {formatDate(retrievedAt)}.</p>
         <section className="workflow-panel" style={{marginTop:12}}>
           <div className="workspace-eyebrow">PRELIMINARY EVIDENCE THEMES</div>
           <h3>Candidate research directions</h3>
