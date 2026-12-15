@@ -15,6 +15,7 @@ type ProjectInput = {
   biologicalContext?: string;
   genotypeScope?: string;
   evidenceRefs?: RetrievedEvidence[];
+  evidenceRetrievedAt?: string;
 };
 type FactInput = {
   workflowInstanceId: string;
@@ -218,6 +219,9 @@ export async function createResearchProject(input: ProjectInput) {
   }
   if (input.programmeId && !uuidPattern.test(input.programmeId)) return { ok: false as const, message: "Invalid programme identifier." };
   if (input.diseaseInvestigationId && !uuidPattern.test(input.diseaseInvestigationId)) return { ok: false as const, message: "Invalid disease investigation identifier." };
+  const evidenceRefs = Array.isArray(input.evidenceRefs) ? input.evidenceRefs.slice(0, 30).filter(ref => ref?.source === "Europe PMC" && typeof ref.sourceId === "string" && ref.sourceId.length <= 80 && typeof ref.title === "string" && ref.title.length <= 2000 && typeof ref.url === "string" && /^https:\/\/(?:doi\.org|pubmed\.ncbi\.nlm\.nih\.gov|europepmc\.org)\//i.test(ref.url)) : [];
+  if (!evidenceRefs.length) return { ok: false as const, message: "At least one valid Europe PMC source record is required before project approval." };
+  if (!input.evidenceRetrievedAt || !Number.isFinite(Date.parse(input.evidenceRetrievedAt))) return { ok: false as const, message: "The evidence retrieval timestamp is missing or invalid. Retrieve the evidence again." };
 
   const c = await getContext();
   if ("error" in c) return { ok: false as const, message: c.error };
@@ -236,8 +240,8 @@ export async function createResearchProject(input: ProjectInput) {
       population_context: input.populationContext?.trim() || null,
       biological_context: input.biologicalContext?.trim() || null,
       genotype_scope: input.genotypeScope?.trim() || null,
-      evidence_sources: Array.isArray(input.evidenceRefs) ? input.evidenceRefs.slice(0, 30) : [],
-      evidence_retrieved_at: Array.isArray(input.evidenceRefs) && input.evidenceRefs.length ? new Date().toISOString() : null,
+      evidence_sources: evidenceRefs,
+      evidence_retrieved_at: input.evidenceRetrievedAt,
     },
   }).select("*").single();
   if (error) return { ok: false as const, message: "Could not create the research project. Check your organisation role and linked records." };
