@@ -308,7 +308,7 @@ export async function retrieveResearchEvidence(input: { description: string; pro
         doi, pmid, abstract: String(item.abstractText ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 5000),
         url, sourceRefs: [{ source: "Europe PMC" as const, sourceId: source + ":" + sourceId, url }],
       } satisfies RetrievedEvidence;
-    }).filter((item): item is RetrievedEvidence => item !== null);
+    }).filter((item): item is NonNullable<typeof item> => item !== null);
 
     const allRecords = [...europePmcEvidence, ...pubmedResult.evidence];
     const merged = new Map<string, RetrievedEvidence>();
