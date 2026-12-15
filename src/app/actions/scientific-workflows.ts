@@ -296,7 +296,7 @@ export async function retrieveResearchEvidence(input: { description: string; pro
     const now = Date.now();
     const seen = new Set<string>();
     const excludedFutureDates: string[] = [];
-    const primaryEvidence: RetrievedEvidence[] = rawResults.map(({ item }: { item: any; matchedQuery: string }) => {
+    const primaryEvidence = rawResults.map(({ item }: { item: any; matchedQuery: string }) => {
       const sourceId = String(item.id ?? "");
       const source = String(item.source ?? "MED");
       const pmid = item.pmid ? String(item.pmid) : null;
