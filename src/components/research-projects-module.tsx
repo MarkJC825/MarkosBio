@@ -226,6 +226,15 @@ export function ResearchProjectsModule() {
 
   const visibleProjects = workspace?.projects.filter(project => project.status !== "archived") ?? [];
   const selectedProject = visibleProjects.find(project => project.id === selectedProjectId);
+  const recommendedTemplates = useMemo(() => {
+    const stop = new Set(["about","after","again","also","among","and","are","based","been","before","between","both","but","can","could","does","during","each","for","from","have","into","its","may","more","most","not","only","other","our","over","same","should","some","such","than","that","the","their","them","then","there","these","this","those","through","under","using","with","within","without","your"]);
+    const terms = new Set((String(selectedProject?.objective ?? "") + " " + String(selectedProject?.research_question ?? "")).toLowerCase().match(/[a-z][a-z0-9-]{3,}/g)?.filter(term => !stop.has(term)) ?? []);
+    return (workspace?.templates ?? []).map(template => {
+      const description = (String(template.title ?? "") + " " + String(template.objective ?? "") + " " + String(template.description ?? "")).toLowerCase();
+      const matchedTerms = [...terms].filter(term => description.includes(term));
+      return { ...template, matchedTerms, relevance: matchedTerms.length };
+    }).sort((a,b) => b.relevance-a.relevance || String(a.title).localeCompare(String(b.title)));
+  }, [workspace?.templates, selectedProject?.objective, selectedProject?.research_question]);
   const activeWorkflow = details?.workflows.find(workflow => workflow.id === selectedWorkflowId);
   const workflowSteps = details?.steps.filter(step => step.workflow_instance_id === selectedWorkflowId) ?? [];
   const workflowFacts = details?.facts.filter(fact => fact.workflow_instance_id === selectedWorkflowId) ?? [];
@@ -343,10 +352,10 @@ export function ResearchProjectsModule() {
           {workspace && !visibleProjects.length && <p className="workflow-muted">No research projects yet. Describe an investigation above to retrieve evidence and establish the first project.</p>}
         </section>
         {selectedProject && <section className="workflow-panel">
-          <div className="workspace-eyebrow">LEVEL 3 · CONNECTED RESEARCH WORKFLOWS</div><h2>Available scientific pathways</h2><p className="workflow-muted">Choose pathways that match the approved research question. Each workflow is version-pinned and records its own evidence, outputs and execution history.</p>
-          {workspace?.templates.map(template=><article className="workflow-template" key={template.id}>
-            <div className="workflow-template-meta">{template.discipline.replaceAll("_"," ")} · v{template.version}</div>
-            <h3>{template.title}</h3><p>{template.description}</p>
+          <div className="workspace-eyebrow">LEVEL 3 · CONNECTED RESEARCH WORKFLOWS</div><h2>Available scientific pathways</h2><p className="workflow-muted">Pathways are ranked by transparent keyword overlap between the approved question and each published template. This is a navigation aid, not a scientific validity score. Review the scope before starting a pathway. Each workflow is version-pinned and records its evidence, outputs and execution history.</p>
+          {recommendedTemplates.map(template=><article className="workflow-template" key={template.id}>
+            <div className="workflow-template-meta">{template.discipline.replaceAll("_"," ")} · v{template.version}{template.relevance > 0 ? " · Suggested match" : ""}</div>
+            <h3>{template.title}</h3><p>{template.description}</p>{template.matchedTerms.length > 0 && <p className="workflow-muted">Matched concepts: {template.matchedTerms.slice(0,5).join(", ")}</p>}
             <button className="workspace-secondary" disabled={busy} onClick={()=>void startWorkflow(template.id)}><Plus size={13}/> Start for this project</button>
           </article>)}
           {workspace && !workspace.templates.length && <p className="workflow-muted">No published workflow templates are available.</p>}
