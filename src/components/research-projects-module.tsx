@@ -356,6 +356,11 @@ export function ResearchProjectsModule() {
           <h2>{selectedProject.title}</h2>
           <p>{selectedProject.objective}</p>
           {selectedProject.research_question && <p className="workflow-muted">Research question: {selectedProject.research_question}</p>}
+          {Array.isArray(selectedProject.metadata?.evidence_sources) && selectedProject.metadata.evidence_sources.length > 0 && <section className="workflow-refs">
+            <b>Project evidence provenance</b>
+            <p className="workflow-muted">{selectedProject.metadata.evidence_sources.length} source records · Retrieved {formatDate(selectedProject.metadata.evidence_retrieved_at)}</p>
+            {selectedProject.metadata.evidence_sources.map((source: AnyRow,index:number)=><div key={source.sourceId ?? index}><a href={source.url} target="_blank" rel="noreferrer">{source.title}</a> · {source.sourceId} · {source.year || "Year not supplied"}</div>)}
+          </section>}
           <div className="workflow-muted">Created {formatDate(selectedProject.created_at)} · Project status: {selectedProject.status}</div>
           <div className="workflow-workflow-tabs">
             {details.workflows.map(workflow=><button key={workflow.id} className={selectedWorkflowId===workflow.id?"selected":""} onClick={()=>setSelectedWorkflowId(workflow.id)}>
