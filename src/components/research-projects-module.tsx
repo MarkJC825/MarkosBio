@@ -15,6 +15,7 @@ import {
 } from "@/app/actions/scientific-workflows";
 
 type AnyRow = Record<string, any>;
+type RetrievedEvidence = { source: "Europe PMC"; sourceId: string; title: string; authors: string; year: string; doi: string | null; pmid: string | null; abstract: string; url: string };
 type WorkspaceData = { projects: AnyRow[]; templates: AnyRow[]; programmes: AnyRow[]; investigations: AnyRow[] };
 type DetailData = { project: AnyRow; workflows: AnyRow[]; steps: AnyRow[]; facts: AnyRow[]; events: AnyRow[] };
 
@@ -163,7 +164,7 @@ export function ResearchProjectsModule() {
   const [investigationBrief, setInvestigationBrief] = useState("");
   const [projectTitle, setProjectTitle] = useState("");
   const [approvedQuestion, setApprovedQuestion] = useState("");
-  const [retrievedEvidence, setRetrievedEvidence] = useState<AnyRow[]>([]);
+  const [retrievedEvidence, setRetrievedEvidence] = useState<RetrievedEvidence[]>([]);
   const [retrievalQuery, setRetrievalQuery] = useState("");
   const [retrievalBusy, setRetrievalBusy] = useState(false);
   const [form, setForm] = useState({ title: "", objective: "", researchQuestion: "", programmeId: "", diseaseInvestigationId: "", domainKey: "other_biological" as "human_disease" | "infectious_disease" | "other_biological", populationContext: "", biologicalContext: "", genotypeScope: "" });
@@ -283,7 +284,7 @@ export function ResearchProjectsModule() {
         setRetrievalBusy(true); setNotice("");
         const result = await retrieveResearchEvidence({ description: investigationBrief, programmeId: form.programmeId || undefined });
         setRetrievalBusy(false);
-        if (!result.ok) { setRetrievedEvidence([]); setNotice(result.message); return; }
+        if (!result.ok) { setRetrievedEvidence([]); setNotice(result.message ?? "Evidence retrieval failed."); return; }
         setRetrievedEvidence(result.evidence);
         setRetrievalQuery(result.query);
         setProjectTitle(projectTitle || (investigationBrief.trim().split(/[.!?]/)[0].slice(0,100) || "Research investigation"));
