@@ -178,6 +178,7 @@ export function ResearchProjectsModule() {
   const [projectTitle, setProjectTitle] = useState("");
   const [approvedQuestion, setApprovedQuestion] = useState("");
   const [retrievedEvidence, setRetrievedEvidence] = useState<RetrievedEvidence[]>([]);
+  const [showAllEvidence, setShowAllEvidence] = useState(false);
   const [retrievalQuery, setRetrievalQuery] = useState("");
   const [retrievalSources, setRetrievalSources] = useState<Array<{ provider: string; retrievedCount: number; totalHits: number; passCount?: number; failedPassCount?: number; error: string }>>([]);
   const [retrievedAt, setRetrievedAt] = useState("");
@@ -235,7 +236,7 @@ export function ResearchProjectsModule() {
     }));
     setBusy(false);
     setForm({ title: "", objective: "", researchQuestion: "", programmeId: activeProgrammeId, diseaseInvestigationId: "", domainKey: "other_biological", populationContext: "", biologicalContext: "", genotypeScope: "" });
-    setShowProjectForm(false); setSelectedProjectId(result.project.id); setRetrievedEvidence([]); setEvidenceThemes([]); setRetrievedAt(""); setInvestigationBrief(""); setApprovedQuestion(""); setProjectTitle("");
+    setShowProjectForm(false); setSelectedProjectId(result.project.id); setRetrievedEvidence([]); setShowAllEvidence(false); setEvidenceThemes([]); setRetrievedAt(""); setInvestigationBrief(""); setApprovedQuestion(""); setProjectTitle("");
     setSelectedWorkflowId(startedWorkflows[0]?.workflowInstanceId ?? "");
     setNotice(`Research project created with source provenance. Automatically initialized ${startedWorkflows.length} relevant Level 3 workflow(s) from published templates; ${approvalFacts.filter(item => item.ok).length} approved-question prerequisite fact(s) recorded with source links.`);
     await refreshWorkspace();
@@ -320,7 +321,7 @@ export function ResearchProjectsModule() {
       <p className="workflow-muted">Start with the scientific problem in your own words. The system retrieves literature first. It does not create a project until you review and approve the research question.</p>
       <form className="workflow-create-form" onSubmit={async event => {
         event.preventDefault();
-        setRetrievalBusy(true); setNotice("");
+        setRetrievalBusy(true); setNotice(""); setShowAllEvidence(false);
         const result = await retrieveResearchEvidence({ description: investigationBrief, programmeId: form.programmeId || undefined });
         setRetrievalBusy(false);
         if (!result.ok) { setRetrievedEvidence([]); setEvidenceThemes([]); setRetrievalSources([]); setNotice(result.message ?? "Evidence retrieval failed."); return; }
@@ -353,11 +354,17 @@ export function ResearchProjectsModule() {
             <button className="workspace-secondary" type="button" onClick={()=>setApprovedQuestion(theme.direction)}>Use as starting point for question</button>
           </article>) : <p className="workflow-muted">The retrieved set did not contain a recurring term across at least two records. No direction has been inferred. Broaden the search or review the articles manually.</p>}
         </section>
-        {retrievedEvidence.map((item: RetrievedEvidence,index:number)=><article className="workflow-template" key={item.sourceId ?? index}>
+        {retrievedEvidence.slice(0, showAllEvidence ? retrievedEvidence.length : 2).map((item: RetrievedEvidence,index:number)=><article className="workflow-template" key={item.sourceId ?? index}>
           <h3>{item.title}</h3><div className="workflow-template-meta">{item.authors} · {item.year || "Date not supplied"} · {(item.sourceRefs?.length ? item.sourceRefs.map(ref => `${ref.source} (${ref.sourceId})`).join(" · ") : `${item.source} (${item.sourceId})`)}</div>
           {item.abstract ? <p>{item.abstract}</p> : <p className="workflow-muted">No abstract was supplied by the source record.</p>}
           <a href={item.url} target="_blank" rel="noreferrer">Open original record</a>
         </article>)}
+        {retrievedEvidence.length > 2 && <div className="flex flex-wrap items-center gap-3" style={{margin:"10px 0 16px"}}>
+          <span className="workflow-muted">Showing {showAllEvidence ? retrievedEvidence.length : 2} of {retrievedEvidence.length} retrieved records.</span>
+          <button className="workspace-secondary" type="button" aria-expanded={showAllEvidence} onClick={() => setShowAllEvidence(value => !value)}>
+            {showAllEvidence ? "Show fewer records" : `Show all ${retrievedEvidence.length} records`}
+          </button>
+        </div>}
         <form className="workflow-create-form" onSubmit={createProject}>
           <div className="wide"><div className="workspace-eyebrow">YOUR SCIENTIFIC REVIEW AND APPROVAL</div></div>
           <label className="wide">Proposed project title<input required minLength={3} maxLength={240} value={projectTitle} onChange={event=>setProjectTitle(event.target.value)}/></label>
