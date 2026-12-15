@@ -157,7 +157,7 @@ function StepCard({ step, onChanged }: { step: AnyRow; onChanged: () => Promise<
   </article>;
 }
 
-function rankWorkflowTemplates(templates: AnyRow[], researchText: string) {
+function rankWorkflowTemplates(templates: AnyRow[], researchText: string): Array<AnyRow & { matchedTerms: string[]; relevance: number }> {
   const stop = new Set(["about","after","again","also","among","and","are","based","been","before","between","both","but","can","could","does","during","each","for","from","have","into","its","may","more","most","not","only","other","our","over","same","should","some","such","than","that","the","their","them","then","there","these","this","those","through","under","using","with","within","without","your"]);
   const terms = new Set(researchText.toLowerCase().match(/[a-z][a-z0-9-]{3,}/g)?.filter(term => !stop.has(term)) ?? []);
   return templates.map(template => {
