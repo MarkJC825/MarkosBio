@@ -296,6 +296,7 @@ export function ResearchProjectsModule() {
       .workflow-inline-message{display:block;margin-top:7px;color:var(--accent,#365e8d)}
       .workflow-step-footer{display:flex;flex-wrap:wrap;gap:12px;font-size:10px;opacity:.64;margin-top:10px}
       .workflow-refs{font-size:11px;margin-top:9px}.workflow-refs b{display:block;margin-bottom:4px}
+      .workflow-evidence-support{margin-top:9px;border:1px solid var(--border,#d8dee8);border-radius:7px;padding:8px 10px}.workflow-evidence-support summary{cursor:pointer;font-size:11px;font-weight:650;color:var(--accent,#7fb9c2);list-style:none}.workflow-evidence-support summary::-webkit-details-marker{display:none}.workflow-evidence-support[open] summary{margin-bottom:7px}
       .workflow-events{display:grid;gap:8px}.workflow-event{border-left:2px solid var(--border,#d8dee8);padding:2px 0 3px 10px;font-size:11px}.workflow-event strong{display:block;font-size:11px}.workflow-event small{opacity:.65}
       .workflow-create-form{display:grid;grid-template-columns:1fr 1fr;gap:9px}.workflow-create-form label{display:grid;gap:4px;font-size:11px;font-weight:650}.workflow-create-form input,.workflow-create-form textarea,.workflow-create-form select{width:100%;border:1px solid var(--border,#d8dee8);border-radius:7px;padding:9px;background:var(--panel,#fff);color:inherit;font:inherit;font-size:12px}.workflow-create-form .wide{grid-column:1/-1}
       .workflow-workflow-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.workflow-workflow-tabs button{border:1px solid var(--border,#d8dee8);border-radius:7px;padding:7px 9px;background:transparent;color:inherit;font-size:11px;cursor:pointer}.workflow-workflow-tabs button.selected{background:var(--muted,#f5f7fa);border-color:var(--accent,#5675a5)}
@@ -350,7 +351,10 @@ export function ResearchProjectsModule() {
             <div className="workflow-template-meta">Theme: {theme.theme} · appears in {theme.supportCount} retrieved records</div>
             <h3>{theme.direction}</h3>
             <p className="workflow-muted">{theme.evidenceBasis}</p>
-            <div className="workflow-refs"><b>Supporting records</b>{theme.supportingEvidence.map(ref=><div key={ref.sourceId}><a href={ref.url} target="_blank" rel="noreferrer">{ref.title}</a> · {ref.year || "Year not supplied"} · {ref.sourceId}</div>)}</div>
+            <details className="workflow-evidence-support">
+              <summary>View supporting records ({theme.supportingEvidence.length})</summary>
+              <div className="workflow-refs">{theme.supportingEvidence.map(ref=><div key={ref.sourceId}><a href={ref.url} target="_blank" rel="noreferrer">{ref.title}</a> · {ref.year || "Year not supplied"} · {ref.sourceId}</div>)}</div>
+            </details>
             <button className="workspace-secondary" type="button" onClick={()=>setApprovedQuestion(theme.direction)}>Use as starting point for question</button>
           </article>) : <p className="workflow-muted">The retrieved set did not contain a recurring term across at least two records. No direction has been inferred. Broaden the search or review the articles manually.</p>}
         </section>
