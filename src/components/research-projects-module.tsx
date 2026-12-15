@@ -282,11 +282,11 @@ export function ResearchProjectsModule() {
         setRetrievalQuery(result.query);
         setProjectTitle(projectTitle || (investigationBrief.trim().split(/[.!?]/)[0].slice(0,100) || "Research investigation"));
         setApprovedQuestion(approvedQuestion || `What does the available evidence establish about ${investigationBrief.trim().replace(/[.!?]+$/,"")}?`);
-        setNotice(result.message || `Retrieved ${result.evidence.length} records from Europe PMC (${result.totalHits} matching records reported). Review the evidence before approval.`);
+        setNotice(result.message || `Retrieved ${result.evidence.length} records from Europe PMC (${result.totalHits} matching records reported). Review the source records before approval.`);
       }}>
         <label className="wide">Research programme<select value={form.programmeId} onChange={event => {setForm({...form,programmeId:event.target.value});setRetrievedEvidence([]);}}><option value="">No programme linked</option>{workspace?.programmes.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
         <label className="wide">What do you want to investigate?<textarea required minLength={12} maxLength={1200} rows={4} value={investigationBrief} onChange={event=>{setInvestigationBrief(event.target.value);setRetrievedEvidence([]);}} placeholder="Describe the disease mechanism, biological problem, therapeutic opportunity or scientific uncertainty you want to investigate. You do not need to know the target or project title yet."/></label>
-        <div className="wide"><button className="workspace-primary" type="submit" disabled={retrievalBusy || investigationBrief.trim().length<12}><RefreshCw size={14}/>{retrievalBusy ? "Retrieving literature…" : "Retrieve evidence and propose directions"}</button></div>
+        <div className="wide"><button className="workspace-primary" type="submit" disabled={retrievalBusy || investigationBrief.trim().length<12}><RefreshCw size={14}/>{retrievalBusy ? "Retrieving literature…" : "Retrieve literature evidence"}</button></div>
       </form>
       {retrievedEvidence.length > 0 && <div className="workflow-panel" style={{marginTop:14}}>
         <div className="workspace-eyebrow">EVIDENCE RETRIEVAL · EUROPE PMC</div><h2>Retrieved evidence ({retrievedEvidence.length})</h2>
