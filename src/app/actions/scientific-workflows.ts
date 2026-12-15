@@ -58,7 +58,7 @@ export async function listResearchWorkspace() {
   const [projects, templates, programmes, investigations] = await Promise.all([
     db.from("research_projects").select("*").eq("organisation_id", c.organisationId).order("updated_at", { ascending: false }),
     db.from("scientific_workflow_templates").select("id,workflow_key,version,discipline,title,objective,description,definition,definition_sha256,status,published_at").eq("status", "published").order("discipline").order("title"),
-    db.from("programmes").select("id").eq("organisation_id", c.organisationId).order("name"),
+    db.from("programmes").select("id,name").eq("organisation_id", c.organisationId).order("name"),
     db.from("disease_investigations").select("id,name,disease").eq("organisation_id", c.organisationId).order("name"),
   ]);
 
