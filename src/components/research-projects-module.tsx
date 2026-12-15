@@ -164,7 +164,7 @@ function rankWorkflowTemplates(templates: AnyRow[], researchText: string): Array
     const description = (String(template.title ?? "") + " " + String(template.objective ?? "") + " " + String(template.description ?? "")).toLowerCase();
     const matchedTerms = [...terms].filter(term => description.includes(term));
     return { ...template, matchedTerms, relevance: matchedTerms.length };
-  }).sort((a,b) => b.relevance-a.relevance || String(a.title).localeCompare(String(b.title)));
+  }).sort((a,b) => b.relevance-a.relevance || String((a as AnyRow).title).localeCompare(String((b as AnyRow).title)));
 }
 
 export function ResearchProjectsModule() {
