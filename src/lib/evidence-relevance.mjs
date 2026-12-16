@@ -32,7 +32,7 @@ export function classifyEvidenceRecords(records, context = {}) {
   const focusTerms = tokenizeEvidenceText(objective + " " + biology).filter(term => !conditionTerms.includes(term));
   const populationTerms = tokenizeEvidenceText(population);
   const humanPopulation = /human|people|person|patient|adult|child|children|infant|paediatric|pediatric/i.test(population + " " + objective);
-  return records.map(record => {
+  const classified = records.map(record => {
     const text = String(record.title ?? "") + " " + String(record.abstract ?? "");
     const tokens = tokenizeEvidenceText(text);
     const conditionHits = overlapCount(conditionTerms, tokens);
@@ -66,6 +66,8 @@ export function classifyEvidenceRecords(records, context = {}) {
     if (relevance === "uncertain") reasons.push("Needs human review because the available metadata is incomplete or only partially matches");
     return { ...record, relevance, relevanceScore, relevanceReasons: reasons, relevanceMethod: "transparent-context-v1" };
   });
+  const rank = { direct: 0, indirect: 1, uncertain: 2, not_relevant: 3 };
+  return classified.sort((a, b) => rank[a.relevance] - rank[b.relevance] || b.relevanceScore - a.relevanceScore);
 }
 
 export function summarizeEvidenceRelevance(records = []) {
