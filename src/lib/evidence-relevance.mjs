@@ -54,13 +54,14 @@ export function classifyEvidenceRecords(records, context = {}) {
     if (!hasAbstract) reasons.push("Abstract unavailable; relevance is title-based");
     if (domain === "human_disease" && humanPopulation && animalModel) {
       relevance = conditionMatch && focusHits > 0 ? "indirect" : "uncertain";
-    } else if (conditionMatch && focusHits > 0 && (!populationTerms.length || populationHits > 0) && !animalModel) {
+    } else if (conditionMatch && (focusHits > 0 || focusTerms.length === 0) && (!populationTerms.length || populationHits > 0) && !animalModel) {
       relevance = "direct";
     } else if ((conditionMatch && (focusHits > 0 || animalModel)) || (focusHits >= 2 && (!humanPopulation || !animalModel))) {
       relevance = "indirect";
     } else if (conditionHits > 0 || focusHits > 0 || !hasAbstract) {
       relevance = "uncertain";
     }
+    if (!hasAbstract && relevance === "direct") { relevance = "uncertain"; reasons.push("Title-only record requires abstract or full-text confirmation"); }
     if (relevance === "not_relevant") reasons.push("Does not match enough of the stated condition and biological focus");
     if (relevance === "uncertain") reasons.push("Needs human review because the available metadata is incomplete or only partially matches");
     return { ...record, relevance, relevanceScore, relevanceReasons: reasons, relevanceMethod: "transparent-context-v1" };
