@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
 import { CheckCircle2, FolderPlus, History, Play, Plus, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-modules";
 import { summarizeEvidenceRelevance } from "@/lib/evidence-relevance.mjs";
@@ -189,6 +190,9 @@ function rankWorkflowTemplates(templates: AnyRow[], researchText: string): Array
 
 export function ResearchProjectsModule() {
   const { activeProgrammeId } = useActiveWorkspace();
+  const searchParams = useSearchParams();
+  const requestedProjectId = searchParams.get("project") ?? "";
+  const requestedWorkflowId = searchParams.get("workflow") ?? "";
   const [workspace, setWorkspace] = useState<WorkspaceData | null>(null);
   const [details, setDetails] = useState<DetailData | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState("");
@@ -215,7 +219,9 @@ export function ResearchProjectsModule() {
     setWorkspace(result);
     setLoadMessage("");
     const visibleProjects = result.projects.filter((project: AnyRow) => project.status !== "archived");
-    if (!visibleProjects.some((project: AnyRow) => project.id === selectedProjectId)) setSelectedProjectId(visibleProjects[0]?.id ?? "");
+    const requestedProject = visibleProjects.find((project: AnyRow) => project.id === requestedProjectId);
+    if (requestedProject) setSelectedProjectId(requestedProject.id);
+    else if (!visibleProjects.some((project: AnyRow) => project.id === selectedProjectId)) setSelectedProjectId(visibleProjects[0]?.id ?? "");
   }
 
   async function refreshDetails(projectId = selectedProjectId) {
@@ -223,7 +229,9 @@ export function ResearchProjectsModule() {
     const result = await getProjectWorkflowDetails(projectId);
     if (!result.ok) { setNotice(result.message ?? "The operation could not be completed."); return; }
     setDetails(result);
-    if (!selectedWorkflowId && result.workflows.length) setSelectedWorkflowId(result.workflows[0].id);
+    const requestedWorkflow = result.workflows.find((workflow: AnyRow) => workflow.id === requestedWorkflowId);
+    if (requestedWorkflow) setSelectedWorkflowId(requestedWorkflow.id);
+    else if (!selectedWorkflowId && result.workflows.length) setSelectedWorkflowId(result.workflows[0].id);
     if (selectedWorkflowId && !result.workflows.some((workflow: AnyRow) => workflow.id === selectedWorkflowId)) {
       setSelectedWorkflowId(result.workflows[0]?.id ?? "");
     }
