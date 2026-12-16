@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { useSearchParams } from "next/navigation";
 import { CheckCircle2, FolderPlus, History, Play, Plus, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-modules";
 import { summarizeEvidenceRelevance } from "@/lib/evidence-relevance.mjs";
@@ -190,9 +189,8 @@ function rankWorkflowTemplates(templates: AnyRow[], researchText: string): Array
 
 export function ResearchProjectsModule() {
   const { activeProgrammeId } = useActiveWorkspace();
-  const searchParams = useSearchParams();
-  const requestedProjectId = searchParams.get("project") ?? "";
-  const requestedWorkflowId = searchParams.get("workflow") ?? "";
+  const [requestedProjectId, setRequestedProjectId] = useState("");
+  const [requestedWorkflowId, setRequestedWorkflowId] = useState("");
   const [workspace, setWorkspace] = useState<WorkspaceData | null>(null);
   const [details, setDetails] = useState<DetailData | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState("");
@@ -213,13 +211,13 @@ export function ResearchProjectsModule() {
   const [notice, setNotice] = useState("");
   const [loadMessage, setLoadMessage] = useState("");
 
-  async function refreshWorkspace() {
+  async function refreshWorkspace(preferredProjectId = requestedProjectId) {
     const result = await listResearchWorkspace();
     if (!result.ok) { setLoadMessage(result.message ?? "Could not load the research workspace."); return; }
     setWorkspace(result);
     setLoadMessage("");
     const visibleProjects = result.projects.filter((project: AnyRow) => project.status !== "archived");
-    const requestedProject = visibleProjects.find((project: AnyRow) => project.id === requestedProjectId);
+    const requestedProject = visibleProjects.find((project: AnyRow) => project.id === preferredProjectId);
     if (requestedProject) setSelectedProjectId(requestedProject.id);
     else if (!visibleProjects.some((project: AnyRow) => project.id === selectedProjectId)) setSelectedProjectId(visibleProjects[0]?.id ?? "");
   }
@@ -237,7 +235,13 @@ export function ResearchProjectsModule() {
     }
   }
 
-  useEffect(() => { void refreshWorkspace(); }, []);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const projectId = params.get("project") ?? "";
+    setRequestedProjectId(projectId);
+    setRequestedWorkflowId(params.get("workflow") ?? "");
+    void refreshWorkspace(projectId);
+  }, []);
   useEffect(() => { if (activeProgrammeId && workspace?.programmes.some(programme => programme.id === activeProgrammeId)) setForm(current => ({ ...current, programmeId: activeProgrammeId })); }, [activeProgrammeId, workspace?.programmes]);
   useEffect(() => { void refreshDetails(selectedProjectId); }, [selectedProjectId]);
 
