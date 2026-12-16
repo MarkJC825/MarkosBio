@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { validateWorkflowDefinition } from "@/lib/workflows/engine.mjs";
+import { classifyEvidenceRecords, summarizeEvidenceRelevance } from "@/lib/evidence-relevance.mjs";
 
 type ProjectInput = {
   title: string;
@@ -121,8 +122,9 @@ export type RetrievedEvidence = {
 
 const evidenceQueryStopWords = new Set("about above after again against all also among and any are been before between both but can could did does during each few for from further had has have having how into its itself may more most not only other our out over same should some such than that the their them then there these they this those through under until very was were what when where which while who will with within without would your study studies research disease diseases patient patients human humans using use based results result methods method objective analysis evidence investigate investigation role assess assessment candidate potential relevant relevance establish established understanding identify determine evaluate evaluation prevalence clinical manifestations biological mechanisms progression complications opportunities early future therapeutic".split(" "));
 const evidenceThemeStopWords = new Set([...evidenceQueryStopWords, "model", "models", "study", "studies", "case", "report", "reports", "review", "reviews", "analysis", "associated", "association", "among", "patients", "patient", "adult", "adults", "children", "child", "new", "novel", "impact", "effect", "effects", "using", "based", "data", "results", "conclusion", "conclusions"]);
-function buildEvidenceSearch(description: string) {
-  const normalized = description.toLowerCase().replace(/[’']/g, "'");
+function buildEvidenceSearch(description: string, context: { populationContext?: string; biologicalContext?: string } = {}) {
+  const searchText = [description, context.populationContext, context.biologicalContext].filter(Boolean).join(" ");
+  const normalized = searchText.toLowerCase().replace(/[’']/g, "'");
   const tokens = normalized.match(/[\p{L}\p{N}][\p{L}\p{N}-]{2,}/gu) ?? [];
   const conditionMatches = [...normalized.matchAll(/(?:[a-z][a-z-]*\s+){0,3}(?:disease|disorder|syndrome|infection|cancer|carcinoma|leukaemia|leukemia|lymphoma|malaria|tuberculosis|diabetes|asthma|arthritis|anaemia|anemia|virus|bacterium|bacteria)\b/g)]
     .map(match => match[0].trim());
@@ -313,7 +315,7 @@ async function retrieveFromPubMed(search: ReturnType<typeof buildEvidenceSearch>
     error: errors.length === settled.length ? errors.join("; ") : "",
   };
 }
-export async function retrieveResearchEvidence(input: { description: string; programmeId?: string }) {
+export async function retrieveResearchEvidence(input: { description: string; programmeId?: string; domainKey?: "human_disease" | "infectious_disease" | "other_biological"; populationContext?: string; biologicalContext?: string }) {
   const description = input.description?.trim();
   if (!description || description.length < 12 || description.length > 4000) return { ok: false as const, message: "Describe the scientific problem in 12–4,000 characters." };
   if (input.programmeId && !uuidPattern.test(input.programmeId)) return { ok: false as const, message: "Invalid programme identifier." };
@@ -324,7 +326,7 @@ export async function retrieveResearchEvidence(input: { description: string; pro
     const { data, error } = await db.from("programmes").select("id,name").eq("id", input.programmeId).eq("organisation_id", c.organisationId).maybeSingle();
     if (error || !data) return { ok: false as const, message: "The selected programme could not be verified in this workspace." };
   }
-  const search = buildEvidenceSearch(description);
+  const search = buildEvidenceSearch(description, input);
   if (!search.query || search.concepts.length < 2) return { ok: false as const, message: "The brief did not yield enough specific scientific concepts for a reliable search. Add the condition, affected system or biological process, and intended population." };
   try {
     // Search Europe PMC and PubMed for every brief. Independent providers are
@@ -420,14 +422,17 @@ export async function retrieveResearchEvidence(input: { description: string; pro
       }
       for (const alias of keys) aliases.set(alias, key);
     }
-    const evidence = [...merged.values()].slice(0, 100);
+    const evidence = classifyEvidenceRecords([...merged.values()].slice(0, 100), {
+      description, domainKey: input.domainKey, populationContext: input.populationContext, biologicalContext: input.biologicalContext,
+    });
     if (!evidence.length) {
       const europePmcErrors = settledPayloads.map(item => item.error).filter(Boolean);
       const europePmcStatus = europePmcErrors.length ? europePmcErrors.join("; ") : "no matching records";
       const pubmedStatus = pubmedResult.error || "no matching records";
       return { ok: false as const, message: "No records were retrieved from either literature provider. Europe PMC: " + europePmcStatus + ". PubMed: " + pubmedStatus + ". Your brief is retained; no project was created. Retry later or refine the search." };
     }
-    const evidenceThemes = buildEvidenceThemes(evidence);
+    const relevanceSummary = summarizeEvidenceRelevance(evidence);
+    const evidenceThemes = buildEvidenceThemes(evidence.filter(record => record.relevance === "direct" || record.relevance === "indirect"));
     const uniqueCountForProvider = (provider: "Europe PMC" | "PubMed") =>
       new Set(evidence.flatMap(record => (record.sourceRefs ?? []).filter(ref => ref.source === provider).map(ref => ref.sourceId))).size;
     const sources = [
@@ -441,7 +446,7 @@ export async function retrieveResearchEvidence(input: { description: string; pro
       sources, fallbackUsed: false, fallbackQuery: pubmedResult.query,
       totalHits: sources.reduce((total, item) => total + item.totalHits, 0),
       searchPassCount: payloads.length, failedSearchPassCount: settledPayloads.length - payloads.length,
-      evidence, evidenceThemes, excludedFutureDateCount: excludedFutureDates.length,
+      evidence, evidenceThemes, relevanceSummary, relevanceMethod: "transparent-context-v1", excludedFutureDateCount: excludedFutureDates.length,
       message: "",
     };
   } catch (error) {
@@ -481,6 +486,9 @@ export async function createResearchProject(input: ProjectInput) {
       genotype_scope: input.genotypeScope?.trim() || null,
       evidence_sources: evidenceRefs,
       evidence_retrieved_at: input.evidenceRetrievedAt,
+      evidence_relevance_summary: summarizeEvidenceRelevance(evidenceRefs),
+      evidence_relevance_method: "transparent-context-v1",
+      evidence_search_context: { research_domain: input.domainKey || "other_biological", population_context: input.populationContext?.trim() || null, biological_context: input.biologicalContext?.trim() || null },
     },
   }).select("*").single();
   if (error) return { ok: false as const, message: "Could not create the research project. Check your organisation role and linked records." };
