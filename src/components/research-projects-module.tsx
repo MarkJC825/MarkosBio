@@ -364,7 +364,7 @@ export function ResearchProjectsModule() {
           </article>) : <p className="workflow-muted">The retrieved set did not contain a recurring term across at least two records. No direction has been inferred. Broaden the search or review the articles manually.</p>}
         </section>
         {retrievedEvidence.filter(item => item.relevance === "direct" || item.relevance === "indirect").slice(0, showAllEvidence ? retrievedEvidence.length : 2).map((item: RetrievedEvidence,index:number)=><article className="workflow-template" key={item.sourceId ?? index}>
-          <div className="workflow-template-meta">{item.relevance === "direct" ? "DIRECTLY RELEVANT" : "INDIRECTLY RELEVANT"} · relevance score {item.relevanceScore ?? 0}</div><h3>{item.title}</h3><div className="workflow-template-meta">{item.authors} · {item.year || "Date not supplied"} · {(item.sourceRefs?.length ? item.sourceRefs.map(ref => `${ref.source} (${ref.sourceId})`).join(" · ") : `${item.source} (${item.sourceId})`)}</div>
+          <div className="workflow-template-meta">{item.relevance === "direct" ? "DIRECTLY RELEVANT" : "INDIRECTLY RELEVANT"}</div><h3>{item.title}</h3><div className="workflow-template-meta">{item.authors} · {item.year || "Date not supplied"} · {(item.sourceRefs?.length ? item.sourceRefs.map(ref => `${ref.source} (${ref.sourceId})`).join(" · ") : `${item.source} (${item.sourceId})`)}</div>
           {item.abstract ? <p>{item.abstract}</p> : <p className="workflow-muted">No abstract was supplied by the source record.</p>}
           {item.relevanceReasons?.length ? <p className="workflow-muted">Assessment: {item.relevanceReasons.join("; ")}</p> : null}<a href={item.url} target="_blank" rel="noreferrer">Open original record</a>
         </article>)}
