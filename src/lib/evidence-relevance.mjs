@@ -40,7 +40,7 @@ export function classifyEvidenceRecords(records, context = {}) {
     const populationHits = overlapCount(populationTerms, tokens);
     const conditionPhraseMatch = conditionPhrases.some(phrase => phraseMatches(phrase, text));
     const animalModel = [...ANIMAL_TERMS].some(term => new RegExp("\\b" + term + "\\b", "i").test(text));
-    const hasAbstract = String(record.abstract ?? "").trim().length >= 80;
+    const hasAbstract = String(record.abstract ?? "").trim().length >= 40;
     const conditionMatch = conditionPhraseMatch || (conditionTerms.length >= 2 && conditionHits >= Math.min(2, conditionTerms.length));
     let relevance = "not_relevant";
     let relevanceScore = 0;
