@@ -168,6 +168,11 @@ function isTemplateApplicable(template: AnyRow, domainKey: string, researchText:
   const has = (pattern: RegExp) => pattern.test(descriptor);
   if (domainKey === "human_disease") {
     if (has(/vaccine|immunoinformatics|infectious disease|pathogen|outbreak|viral|bacterial|protozo|helminth|fungal/)) return false;
+    // Human-disease evidence review is the default route for clinical,
+    // epidemiological and disease-mechanism questions. Target assessment is
+    // conditional on an explicit molecular target, sequence or structure aim.
+    if (has(/human disease evidence review/)) return true;
+    if (has(/biological target assessment|target assessment/) && !/molecular target|protein target|target hypothesis|target discovery|target validation|sequence analysis|protein structure|receptor|binding pocket/.test(question)) return false;
     if (has(/experimental validation|wet lab|laboratory validation/) && !/experiment|experimental|assay|cell culture|in vitro|in vivo|laboratory|validation study/.test(question)) return false;
     if (has(/diagnostic research|diagnostic development/) && !/diagnos|biomarker|screening test|assay development/.test(question)) return false;
   }
@@ -443,7 +448,7 @@ export function ResearchProjectsModule() {
             <div className="workflow-template-meta">{template.discipline.replaceAll("_"," ")} · v{template.version} · Best current match</div>
             <h3>{template.title}</h3><p>{template.description}</p>{template.matchedTerms.length > 0 && <p className="workflow-muted">Matched concepts: {template.matchedTerms.slice(0,5).join(", ")}</p>}
             <p className="workflow-muted">Start this pathway first. Other pathways are optional and should only be started when the research question and evidence justify them.</p>
-            {details?.workflows.some(workflow => workflow.template_id === template.id || workflow.template_key === template.template_key) ? <span className="workflow-muted">Already started for this project.</span> : <button className="workspace-secondary" disabled={busy} onClick={()=>void startWorkflow(template.id)}><Plus size={13}/> Start this pathway</button>}
+            {(() => { const existing = details?.workflows.find(workflow => workflow.template_id === template.id || workflow.template_key === template.template_key); return existing ? <button className="workspace-secondary" onClick={()=>setSelectedWorkflowId(existing.id)}><Play size={13}/> Open existing workflow · {String(existing.status).replaceAll("_"," ")}</button> : <button className="workspace-secondary" disabled={busy} onClick={()=>void startWorkflow(template.id)}><Plus size={13}/> Start this pathway</button>; })()}
           </article>)}
           {alternativeTemplates.length > 0 && <details className="workflow-pathway-group">
             <summary>Other potentially relevant pathways ({alternativeTemplates.length}) · optional</summary>
@@ -452,7 +457,7 @@ export function ResearchProjectsModule() {
               <div className="workflow-template-meta">{template.discipline.replaceAll("_"," ")} · v{template.version} · Secondary match</div>
               <h3>{template.title}</h3><p>{template.description}</p>
               <p className="workflow-muted">Matched concepts: {template.matchedTerms.slice(0,5).join(", ")}</p>
-              {details?.workflows.some(workflow => workflow.template_id === template.id || workflow.template_key === template.template_key) ? <span className="workflow-muted">Already started for this project.</span> : <button className="workspace-secondary" disabled={busy} onClick={()=>void startWorkflow(template.id)}><Plus size={13}/> Start optional pathway</button>}
+              {(() => { const existing = details?.workflows.find(workflow => workflow.template_id === template.id || workflow.template_key === template.template_key); return existing ? <button className="workspace-secondary" onClick={()=>setSelectedWorkflowId(existing.id)}><Play size={13}/> Open existing workflow · {String(existing.status).replaceAll("_"," ")}</button> : <button className="workspace-secondary" disabled={busy} onClick={()=>void startWorkflow(template.id)}><Plus size={13}/> Start optional pathway</button>; })()}
             </article>)}
           </details>}
           {!recommendedTemplates.length && <p className="workflow-muted">No pathway met the minimum relevance threshold for this project's question. Do not start an unrelated workflow. Refine the question or choose a pathway only after reviewing its scope.</p>}
