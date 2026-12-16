@@ -426,7 +426,7 @@ export async function retrieveResearchEvidence(input: { description: string; pro
       }
       for (const alias of keys) aliases.set(alias, key);
     }
-    const evidence = classifyEvidenceRecords([...merged.values()].slice(0, 100), {
+    const evidence: RetrievedEvidence[] = classifyEvidenceRecords([...merged.values()].slice(0, 100), {
       description, domainKey: input.domainKey, populationContext: input.populationContext, biologicalContext: input.biologicalContext,
     });
     if (!evidence.length) {
