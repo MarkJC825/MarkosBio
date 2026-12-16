@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { CheckCircle2, FolderPlus, History, Play, Plus, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 import { WorkspaceShell } from "@/components/workspace-modules";
+import { summarizeEvidenceRelevance } from "@/lib/evidence-relevance.mjs";
 import { ResearchProjectRecordLinks } from "@/components/research-project-record-links";
 import { useActiveWorkspace } from "@/components/active-workspace-context";
 import {
@@ -16,7 +17,7 @@ import {
 } from "@/app/actions/scientific-workflows";
 
 type AnyRow = Record<string, any>;
-type RetrievedEvidence = { source: "Europe PMC" | "PubMed"; sourceId: string; title: string; authors: string; year: string; doi: string | null; pmid: string | null; abstract: string; url: string; sourceRefs?: Array<{ source: "Europe PMC" | "PubMed"; sourceId: string; url: string }> };
+type RetrievedEvidence = { source: "Europe PMC" | "PubMed"; sourceId: string; title: string; authors: string; year: string; doi: string | null; pmid: string | null; abstract: string; url: string; relevance?: "direct" | "indirect" | "uncertain" | "not_relevant"; relevanceScore?: number; relevanceReasons?: string[]; relevanceMethod?: string; sourceRefs?: Array<{ source: "Europe PMC" | "PubMed"; sourceId: string; url: string }> };
 type EvidenceTheme = { theme: string; supportCount: number; supportingEvidence: Array<{ sourceId: string; title: string; url: string; year: string }>; direction: string; evidenceBasis: string };
 type WorkspaceData = { projects: AnyRow[]; templates: AnyRow[]; programmes: AnyRow[]; investigations: AnyRow[] };
 type DetailData = { project: AnyRow; workflows: AnyRow[]; steps: AnyRow[]; facts: AnyRow[]; events: AnyRow[] };
@@ -221,7 +222,7 @@ export function ResearchProjectsModule() {
     const workflowRecommendations = rankWorkflowTemplates(workspace?.templates ?? [], approvedQuestion + " " + investigationBrief).filter(template => template.relevance > 0).slice(0, 2);
     const workflowStarts = await Promise.all(workflowRecommendations.map(template => startScientificWorkflow(result.project.id, template.id)));
     const startedWorkflows = workflowStarts.filter(item => item.ok);
-    const approvedQuestionEvidence = retrievedEvidence.slice(0, 10).map(source => ({ type: "external_url", url: source.url, sourceId: source.sourceId, title: source.title }));
+    const approvedQuestionEvidence = retrievedEvidence.filter(source => source.relevance === "direct" || source.relevance === "indirect").slice(0, 10).map(source => ({ type: "external_url", url: source.url, sourceId: source.sourceId, title: source.title }));
     const approvalFacts = await Promise.all(workflowRecommendations.flatMap((template, index) => {
       const started = workflowStarts[index];
       const firstSteps = Array.isArray(template.definition?.steps) ? template.definition.steps : [];
@@ -323,7 +324,7 @@ export function ResearchProjectsModule() {
       <form className="workflow-create-form" onSubmit={async event => {
         event.preventDefault();
         setRetrievalBusy(true); setNotice(""); setShowAllEvidence(false);
-        const result = await retrieveResearchEvidence({ description: investigationBrief, programmeId: form.programmeId || undefined });
+        const result = await retrieveResearchEvidence({ description: investigationBrief, programmeId: form.programmeId || undefined, domainKey: form.domainKey, populationContext: form.populationContext, biologicalContext: form.biologicalContext });
         setRetrievalBusy(false);
         if (!result.ok) { setRetrievedEvidence([]); setEvidenceThemes([]); setRetrievalSources([]); setNotice(result.message ?? "Evidence retrieval failed."); return; }
         setRetrievedEvidence(result.evidence);
@@ -337,12 +338,16 @@ export function ResearchProjectsModule() {
       }}>
         <label className="wide">Research programme<select value={form.programmeId} onChange={event => {setForm({...form,programmeId:event.target.value});setRetrievedEvidence([]);setEvidenceThemes([]);setRetrievalSources([]);}}><option value="">No programme linked</option>{workspace?.programmes.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
         <label className="wide">What do you want to investigate?<textarea required minLength={12} maxLength={4000} rows={6} value={investigationBrief} onChange={event=>{setInvestigationBrief(event.target.value);setRetrievedEvidence([]);setEvidenceThemes([]);}} placeholder="Describe the disease mechanism, biological problem, therapeutic opportunity or scientific uncertainty you want to investigate. You do not need to know the target or project title yet."/><span className="workflow-muted">{investigationBrief.length.toLocaleString()} / 4,000 characters. Your full brief is retained; the literature search uses a focused set of key concepts.</span></label>
-        <div className="wide"><button className="workspace-primary" type="submit" disabled={retrievalBusy || investigationBrief.trim().length<12}><RefreshCw size={14}/>{retrievalBusy ? "Retrieving literature…" : "Retrieve literature evidence"}</button></div>
+        <label>Research domain<select value={form.domainKey} onChange={event=>setForm({...form,domainKey:event.target.value as typeof form.domainKey})}><option value="human_disease">Human disease / genetic disorder</option><option value="infectious_disease">Infectious disease / pathogen</option><option value="other_biological">Other biological research</option></select></label>
+        <label>Population context<input value={form.populationContext} onChange={event=>setForm({...form,populationContext:event.target.value})} placeholder="e.g. children and adults; human clinical population"/></label>
+        <label className="wide">Biological context<input value={form.biologicalContext} onChange={event=>setForm({...form,biologicalContext:event.target.value})} placeholder="Key organ, tissue, mechanism, target or biological process"/></label>
+        <div className="wide"><button className="workspace-primary" type="submit" disabled={retrievalBusy || investigationBrief.trim().length<12}><RefreshCw size={14}/>{retrievalBusy ? "Retrieving literature…" : "Retrieve and assess literature"}</button></div>
       </form>
       {retrievedEvidence.length > 0 && <div className="workflow-panel" style={{marginTop:14}}>
         <div className="workspace-eyebrow">EVIDENCE RETRIEVAL · {retrievalSources.filter(source => source.retrievedCount > 0).map(source => source.provider.toUpperCase()).join(" + ")}</div><h2>Retrieved evidence ({retrievedEvidence.length} unique records)</h2>
         <p className="workflow-muted">Both Europe PMC and PubMed are searched independently. Matching articles are merged and deduplicated while their provider identifiers remain attached. Records are source material, not verified conclusions. Retrieved at {formatDate(retrievedAt)}.</p>
         <div className="workflow-template-meta">{retrievalSources.map(source => `${source.provider}: ${source.retrievedCount} unique linked records · ${source.totalHits} matching records reported${source.passCount !== undefined ? ` · ${source.passCount} search passes completed` : ""}${source.failedPassCount ? ` · ${source.failedPassCount} search passes failed` : ""}${source.error ? ` · provider issue: ${source.error}` : ""}`).join(" | ")}</div>
+        {(() => { const summary = summarizeEvidenceRelevance(retrievedEvidence); return <section className="workflow-panel" aria-label="Evidence relevance report" style={{marginTop:12}}><div className="workspace-eyebrow">EVIDENCE RELEVANCE REPORT</div><h3>Automated relevance assessment</h3><p className="workflow-muted">Records are assessed against the research brief, domain, population and biological context. This transparent lexical screen prioritises review; it does not replace abstract/full-text screening or scientific judgement. Original retrieval records remain preserved.</p><div className="grid grid-cols-2 md:grid-cols-4 gap-2">{[["Directly relevant",summary.direct],["Indirectly relevant",summary.indirect],["Uncertain",summary.uncertain],["Not relevant",summary.not_relevant]].map(([label,count])=><div key={label} className="rounded-lg border border-slate-700 p-3"><b className="block text-lg">{count}</b><span className="text-xs text-slate-400">{label}</span></div>)}</div></section>; })()}
         <section className="workflow-panel" style={{marginTop:12}}>
           <div className="workspace-eyebrow">PRELIMINARY EVIDENCE THEMES</div>
           <h3>Recurring evidence concepts for review</h3>
@@ -358,24 +363,22 @@ export function ResearchProjectsModule() {
             <button className="workspace-secondary" type="button" onClick={()=>setApprovedQuestion(theme.direction)}>Use as starting point for question</button>
           </article>) : <p className="workflow-muted">The retrieved set did not contain a recurring term across at least two records. No direction has been inferred. Broaden the search or review the articles manually.</p>}
         </section>
-        {retrievedEvidence.slice(0, showAllEvidence ? retrievedEvidence.length : 2).map((item: RetrievedEvidence,index:number)=><article className="workflow-template" key={item.sourceId ?? index}>
-          <h3>{item.title}</h3><div className="workflow-template-meta">{item.authors} · {item.year || "Date not supplied"} · {(item.sourceRefs?.length ? item.sourceRefs.map(ref => `${ref.source} (${ref.sourceId})`).join(" · ") : `${item.source} (${item.sourceId})`)}</div>
+        {retrievedEvidence.filter(item => item.relevance === "direct" || item.relevance === "indirect").slice(0, showAllEvidence ? retrievedEvidence.length : 2).map((item: RetrievedEvidence,index:number)=><article className="workflow-template" key={item.sourceId ?? index}>
+          <div className="workflow-template-meta">{item.relevance === "direct" ? "DIRECTLY RELEVANT" : "INDIRECTLY RELEVANT"} · relevance score {item.relevanceScore ?? 0}</div><h3>{item.title}</h3><div className="workflow-template-meta">{item.authors} · {item.year || "Date not supplied"} · {(item.sourceRefs?.length ? item.sourceRefs.map(ref => `${ref.source} (${ref.sourceId})`).join(" · ") : `${item.source} (${item.sourceId})`)}</div>
           {item.abstract ? <p>{item.abstract}</p> : <p className="workflow-muted">No abstract was supplied by the source record.</p>}
-          <a href={item.url} target="_blank" rel="noreferrer">Open original record</a>
+          {item.relevanceReasons?.length ? <p className="workflow-muted">Assessment: {item.relevanceReasons.join("; ")}</p> : null}<a href={item.url} target="_blank" rel="noreferrer">Open original record</a>
         </article>)}
-        {retrievedEvidence.length > 2 && <div className="flex flex-wrap items-center gap-3" style={{margin:"10px 0 16px"}}>
-          <span className="workflow-muted">Showing {showAllEvidence ? retrievedEvidence.length : 2} of {retrievedEvidence.length} retrieved records.</span>
+        {retrievedEvidence.filter(item => item.relevance === "direct" || item.relevance === "indirect").length > 2 && <div className="flex flex-wrap items-center gap-3" style={{margin:"10px 0 16px"}}>
+          <span className="workflow-muted">Showing {showAllEvidence ? retrievedEvidence.filter(item => item.relevance === "direct" || item.relevance === "indirect").length : 2} relevant and indirectly relevant records.</span>
           <button className="workspace-secondary" type="button" aria-expanded={showAllEvidence} onClick={() => setShowAllEvidence(value => !value)}>
-            {showAllEvidence ? "Show fewer records" : `Show all ${retrievedEvidence.length} records`}
+            {showAllEvidence ? "Show fewer records" : `Show all ${retrievedEvidence.filter(item => item.relevance === "direct" || item.relevance === "indirect").length} relevant records`}
           </button>
         </div>}
+        {retrievedEvidence.some(item => item.relevance === "uncertain" || item.relevance === "not_relevant") && <details className="workflow-evidence-support"><summary>Review uncertain and excluded records ({retrievedEvidence.filter(item => item.relevance === "uncertain" || item.relevance === "not_relevant").length})</summary>{retrievedEvidence.filter(item => item.relevance === "uncertain" || item.relevance === "not_relevant").map(item=><article className="workflow-template" key={item.sourceId}><div className="workflow-template-meta">{item.relevance === "uncertain" ? "UNCERTAIN · HUMAN REVIEW REQUIRED" : "NOT RELEVANT TO CURRENT QUESTION"}</div><h3>{item.title}</h3><p className="workflow-muted">{item.relevanceReasons?.join("; ")}</p><a href={item.url} target="_blank" rel="noreferrer">Open original record</a></article>)}</details>}
         <form className="workflow-create-form" onSubmit={createProject}>
           <div className="wide"><div className="workspace-eyebrow">YOUR SCIENTIFIC REVIEW AND APPROVAL</div></div>
           <label className="wide">Proposed project title<input required minLength={3} maxLength={240} value={projectTitle} onChange={event=>setProjectTitle(event.target.value)}/></label>
           <label className="wide">Research question to approve<textarea required minLength={10} maxLength={1200} rows={3} value={approvedQuestion} onChange={event=>setApprovedQuestion(event.target.value)}/></label>
-          <label>Research domain<select value={form.domainKey} onChange={event=>setForm({...form,domainKey:event.target.value as typeof form.domainKey})}><option value="human_disease">Human disease / genetic disorder</option><option value="infectious_disease">Infectious disease / pathogen</option><option value="other_biological">Other biological research</option></select></label>
-          <label>Population context<input value={form.populationContext} onChange={event=>setForm({...form,populationContext:event.target.value})} placeholder="Optional; only enter if relevant"/></label>
-          <label className="wide">Biological context<input value={form.biologicalContext} onChange={event=>setForm({...form,biologicalContext:event.target.value})} placeholder="Optional; can be established during investigation"/></label>
           <div className="wide"><p className="workflow-muted">Approval creates one project and saves retrieved source records and the retrieval timestamp in its provenance metadata. It does not claim that the literature proves a treatment works.</p><button className="workspace-primary" disabled={busy || !projectTitle.trim() || approvedQuestion.trim().length<10}>{busy ? "Creating approved project…" : "Approve question and establish project"}</button></div>
         </form>
       </div>}
