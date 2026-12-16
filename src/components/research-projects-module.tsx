@@ -129,8 +129,11 @@ function StepCard({ step, onChanged }: { step: AnyRow; onChanged: () => Promise<
       </div>
       <Status value={step.status}/>
     </div>
-    {Array.isArray(step.blocked_reasons) && step.blocked_reasons.length > 0 && <ul className="workflow-blocked-reasons">{step.blocked_reasons.map((reason: string) => <li key={reason}>{reason}</li>)}</ul>}
-    {step.status === "available" && <button className="workspace-primary" disabled={busy} onClick={() => transition("in_progress")}><Play size={14}/> Start step</button>}
+    <details className="workflow-step-disclosure">
+      <summary>View prerequisites, actions and recorded outputs</summary>
+      {Array.isArray(step.blocked_reasons) && step.blocked_reasons.length > 0 && <ul className="workflow-blocked-reasons">{step.blocked_reasons.map((reason: string) => <li key={reason}>{reason}</li>)}</ul>}
+      {step.status === "blocked" && <p className="workflow-muted">Blocked means one or more prerequisite facts or earlier steps have not been established. It is not a failed result and does not invalidate the research project. Record evidence-based facts in the prerequisite section, then readiness is recalculated.</p>}
+      {step.status === "available" && <button className="workspace-primary" disabled={busy} onClick={() => transition("in_progress")}><Play size={14}/> Start step</button>}
     {step.status === "failed" && <button className="workspace-secondary" disabled={busy} onClick={() => transition("in_progress")}><RefreshCw size={14}/> Retry step</button>}
     {step.status === "queued" && <button className="workspace-secondary" disabled={busy} onClick={() => transition("running")}>Mark running</button>}
     {active && step.status !== "queued" && <div className="workflow-step-actions">
@@ -155,7 +158,23 @@ function StepCard({ step, onChanged }: { step: AnyRow; onChanged: () => Promise<
       {step.waiver_rationale && <span>Waiver: {step.waiver_rationale}</span>}
       {step.failure_rationale && <span>Failure: {step.failure_rationale}</span>}
     </div>
+    </details>
   </article>;
+}
+
+function isTemplateApplicable(template: AnyRow, domainKey: string, researchText: string): boolean {
+  const descriptor = [template.template_key, template.title, template.discipline, template.description, template.objective].join(" ").toLowerCase();
+  const question = researchText.toLowerCase();
+  const has = (pattern: RegExp) => pattern.test(descriptor);
+  if (domainKey === "human_disease") {
+    if (has(/vaccine|immunoinformatics|infectious disease|pathogen|outbreak|viral|bacterial|protozo|helminth|fungal/)) return false;
+    if (has(/experimental validation|wet lab|laboratory validation/) && !/experiment|experimental|assay|cell culture|in vitro|in vivo|laboratory|validation study/.test(question)) return false;
+    if (has(/diagnostic research|diagnostic development/) && !/diagnos|biomarker|screening test|assay development/.test(question)) return false;
+  }
+  if (domainKey === "infectious_disease") {
+    if (has(/human disease evidence review/) && !/clinical|patient|population|epidemiolog/.test(question)) return false;
+  }
+  return true;
 }
 
 function rankWorkflowTemplates(templates: AnyRow[], researchText: string): Array<AnyRow & { matchedTerms: string[]; relevance: number }> {
@@ -219,7 +238,9 @@ export function ResearchProjectsModule() {
     if (!retrievedEvidence.length || approvedQuestion.trim().length < 10 || !projectTitle.trim()) { setNotice("Retrieve evidence and review a research question and project title before approval."); setBusy(false); return; }
     const result = await createResearchProject({ ...form, title: projectTitle, objective: investigationBrief, researchQuestion: approvedQuestion, evidenceRefs: retrievedEvidence, evidenceRetrievedAt: retrievedAt });
     if (!result.ok) { setBusy(false); setNotice(result.message ?? "The operation could not be completed."); return; }
-    const workflowRecommendations = rankWorkflowTemplates(workspace?.templates ?? [], approvedQuestion + " " + investigationBrief).filter(template => template.relevance > 0).slice(0, 2);
+    const workflowRecommendations = rankWorkflowTemplates(workspace?.templates ?? [], approvedQuestion + " " + investigationBrief)
+      .filter(template => template.relevance >= 2 && isTemplateApplicable(template, form.domainKey, approvedQuestion + " " + investigationBrief))
+      .slice(0, 1);
     const workflowStarts = await Promise.all(workflowRecommendations.map(template => startScientificWorkflow(result.project.id, template.id)));
     const startedWorkflows = workflowStarts.filter(item => item.ok);
     const approvedQuestionEvidence = retrievedEvidence.filter(source => source.relevance === "direct" || source.relevance === "indirect").slice(0, 10).map(source => ({ type: "external_url", url: source.url, sourceId: source.sourceId, title: source.title }));
@@ -257,10 +278,15 @@ export function ResearchProjectsModule() {
 
   const visibleProjects = workspace?.projects.filter(project => project.status !== "archived") ?? [];
   const selectedProject = visibleProjects.find(project => project.id === selectedProjectId);
-  const recommendedTemplates = useMemo(
-    () => rankWorkflowTemplates(workspace?.templates ?? [], String(selectedProject?.objective ?? "") + " " + String(selectedProject?.research_question ?? "")),
-    [workspace?.templates, selectedProject?.objective, selectedProject?.research_question]
+  const projectResearchText = String(selectedProject?.objective ?? "") + " " + String(selectedProject?.research_question ?? "");
+  const projectDomain = String(selectedProject?.domain_key ?? selectedProject?.metadata?.domainKey ?? "other_biological");
+  const rankedProjectTemplates = useMemo(
+    () => rankWorkflowTemplates(workspace?.templates ?? [], projectResearchText)
+      .filter(template => template.relevance >= 2 && isTemplateApplicable(template, projectDomain, projectResearchText)),
+    [workspace?.templates, projectResearchText, projectDomain]
   );
+  const recommendedTemplates = rankedProjectTemplates.slice(0, 1);
+  const alternativeTemplates = rankedProjectTemplates.slice(1);
   const activeWorkflow = details?.workflows.find(workflow => workflow.id === selectedWorkflowId);
   const workflowSteps = details?.steps.filter(step => step.workflow_instance_id === selectedWorkflowId) ?? [];
   const workflowFacts = details?.facts.filter(fact => fact.workflow_instance_id === selectedWorkflowId) ?? [];
@@ -286,6 +312,14 @@ export function ResearchProjectsModule() {
       .workflow-template-meta{font-size:10px;opacity:.66;margin-bottom:9px;text-transform:uppercase;letter-spacing:.04em}
       .workflow-step{border:1px solid var(--border,#d8dee8);border-radius:10px;padding:13px;margin:9px 0;background:var(--panel,#fff)}
       .workflow-step-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+      .workflow-step-disclosure{margin-top:10px;border-top:1px solid var(--border,#d8dee8);padding-top:8px}
+      .workflow-step-disclosure>summary{cursor:pointer;font-size:11px;font-weight:650;color:var(--accent,#7fb9c2)}
+      .workflow-step-disclosure[open]>summary{margin-bottom:8px}
+      .workflow-pathway-group{margin-top:12px;border:1px solid var(--border,#d8dee8);border-radius:9px;padding:10px}
+      .workflow-pathway-group>summary{cursor:pointer;font-size:12px;font-weight:650}
+      .workflow-section-disclosure{border:1px solid var(--border,#d8dee8);border-radius:9px;padding:12px;margin-bottom:14px}
+      .workflow-section-disclosure>summary{cursor:pointer;font-size:14px;font-weight:700}
+      .workflow-section-disclosure[open]>summary{margin-bottom:10px}
       .workflow-step-title h3{font-size:14px;margin:3px 0 0}.workflow-step-type{font-size:10px;opacity:.65;text-transform:uppercase;letter-spacing:.04em}
       .workflow-blocked-reasons{margin:10px 0;padding:9px 9px 9px 26px;background:var(--muted,#f5f7fa);border-radius:7px;font-size:11px;line-height:1.5}
       .workflow-step-actions,.workflow-waiver-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:11px}
@@ -394,10 +428,22 @@ export function ResearchProjectsModule() {
         {selectedProject && <section className="workflow-panel">
           <div className="workspace-eyebrow">LEVEL 3 · CONNECTED RESEARCH WORKFLOWS</div><h2>Available scientific pathways</h2><p className="workflow-muted">Pathways are ranked by transparent keyword overlap between the approved question and each published template. This is a navigation aid, not a scientific validity score. Review the scope before starting a pathway. Each workflow is version-pinned and records its evidence, outputs and execution history.</p>
           {recommendedTemplates.map(template=><article className="workflow-template" key={template.id}>
-            <div className="workflow-template-meta">{template.discipline.replaceAll("_"," ")} · v{template.version}{template.relevance > 0 ? " · Suggested match" : ""}</div>
+            <div className="workflow-template-meta">{template.discipline.replaceAll("_"," ")} · v{template.version} · Best current match</div>
             <h3>{template.title}</h3><p>{template.description}</p>{template.matchedTerms.length > 0 && <p className="workflow-muted">Matched concepts: {template.matchedTerms.slice(0,5).join(", ")}</p>}
-            <button className="workspace-secondary" disabled={busy} onClick={()=>void startWorkflow(template.id)}><Plus size={13}/> Start for this project</button>
+            <p className="workflow-muted">Start this pathway first. Other pathways are optional and should only be started when the research question and evidence justify them.</p>
+            {details?.workflows.some(workflow => workflow.template_id === template.id || workflow.template_key === template.template_key) ? <span className="workflow-muted">Already started for this project.</span> : <button className="workspace-secondary" disabled={busy} onClick={()=>void startWorkflow(template.id)}><Plus size={13}/> Start this pathway</button>}
           </article>)}
+          {alternativeTemplates.length > 0 && <details className="workflow-pathway-group">
+            <summary>Other potentially relevant pathways ({alternativeTemplates.length}) · optional</summary>
+            <p className="workflow-muted">These have some topic overlap but are not the first recommended route. Review their purpose before starting one.</p>
+            {alternativeTemplates.map(template=><article className="workflow-template" key={template.id}>
+              <div className="workflow-template-meta">{template.discipline.replaceAll("_"," ")} · v{template.version} · Secondary match</div>
+              <h3>{template.title}</h3><p>{template.description}</p>
+              <p className="workflow-muted">Matched concepts: {template.matchedTerms.slice(0,5).join(", ")}</p>
+              {details?.workflows.some(workflow => workflow.template_id === template.id || workflow.template_key === template.template_key) ? <span className="workflow-muted">Already started for this project.</span> : <button className="workspace-secondary" disabled={busy} onClick={()=>void startWorkflow(template.id)}><Plus size={13}/> Start optional pathway</button>}
+            </article>)}
+          </details>}
+          {!recommendedTemplates.length && <p className="workflow-muted">No pathway met the minimum relevance threshold for this project's question. Do not start an unrelated workflow. Refine the question or choose a pathway only after reviewing its scope.</p>}
           {workspace && !workspace.templates.length && <p className="workflow-muted">No published workflow templates are available.</p>}
         </section>}
       </aside>
@@ -437,22 +483,26 @@ export function ResearchProjectsModule() {
         {selectedProject && <ResearchProjectRecordLinks projectId={selectedProject.id}/>}
 
         {activeWorkflow && <section className="workflow-panel">
-          <h2>Prerequisite facts</h2>
-          <p className="workflow-muted">Record explicit Yes/No findings with a rationale. Unknown is not the same as No. Changing a fact recalculates only steps that have not started.</p>
-          {requiredFactKeys.map(key=><FactEditor key={key} factKey={key} workflowInstanceId={activeWorkflow.id} current={factMap.get(key)} onSaved={()=>refreshDetails()}/>)}
+          <details className="workflow-section-disclosure">
+            <summary>Prerequisite facts ({requiredFactKeys.length}) · expand when ready to record evidence</summary>
+            <p className="workflow-muted">Record explicit Yes/No findings with a rationale. Unknown is not the same as No. Changing a fact recalculates only steps that have not started. Do not guess or mark a fact Yes/No without evidence; leave it not established until you can support it.</p>
+            {requiredFactKeys.map(key=><FactEditor key={key} factKey={key} workflowInstanceId={activeWorkflow.id} current={factMap.get(key)} onSaved={()=>refreshDetails()}/>)}
+          </details>
         </section>}
 
         {activeWorkflow && <section className="workflow-panel">
-          <h2><History size={15} style={{verticalAlign:"-2px"}}/> Workflow event history</h2>
-          <div className="workflow-events">
-            {workflowEvents.map(event=><div className="workflow-event" key={event.id}>
-              <strong>{event.event_type.replaceAll("_"," ")}{event.to_status ? ` · ${event.to_status.replaceAll("_"," ")}` : ""}</strong>
-              <small>{formatDate(event.occurred_at)}{event.from_status ? ` · ${event.from_status} → ${event.to_status}` : ""}</small>
-              {event.details?.factKey && <div>{event.details.factKey}: {String(event.details.value)}</div>}
-              {event.details?.stepKey && <div>{event.details.stepKey}</div>}
-            </div>)}
-            {!workflowEvents.length && <p className="workflow-muted">No workflow events recorded.</p>}
-          </div>
+          <details className="workflow-section-disclosure">
+            <summary><History size={15} style={{verticalAlign:"-2px"}}/> Workflow event history ({workflowEvents.length})</summary>
+            <div className="workflow-events">
+              {workflowEvents.map(event=><div className="workflow-event" key={event.id}>
+                <strong>{event.event_type.replaceAll("_"," ")}{event.to_status ? ` · ${event.to_status.replaceAll("_"," ")}` : ""}</strong>
+                <small>{formatDate(event.occurred_at)}{event.from_status ? ` · ${event.from_status} → ${event.to_status}` : ""}</small>
+                {event.details?.factKey && <div>{event.details.factKey}: {String(event.details.value)}</div>}
+                {event.details?.stepKey && <div>{event.details.stepKey}</div>}
+              </div>)}
+              {!workflowEvents.length && <p className="workflow-muted">No workflow events recorded.</p>}
+            </div>
+          </details>
         </section>}
 
         {!selectedProject && <section className="workflow-panel"><h2>Start with a research project</h2><p className="workflow-muted">A project holds the scientific objective. A workflow instance records one versioned pathway through that objective.</p><button className="workspace-primary" onClick={()=>setShowProjectForm(true)}><FolderPlus size={14}/> Create first project</button></section>}
