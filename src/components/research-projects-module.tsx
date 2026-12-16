@@ -279,7 +279,7 @@ export function ResearchProjectsModule() {
   const visibleProjects = workspace?.projects.filter(project => project.status !== "archived") ?? [];
   const selectedProject = visibleProjects.find(project => project.id === selectedProjectId);
   const projectResearchText = String(selectedProject?.objective ?? "") + " " + String(selectedProject?.research_question ?? "");
-  const projectDomain = String(selectedProject?.domain_key ?? selectedProject?.metadata?.domainKey ?? "other_biological");
+  const projectDomain = String(selectedProject?.domain_key ?? selectedProject?.metadata?.research_domain ?? selectedProject?.metadata?.domainKey ?? "other_biological");
   const rankedProjectTemplates = useMemo(
     () => rankWorkflowTemplates(workspace?.templates ?? [], projectResearchText)
       .filter(template => template.relevance >= 2 && isTemplateApplicable(template, projectDomain, projectResearchText)),
