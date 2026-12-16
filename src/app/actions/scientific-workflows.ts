@@ -117,6 +117,10 @@ export type RetrievedEvidence = {
   pmid: string | null;
   abstract: string;
   url: string;
+  relevance?: "direct" | "indirect" | "uncertain" | "not_relevant";
+  relevanceScore?: number;
+  relevanceReasons?: string[];
+  relevanceMethod?: string;
   sourceRefs?: Array<{ source: "Europe PMC" | "PubMed"; sourceId: string; url: string }>;
 };
 
