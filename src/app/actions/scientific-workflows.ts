@@ -462,8 +462,12 @@ export async function createResearchProject(input: ProjectInput) {
   if (!input.title?.trim() || input.title.trim().length < 2 || input.title.trim().length > 240) {
     return { ok: false as const, message: "Project title must contain 2–240 characters." };
   }
-  if (!input.objective?.trim() || input.objective.trim().length < 2 || input.objective.trim().length > 1200) {
-    return { ok: false as const, message: "Research objective must contain 2–1,200 characters." };
+  if (!input.objective?.trim() || input.objective.trim().length < 2 || input.objective.trim().length > 4000) {
+    return { ok: false as const, message: "Research brief must contain 2–4,000 characters." };
+  }
+  const researchQuestion = input.researchQuestion?.trim() ?? "";
+  if (researchQuestion.length < 1 || researchQuestion.length > 1200) {
+    return { ok: false as const, message: "Research question must contain 1–1,200 characters." };
   }
   if (input.programmeId && !uuidPattern.test(input.programmeId)) return { ok: false as const, message: "Invalid programme identifier." };
   if (input.diseaseInvestigationId && !uuidPattern.test(input.diseaseInvestigationId)) return { ok: false as const, message: "Invalid disease investigation identifier." };
