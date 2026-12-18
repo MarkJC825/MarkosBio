@@ -66,7 +66,7 @@ WITH source_rows AS (
     NULLIF(item->>'doi','') AS doi,
     NULLIF(item->>'pmid','') AS pmid,
     NULLIF(item->>'url','') AS source_url,
-    NULLIF(substring(COALESCE(item->>'year','') from '\\d{4}'),'')::integer AS publication_year,
+    NULLIF(substring(COALESCE(item->>'year','') from '[0-9]{4}'),'')::integer AS publication_year,
     COALESCE(item->>'relevance','uncertain') AS relevance,
     NULLIF(item->>'relevanceScore','')::numeric AS relevance_score,
     COALESCE(item->>'relevanceMethod','unassessed') AS relevance_method,
