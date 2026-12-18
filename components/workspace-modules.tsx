@@ -27,7 +27,7 @@ const navGroups: { label: string; items: readonly WorkspaceNavItem[] }[] = [
 ];
 const links = navGroups.flatMap(group => group.items);
 const guidedWorkflows = [
-  ["Disease intelligence","Biological targets","Genes, proteins & literature","Target readiness hub"],
+  ["Disease intelligence","Biological targets","Genes, proteins & literature","Biological Intelligence"],
   ["Compound Registry & Libraries","Ligand & Similarity Workbench","Molecular Docking & Screening","Scientific Candidate Registry"],
   ["Experiments & assays","Protocols & SOPs","Execution & observations","Assay quality control","Assay data analysis","Dose-response modelling","Evidence relationships"],
   ["Stage-Gate Review & Decisions","Candidate Evidence Dossier & Reporting","Research Artefacts","Audit Trail & Version History","Team & Access Controls"],
