@@ -7,7 +7,7 @@ type Assessment = {
   limitations: string[];
   interpretation: string;
 };
-type SimilarityResult = { task:string; status:string; hitCount?:number; topHits?:Array<{accession:string;identityPercent:number|null;queryCoveragePercent:number|null;evalue:number}>; interpretation?:string; limitations?:string[] };
+type SimilarityResult = { task:string; status:string; hitCount?:number; topHits?:Array<{accession:string;identityPercent:number|null;queryCoveragePercent:number|null;evalue:number}>; interpretation?:string; limitations?:string[]; msa?:{status:string;summary?:{sequenceCount:number;alignedLength:number;queryCoveragePercent:number|null;meanColumnIdentityPercent:number|null;percentColumnsAtLeast70PercentIdentity:number|null};error?:string} };
 export function OutbreakScientificAssessment({targetId}:{targetId:string;runId?:string}) {
   const [assessment,setAssessment]=useState<Assessment|null>(null);
   const [sequenceStatus,setSequenceStatus]=useState("Select a saved target to start automatic evidence and sequence assessment.");
@@ -27,7 +27,7 @@ export function OutbreakScientificAssessment({targetId}:{targetId:string;runId?:
       const response=await fetch("/api/targets/sequence-homology?"+params.toString(),{cache:"no-store"});
       const data=await response.json();if(!response.ok)throw new Error(data.error||"Sequence-similarity result retrieval failed.");
       if(data.status==="running")continue;
-      if(data.ok&&data.result)return data.result as SimilarityResult;
+      if(data.ok&&data.result){const result=data.result as SimilarityResult;if(task==="strain_conservation"){const accessions=(result.topHits??[]).map(hit=>hit.accession).filter(Boolean);const submitted=await fetch("/api/targets/sequence-alignment",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({targetId,accessions})});const alignmentJob=await submitted.json();if(!submitted.ok)throw new Error(alignmentJob.error||"Clustal Omega alignment could not be submitted.");let alignment:any=null;for(let poll=0;poll<18;poll++){await new Promise(resolve=>window.setTimeout(resolve,10000));const statusResponse=await fetch("/api/targets/sequence-alignment?"+new URLSearchParams({targetId,jobId:alignmentJob.jobId}),{cache:"no-store"});const statusData=await statusResponse.json();if(!statusResponse.ok)throw new Error(statusData.error||"Clustal Omega result retrieval failed.");if(statusData.status==="running")continue;alignment=statusData;break;}if(!alignment||alignment.status!=="completed")throw new Error("Clustal Omega is still running or did not complete.");result.msa={status:"completed",summary:alignment.summary};}return result;}
       throw new Error(data.message||"Sequence-similarity analysis did not complete.");
     }
     throw new Error("NCBI BLASTP is still running after three minutes. Retry the target sequence assessment.");
@@ -58,6 +58,7 @@ export function OutbreakScientificAssessment({targetId}:{targetId:string;runId?:
         <b className="text-xs">{result.task==="human_similarity"?"Human-host similarity": "Pathogen-proteome similarity"}</b>
         <p className="mt-1 text-xs text-slate-300">{result.hitCount??0} BLASTP hits returned.</p>
         {result.topHits?.slice(0,5).map((hit,j)=><p key={hit.accession+j} className="text-xs text-slate-400">{hit.accession} · {hit.identityPercent??"—"}% identity · {hit.queryCoveragePercent??"—"}% query coverage · E={hit.evalue}</p>)}
+        {result.msa?.summary&&<p className="mt-2 text-xs text-emerald-200">Clustal Omega MSA: {result.msa.summary.sequenceCount} sequences · {result.msa.summary.alignedLength} aligned columns · {result.msa.summary.meanColumnIdentityPercent??"—"}% mean column identity · {result.msa.summary.percentColumnsAtLeast70PercentIdentity??"—"}% columns at least 70% identical · {result.msa.summary.queryCoveragePercent??"—"}% query coverage.</p>}
         {result.interpretation&&<p className="mt-1 text-xs text-slate-400">{result.interpretation}</p>}
         {result.limitations?.map((item,j)=><p key={j} className="mt-1 text-[11px] text-slate-500">{item}</p>)}
       </div>)}
@@ -75,6 +76,6 @@ export function OutbreakScientificAssessment({targetId}:{targetId:string;runId?:
       </div>}
     </article>
     <p className="mt-3 text-xs text-cyan-200">After docking, eligible ChEMBL analogue evidence is retrieved automatically, followed by candidate promotion and virtual assay design.</p>
-    <p className="text-[11px] text-slate-500">BLASTP results are pairwise similarity evidence, not formal multiple-sequence alignment or proof of selectivity. Evidence scores are not probabilities of druggability. QSAR estimates and simulated dose-response observations are computational hypotheses, not measured potency.</p>
+    <p className="text-[11px] text-slate-500">BLASTP results are pairwise similarity evidence. Pathogen-proteome hits are passed to Clustal Omega for formal multiple-sequence alignment when sufficient homolog sequences are available; neither result proves selectivity. Evidence scores are not probabilities of druggability. QSAR estimates and simulated dose-response observations are computational hypotheses, not measured potency.</p>
   </section>;
 }
