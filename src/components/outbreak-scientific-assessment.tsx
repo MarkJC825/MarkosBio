@@ -42,7 +42,7 @@ export function OutbreakScientificAssessment({targetId}:{targetId:string;runId?:
       const summaries=outcomes.map((outcome,index)=>outcome.status==="fulfilled"
         ? names[index]+": completed"
         : names[index]+": "+(outcome.reason instanceof Error?outcome.reason.message:"failed"));
-      setSequenceResults(outcomes.filter((x):x is PromiseFulfilledResult<SimilarityResult|void>=>x.status==="fulfilled").map(x=>x.value).filter((x):x is SimilarityResult=>Boolean(x)));
+      setSequenceResults(outcomes.flatMap(outcome=>outcome.status==="fulfilled"&&outcome.value?[outcome.value as SimilarityResult]:[]));
       setSequenceStatus(summaries.join(" · "));setBusy(false);
     })();
     return()=>{active=false};
