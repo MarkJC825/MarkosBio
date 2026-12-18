@@ -11,5 +11,5 @@ export default async function Home() {
     .eq("user_id", user.id)
     .limit(1);
   if (error || !memberships?.length) redirect("/onboarding");
-  redirect("/programmes");
+  redirect("/biological-intelligence");
 }

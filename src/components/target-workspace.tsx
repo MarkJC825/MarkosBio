@@ -321,8 +321,8 @@ export function TargetReadinessHub() {
   const [loading,setLoading]=useState(true);
   useEffect(()=>{let active=true;Promise.all([listResearchRecords("targets"),listDiseaseInvestigations(),listBiologicalRecords()]).then(([t,d,b])=>{if(!active)return;if(t.ok)setTargets(t.records as TargetRow[]);else setNotice(t.message??"Could not load targets.");if(d.ok)setInvestigations(d.records as Investigation[]);if(b.ok)setRecords(b.records as BioRecord[]);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[]);
   const filtered=useMemo(()=>targets.filter(t=>(t.preferred_name+" "+t.gene_symbol+" "+t.organism).toLowerCase().includes(query.toLowerCase())),[targets,query]);
-  return <WorkspaceShell active="Target readiness hub" dataMode="supabase">
-    <div className="workspace-eyebrow">DISEASE & BIOLOGY · STEP 3 OF 3</div><div className="workspace-title-row"><div><h1>Target readiness hub</h1><p>Review disease-linked targets and the sequence and structure evidence attached to each record before entering countermeasure discovery.</p></div></div>
+  return <WorkspaceShell active="Biological Intelligence" dataMode="supabase">
+    <div className="workspace-eyebrow">BIOLOGICAL INTELLIGENCE · RESEARCH WORKSPACE</div><div className="workspace-title-row"><div><h1>Biological Intelligence</h1><p>Move from disease investigations to validated biological targets, sequence and structural evidence, and downstream discovery. Projects provide the organizing context for each investigation.</p></div><Link className="workspace-primary" href="/research-projects">Open Projects <ArrowRight size={14}/></Link></div>
     <div className="target-workflow-steps"><Link href="/disease-intelligence">01 Disease intelligence</Link><Link href="/targets">02 Biological targets</Link><span className="current">03 Target readiness hub</span></div>
     {notice&&<div className="workspace-transfer-notice">{notice}</div>}
     <div className="workspace-toolbar"><div><b>{filtered.length}</b> biological targets</div><label><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search target records…"/></label></div>

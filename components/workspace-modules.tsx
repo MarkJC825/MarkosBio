@@ -19,15 +19,15 @@ import { getOperationalInbox } from "@/app/actions/research-activity";
 import { Atom,BookOpen,Boxes,FlaskConical,FolderKanban,LayoutDashboard,Target,Workflow,ShieldCheck,Plus,Search,ArrowUpRight,Trash2,Download,Upload,ClipboardCheck,FileSpreadsheet,GitBranch,GitCommit,ClipboardList,Users,Building2,CalendarDays,ChartNoAxesCombined,History } from "lucide-react";
 type WorkspaceNavItem = readonly [string, string, typeof LayoutDashboard];
 const navGroups: { label: string; items: readonly WorkspaceNavItem[] }[] = [
-  { label: "Start here", items: [["Overview","/",LayoutDashboard],["Programmes & Projects","/programmes",FolderKanban],["Research Activity","/research-activity",ChartNoAxesCombined],["Flagship outbreak demo","/outbreak-demo",BookOpen]] },
-  { label: "Disease & biology", items: [["Disease intelligence","/disease-intelligence",BookOpen],["Biological targets","/targets",Target],["Genes, proteins & literature","/literature-sources",BookOpen],["Target readiness hub","/biological-intelligence",Atom]] },
+  { label: "Biological Intelligence", items: [["Biological Intelligence","/biological-intelligence",Atom],["Projects","/research-projects",FolderKanban],["Disease intelligence","/disease-intelligence",BookOpen],["Biological targets","/targets",Target],["Genes, proteins & literature","/literature-sources",BookOpen]] },
+  { label: "Start here", items: [["Overview","/overview",LayoutDashboard],["Programmes","/programmes",FolderKanban],["Flagship outbreak demo","/outbreak-demo",BookOpen]] },
   { label: "Countermeasure discovery", items: [["Compound Registry & Libraries","/compounds",Boxes],["Ligand & Similarity Workbench","/ligands",Atom],["Molecular Docking & Screening","/docking",Workflow],["Scientific Candidate Registry","/scientific-candidates",Boxes],["Vaccine & Immunoinformatics Studio","/vaccine-research",ShieldCheck],["Diagnostic Research","/diagnostic-research",FlaskConical]] },
   { label: "Experimental science", items: [["Experiments & assays","/experiments",FlaskConical],["Plate layout designer","/plate-layout",FlaskConical],["Protocols & SOPs","/protocols",ClipboardList],["Execution & observations","/assay-results",FileSpreadsheet],["Assay quality control","/assay-qc",ClipboardCheck],["Assay data analysis","/assay-analysis",ChartNoAxesCombined],["Dose-response modelling","/dose-response",ChartNoAxesCombined],["Evidence relationships","/evidence-relationships",GitBranch]] },
   { label: "Governance & reporting", items: [["Stage-Gate Review & Decisions","/research-governance",ShieldCheck],["Candidate Evidence Dossier & Reporting","/candidate-dossier",BookOpen],["Research Artefacts","/research-artefacts",BookOpen],["Audit Trail & Version History","/audit-trail",History],["Team & Access Controls","/memberships",Users]] }
 ];
 const links = navGroups.flatMap(group => group.items);
 const guidedWorkflows = [
-  ["Disease intelligence","Biological targets","Genes, proteins & literature","Target readiness hub"],
+  ["Disease intelligence","Biological targets","Genes, proteins & literature","Biological Intelligence"],
   ["Compound Registry & Libraries","Ligand & Similarity Workbench","Molecular Docking & Screening","Scientific Candidate Registry"],
   ["Experiments & assays","Protocols & SOPs","Execution & observations","Assay quality control","Assay data analysis","Dose-response modelling","Evidence relationships"],
   ["Stage-Gate Review & Decisions","Candidate Evidence Dossier & Reporting","Research Artefacts","Audit Trail & Version History","Team & Access Controls"],
