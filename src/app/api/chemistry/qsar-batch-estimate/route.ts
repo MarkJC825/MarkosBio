@@ -29,6 +29,7 @@ export async function POST(request: Request) {
   const { data: results, error: resultsError } = await db.from("batch_screening_results")
     .select("id,compound_id,compounds(preferred_name,canonical_smiles)")
     .eq("batch_run_id", run.id).eq("organisation_id", membership.organisation_id)
+    .eq("execution_status", "completed").not("vina_affinity_kcal", "is", null)
     .order("vina_affinity_kcal", { ascending: true, nullsFirst: false }).limit(5);
   if (resultsError) return NextResponse.json({ error: "Could not load batch compounds: " + resultsError.message }, { status: 500 });
   if (!results?.length) return NextResponse.json({ error: "Queue the screening run first so its compounds have registered structures and result records." }, { status: 422 });
