@@ -6,7 +6,7 @@ export async function getOperationalInbox(){const c=await context();if("error"in
 export async function markOperationalNotificationRead(id:string){const c=await context();if("error"in c)return{ok:false as const,message:c.error};if(!id)return{ok:false as const,message:"Notification ID is required."};const {error}=await c.db.from("operational_notifications").update({read_at:new Date().toISOString()}).eq("id",id).eq("organisation_id",c.org).eq("recipient_user_id",c.user.id);if(error)return{ok:false as const,message:"Could not mark notification as read."};revalidatePath("/research-activity");return{ok:true as const};}
 export async function getResearchActivity(){
  const c=await context();if("error"in c)return{ok:false as const,message:c.error,programmes:[],workflows:[]};
- const names=["programmes","programme_milestones","stage_gate_decisions","scientific_engine_jobs","research_artefacts","scientific_candidates"];
+ const names=["programmes","programme_milestones","stage_gate_decisions","scientific_engine_jobs","research_artifacts","scientific_candidates"];
  const results=await Promise.all(names.map(async table=>{const {data,error}=await c.db.from(table).select("*").eq("organisation_id",c.org).limit(1000);return{table,data:data??[],error};}));
  const failed=results.find(x=>x.error);if(failed)return{ok:false as const,message:"Could not load complete activity metrics. Check the workspace schema and permissions.",programmes:[],workflows:[]};
  const map=Object.fromEntries(results.map(x=>[x.table,x.data])) as Record<string,any[]>;
@@ -21,5 +21,5 @@ export async function getResearchActivity(){
  const {data:steps,error:stepError}=ids.length?await c.db.from("scientific_workflow_steps").select("workflow_instance_id,status").eq("organisation_id",c.org).in("workflow_instance_id",ids):{data:[],error:null};
  if(stepError)return{ok:false as const,message:"Could not load workflow step activity.",programmes,workflows:[]};
  const workflows=instances.map((workflow:any)=>{const project=projects.find((item:any)=>item.id===workflow.project_id);const ownSteps=(steps??[]).filter((step:any)=>step.workflow_instance_id===workflow.id);const counts=Object.fromEntries(["blocked","available","in_progress","queued","running","review_required","completed","failed","waived"].map(status=>[status,ownSteps.filter((step:any)=>step.status===status).length]));return{...workflow,project_title:project?.title??"Research project",project_status:project?.status??"unknown",step_count:ownSteps.length,step_counts:counts};});
- return{ok:true as const,programmes,workflows,totals:{jobs:map.scientific_engine_jobs.length,artefacts:map.research_artefacts.length,candidates:map.scientific_candidates.length,projects:projects.length,workflowInstances:instances.length,workflowSteps:(steps??[]).length}};
+ return{ok:true as const,programmes,workflows,totals:{jobs:map.scientific_engine_jobs.length,artefacts:map.research_artifacts.length,candidates:map.scientific_candidates.length,projects:projects.length,workflowInstances:instances.length,workflowSteps:(steps??[]).length}};
 }
