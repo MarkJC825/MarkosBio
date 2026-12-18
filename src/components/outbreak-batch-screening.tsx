@@ -50,7 +50,7 @@ export function OutbreakBatchScreening({targetId,programmeId,pathogenName="",pat
    }else setNotice("Using "+library.length+" retrieved compounds. Preparing the selected target receptor…");
    const preparationResponse=await fetch("/api/screening/prepare-target-receptor",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({targetId})});
    const prepared=await preparationResponse.json();if(!preparationResponse.ok)throw new Error(prepared.error||"Automatic receptor preparation failed.");
-   const c=Array.isArray(prepared.center)?prepared.center.map(Number):[],s=Array.isArray(prepared.size)?prepared.size.map(Number):[];
+   const c:number[]=Array.isArray(prepared.center)?prepared.center.map(Number):[],s:number[]=Array.isArray(prepared.size)?prepared.size.map(Number):[];
    if(c.length!==3||s.length!==3||!c.every(Number.isFinite)||!s.every(x=>Number.isFinite(x)&&x>=4&&x<=40))throw new Error("Target preparation did not return a valid docking grid.");
    setReceptor(prepared.receptor_pdbqt);setCenter(c.join(","));setSize(s.join(","));setReceptorStatus("prepared");
    setNotice("Target receptor prepared from PDB "+prepared.pdb_id+", chain "+prepared.chain+". Registering the batch and submitting RDKit/Vina jobs…");
