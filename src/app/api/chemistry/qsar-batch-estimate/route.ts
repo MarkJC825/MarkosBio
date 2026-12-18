@@ -28,10 +28,11 @@ export async function POST(request: Request) {
     .eq("id", run.target_id).eq("organisation_id", membership.organisation_id).maybeSingle();
   const { data: results, error: resultsError } = await db.from("batch_screening_results")
     .select("id,compound_id,compounds(preferred_name,canonical_smiles)")
-    .eq("batch_run_id", run.id).eq("organisation_id", membership.organisation_id).order("ordinal").limit(100);
+    .eq("batch_run_id", run.id).eq("organisation_id", membership.organisation_id)
+    .order("vina_affinity_kcal", { ascending: true, nullsFirst: false }).limit(5);
   if (resultsError) return NextResponse.json({ error: "Could not load batch compounds: " + resultsError.message }, { status: 500 });
   if (!results?.length) return NextResponse.json({ error: "Queue the screening run first so its compounds have registered structures and result records." }, { status: 422 });
-  if (results.length > 5) return NextResponse.json({ error: "This first QSAR batch implementation is limited to 5 compounds per run to protect execution time. Split larger libraries into smaller screening batches." }, { status: 422 });
+  // QSAR is intentionally limited to the five strongest completed docking hits.
   const accession = String(target?.uniprot_accession ?? "").trim();
   let targetChemblId = "";
   if (accession) {
