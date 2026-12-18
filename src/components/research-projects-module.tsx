@@ -313,7 +313,7 @@ export function ResearchProjectsModule() {
     ...(step.required_facts ?? []), ...(step.optional_when ? [step.optional_when] : [])
   ]))].sort(), [workflowSteps]);
 
-  return <WorkspaceShell active="Research Projects" dataMode="supabase">
+  return <WorkspaceShell active="Projects" dataMode="supabase">
     <style jsx global>{`
       .workflow-grid{display:grid;grid-template-columns:minmax(230px,300px) minmax(0,1fr);gap:18px;align-items:start}
       .workflow-panel{border:1px solid var(--border,#d8dee8);border-radius:12px;background:var(--panel,#fff);padding:16px;margin-bottom:14px;min-width:0}
