@@ -277,7 +277,7 @@ export function ResearchProjectsModule() {
     setForm({ title: "", objective: "", researchQuestion: "", programmeId: activeProgrammeId, diseaseInvestigationId: "", domainKey: "other_biological", populationContext: "", biologicalContext: "", genotypeScope: "" });
     setShowProjectForm(false); setSelectedProjectId(result.project.id); setRetrievedEvidence([]); setShowAllEvidence(false); setEvidenceThemes([]); setRetrievedAt(""); setInvestigationBrief(""); setApprovedQuestion(""); setProjectTitle("");
     setSelectedWorkflowId(startedWorkflows[0]?.workflowInstanceId ?? "");
-    setNotice(`Research project created with source provenance. Automatically initialized ${startedWorkflows.length} relevant Level 3 workflow(s) from published templates; ${approvalFacts.filter(item => item.ok).length} approved-question prerequisite fact(s) recorded with source links.`);
+    setNotice(`Research project created. Registered ${result.literatureSyncedCount ?? 0} retrieved sources in the shared literature library. Automatically initialized ${startedWorkflows.length} relevant workflow(s); ${approvalFacts.filter(item => item.ok).length} approved-question prerequisite fact(s) recorded.${result.literatureSyncWarning ? " Library warning: " + result.literatureSyncWarning : ""}`);
     await refreshWorkspace();
     await refreshDetails(result.project.id);
   }
