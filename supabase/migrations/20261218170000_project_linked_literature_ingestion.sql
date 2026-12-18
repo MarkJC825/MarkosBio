@@ -86,6 +86,7 @@ WITH source_rows AS (
     'published_literature',metadata,created_by
   FROM source_rows
   ON CONFLICT DO NOTHING
+  RETURNING id
 )
 INSERT INTO public.research_project_literature_sources (
   organisation_id,project_id,literature_source_id,relevance,relevance_score,
