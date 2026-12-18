@@ -458,6 +458,103 @@ export async function retrieveResearchEvidence(input: { description: string; pro
   }
 }
 
+async function persistProjectLiterature(input: {
+  db: any; organisationId: string; userId: string; projectId: string;
+  evidence: RetrievedEvidence[]; searchContext: Record<string, unknown>;
+}) {
+  const unique = new Map<string, RetrievedEvidence>();
+  for (const item of input.evidence) {
+    const key = item.doi ? "doi:" + item.doi.toLowerCase()
+      : item.pmid ? "pmid:" + item.pmid
+      : "url:" + item.url;
+    if (!unique.has(key)) unique.set(key, item);
+  }
+  const evidence = [...unique.values()];
+  if (!evidence.length) return { count: 0, warning: "No literature records were available to register." };
+
+  const { data: existing, error: existingError } = await input.db.from("literature_sources")
+    .select("id,title,doi,pmid,source_url").eq("organisation_id", input.organisationId).limit(10000);
+  if (existingError) return { count: 0, warning: "Project saved, but the literature library could not be checked: " + existingError.message };
+
+  const byIdentity = new Map<string, string>();
+  for (const row of existing ?? []) {
+    if (row.doi) byIdentity.set("doi:" + String(row.doi).toLowerCase(), row.id);
+    if (row.pmid) byIdentity.set("pmid:" + String(row.pmid), row.id);
+    if (row.source_url) byIdentity.set("url:" + String(row.source_url), row.id);
+  }
+
+  const missing = evidence.filter(item => {
+    const key = item.doi ? "doi:" + item.doi.toLowerCase() : item.pmid ? "pmid:" + item.pmid : "url:" + item.url;
+    return !byIdentity.has(key);
+  });
+  if (missing.length) {
+    const rows = missing.map(item => ({
+      organisation_id: input.organisationId,
+      title: item.title,
+      authors: item.authors || null,
+      publication_year: Number(String(item.year ?? "").match(/[0-9]{4}/)?.[0]) || null,
+      abstract: item.abstract || null,
+      doi: item.doi || null,
+      pmid: item.pmid || null,
+      source_url: item.url,
+      source_classification: "published_literature",
+      metadata: {
+        provider: item.source,
+        source_id: item.sourceId,
+        source_refs: item.sourceRefs ?? [],
+        relevance: item.relevance ?? "uncertain",
+        relevance_score: item.relevanceScore ?? null,
+        relevance_method: item.relevanceMethod ?? "transparent-context-v1",
+        relevance_reasons: item.relevanceReasons ?? [],
+      },
+      created_by: input.userId,
+    }));
+    const { data: inserted, error: insertError } = await input.db.from("literature_sources")
+      .insert(rows).select("id,title,doi,pmid,source_url");
+    if (insertError) {
+      // A concurrent project may have registered the same DOI/PMID. Re-read
+      // the library and continue only if every source can now be resolved.
+      const { data: refreshed, error: refreshError } = await input.db.from("literature_sources")
+        .select("id,title,doi,pmid,source_url").eq("organisation_id", input.organisationId).limit(10000);
+      if (refreshError) return { count: 0, warning: "Project saved, but literature registration failed: " + insertError.message };
+      for (const row of refreshed ?? []) {
+        if (row.doi) byIdentity.set("doi:" + String(row.doi).toLowerCase(), row.id);
+        if (row.pmid) byIdentity.set("pmid:" + String(row.pmid), row.id);
+        if (row.source_url) byIdentity.set("url:" + String(row.source_url), row.id);
+      }
+    } else {
+      for (const row of inserted ?? []) {
+        if (row.doi) byIdentity.set("doi:" + String(row.doi).toLowerCase(), row.id);
+        if (row.pmid) byIdentity.set("pmid:" + String(row.pmid), row.id);
+        if (row.source_url) byIdentity.set("url:" + String(row.source_url), row.id);
+      }
+    }
+  }
+
+  const links = evidence.flatMap(item => {
+    const key = item.doi ? "doi:" + item.doi.toLowerCase() : item.pmid ? "pmid:" + item.pmid : "url:" + item.url;
+    const literatureSourceId = byIdentity.get(key);
+    return literatureSourceId ? [{
+      organisation_id: input.organisationId,
+      project_id: input.projectId,
+      literature_source_id: literatureSourceId,
+      relevance: item.relevance ?? "uncertain",
+      relevance_score: item.relevanceScore ?? null,
+      relevance_method: item.relevanceMethod ?? "transparent-context-v1",
+      relevance_reasons: item.relevanceReasons ?? [],
+      search_context: input.searchContext,
+      linked_by: input.userId,
+    }] : [];
+  });
+  if (links.length !== evidence.length) {
+    return { count: links.length, warning: "Only " + links.length + " of " + evidence.length + " retrieved sources could be resolved to library records." };
+  }
+  const { error: linkError } = await input.db.from("research_project_literature_sources")
+    .upsert(links, { onConflict: "project_id,literature_source_id", ignoreDuplicates: true });
+  if (linkError) return { count: 0, warning: "Literature records were registered, but project-to-library linking failed: " + linkError.message };
+  return { count: links.length, warning: "" };
+}
+
 export async function createResearchProject(input: ProjectInput) {
   if (!input.title?.trim() || input.title.trim().length < 2 || input.title.trim().length > 240) {
     return { ok: false as const, message: "Project title must contain 2–240 characters." };
@@ -500,8 +597,28 @@ export async function createResearchProject(input: ProjectInput) {
     },
   }).select("*").single();
   if (error) return { ok: false as const, message: "Could not create the research project. Check your organisation role and linked records." };
+  const literatureSync = await persistProjectLiterature({
+    db,
+    organisationId: c.organisationId,
+    userId: c.user.id,
+    projectId: data.id,
+    evidence: evidenceRefs,
+    searchContext: {
+      research_domain: input.domainKey || "other_biological",
+      population_context: input.populationContext?.trim() || null,
+      biological_context: input.biologicalContext?.trim() || null,
+      genotype_scope: input.genotypeScope?.trim() || null,
+      retrieved_at: input.evidenceRetrievedAt,
+    },
+  });
   revalidatePath("/research-projects");
-  return { ok: true as const, project: data };
+  revalidatePath("/literature-sources");
+  return {
+    ok: true as const,
+    project: data,
+    literatureSyncedCount: literatureSync.count,
+    literatureSyncWarning: literatureSync.warning || null,
+  };
 }
 
 export async function startScientificWorkflow(projectId: string, templateId: string) {

@@ -237,7 +237,9 @@ export async function promoteOutbreakTopHits(input:{runId:string;resultIds?:stri
  if(selected.length>3||(input.resultIds??[]).length!==selected.length)return {ok:false as const,message:"Select no more than three valid screening results."};
  const q=c.supabase.from("batch_screening_results").select("id,compound_id,vina_affinity_kcal,execution_status,qsar_prediction_pic50,qsar_prediction_nm,evidence_snapshot")
   .eq("batch_run_id",input.runId).eq("organisation_id",c.organisationId).eq("execution_status","completed")
-  .not("vina_affinity_kcal","is",null).order("vina_affinity_kcal",{ascending:true});
+  .not("vina_affinity_kcal","is",null)
+  .order("qsar_prediction_pic50",{ascending:false,nullsFirst:false})
+  .order("vina_affinity_kcal",{ascending:true});
  const {data:results,error:resultsError}=await (selected.length?q.in("id",selected):q.limit(3));
  if(resultsError||!results?.length)return {ok:false as const,message:"No completed screening hits with recorded docking affinity were found."};
  if(selected.length&&results.length!==selected.length)return {ok:false as const,message:"One or more selected hits are not completed results in this run."};
