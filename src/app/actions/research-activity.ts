@@ -8,7 +8,7 @@ export async function getResearchActivity(){
  const c=await context();if("error"in c)return{ok:false as const,message:c.error,programmes:[],workflows:[]};
  const names=["programmes","programme_milestones","stage_gate_decisions","scientific_engine_jobs","research_artifacts","scientific_candidates"];
  const results=await Promise.all(names.map(async table=>{const {data,error}=await c.db.from(table).select("*").eq("organisation_id",c.org).limit(1000);return{table,data:data??[],error};}));
- const failed=results.find(x=>x.error);if(failed)return{ok:false as const,message:"Could not load complete activity metrics. Check the workspace schema and permissions.",programmes:[],workflows:[]};
+ const failed=results.find(x=>x.error);if(failed)return{ok:false as const,message:`Could not load ${failed.table} activity data. Check its workspace access and schema.`,programmes:[],workflows:[]};
  const map=Object.fromEntries(results.map(x=>[x.table,x.data])) as Record<string,any[]>;
  const programmes=map.programmes.map(p=>{const milestones=map.programme_milestones.filter(x=>x.programme_id===p.id);const gates=map.stage_gate_decisions.filter(x=>x.programme_id===p.id);const candidates=map.scientific_candidates.filter(x=>x.programme_id===p.id);const done=milestones.filter(x=>x.status==="completed").length;const completeness=milestones.length?Math.round(done/milestones.length*100):0;return{id:p.id,name:p.name??p.title??"Research programme",milestoneCount:milestones.length,completedMilestones:done,completeness,pendingReviews:gates.filter(x=>x.status==="pending").length,candidates:candidates.length};});
  const [projectResult,workflowResult]=await Promise.all([
@@ -16,7 +16,10 @@ export async function getResearchActivity(){
   c.db.from("scientific_workflow_instances").select("id,project_id,template_key,template_version,status,started_at").eq("organisation_id",c.org).order("started_at",{ascending:false}).limit(200)
  ]);
  if(projectResult.error||workflowResult.error)return{ok:false as const,message:"Could not load research project workflow activity.",programmes,workflows:[]};
- const projects=projectResult.data??[],instances=workflowResult.data??[];
+ const projects=projectResult.data??[];
+ const projectById=new Map(projects.map((project:any)=>[project.id,project]));
+ // Keep this index focused on active projects; archived-project workflows remain in their audit history.
+ const instances=(workflowResult.data??[]).filter((item:any)=>projectById.has(item.project_id));
  const ids=instances.map((item:any)=>item.id);
  const {data:steps,error:stepError}=ids.length?await c.db.from("scientific_workflow_steps").select("workflow_instance_id,status").eq("organisation_id",c.org).in("workflow_instance_id",ids):{data:[],error:null};
  if(stepError)return{ok:false as const,message:"Could not load workflow step activity.",programmes,workflows:[]};
