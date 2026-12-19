@@ -44,7 +44,7 @@ export async function POST(req: Request) {
         return String(a.pdbId).localeCompare(String(b.pdbId));
       }).slice(0,10);
       const keywordHits=KEYWORDS.filter(k=>String(proteinName).toLowerCase().includes(k));
-      const reviewed=entry.entryType==="Swiss-Prot";
+      const reviewed=entry.entryType==="UniProtKB reviewed (Swiss-Prot)";
       const score=keywordHits.length*15+(pdbStructures.length?30:0)+(reviewed?20:0);
       return {accession,proteinName,geneSymbol,organism:entry.organism?.scientificName ?? pathogenName,
         taxonId:String(entry.organism?.taxonId ?? ""),sequence:entry.sequence?.value ?? "",
@@ -96,7 +96,10 @@ export async function PUT(req: Request) {
   let verifiedTaxonId=String(body.taxonId??"");
   let verifiedSequence=sequence;
   let verifiedDiseaseAssociation: {diseaseId:string;diseaseName:string;score:number;datasourceScores:Array<{id:string;score:number}>;source:string}|null=null;
-  let pdbId=typeof body.recommendedPdb?.pdbId==="string"?body.recommendedPdb.pdbId.toUpperCase():null;
+  const requestedPdbId=typeof body.recommendedPdb?.pdbId==="string"?body.recommendedPdb.pdbId.toUpperCase():null;
+  // UniProt PDB cross-references are discovery leads only. Never attach coordinates
+  // until chain-level sequence compatibility has been assessed in Structure Inspector.
+  const pdbId:string|null=null;
 
   if(pathogenType==="human_target"){
     const associationQuery='query VerifyDiseaseTarget($diseaseId: String!) { disease(efoId: $diseaseId) { id name associatedTargets(page: { index: 0, size: 100 }, sort: { key: "score", direction: DESCENDING }) { rows { score datasourceScores { id score } target { id approvedSymbol } } } } }';
@@ -120,8 +123,6 @@ export async function PUT(req: Request) {
     verifiedProteinName=proteinEntry.proteinDescription?.recommendedName?.fullName?.value??proteinEntry.proteinDescription?.submissionNames?.[0]?.fullName?.value??proteinName;
     verifiedOrganism=String(proteinEntry.organism?.scientificName??"Homo sapiens");
     verifiedTaxonId="9606";
-    const verifiedPdbIds=(proteinEntry.uniProtKBCrossReferences??[]).filter((item:any)=>item.database==="PDB").map((item:any)=>String(item.id).toUpperCase());
-    if(pdbId&&!verifiedPdbIds.includes(pdbId)) pdbId=null;
   }
 
   const {data:existingTarget}=await (supabase as any).from("targets").select("id").eq("organisation_id",membership.organisation_id).eq("disease_investigation_id",investigationId).eq("uniprot_accession",accession).maybeSingle();
@@ -154,27 +155,9 @@ export async function PUT(req: Request) {
     await (supabase as any).from("targets").delete().eq("id",target.id).eq("organisation_id",membership.organisation_id);
     return NextResponse.json({error:"Target registration was rolled back because the FASTA evidence record could not be attached: "+sequenceError.message},{status:400});
   }
-  let structureAttached=false;
-  let structureWarning:string|null=null;
-  if(pdbId){
-    try{
-      const pdbResponse=await fetch("https://files.rcsb.org/download/"+encodeURIComponent(pdbId)+".pdb",{cache:"no-store"});
-      if(!pdbResponse.ok) throw new Error("RCSB returned "+pdbResponse.status);
-      const pdbText=await pdbResponse.text();
-      if(!pdbText.includes("ATOM  ")&&!pdbText.includes("HETATM")) throw new Error("RCSB response contained no coordinate records.");
-      const structureHash=await sha256(pdbText);
-      const {error:structureError}=await (supabase as any).from("biological_records").insert({
-        organisation_id:membership.organisation_id,created_by:user.id,record_type:"protein_structure",
-        label:verifiedProteinName+" · RCSB PDB "+pdbId,organism:verifiedOrganism,gene_symbol:verifiedGeneSymbol||null,
-        accession:pdbId,source_name:"RCSB PDB",source_version:"retrieved "+new Date().toISOString(),
-        source_url:"https://www.rcsb.org/structure/"+pdbId,disease_investigation_id:investigationId,
-        programme_id:programmeId,target_id:target.id,content_text:pdbText,sha256:structureHash,
-        validation_method:"RCSB PDB coordinate retrieval; parsing and target-chain compatibility pending",
-        validation_summary:{retrieved:true,coordinate_records_present:true,parsed:false,target_chain_compatibility:"not assessed",uniprot_cross_reference:accession}
-      });
-      if(structureError) throw new Error(structureError.message);
-      structureAttached=true;
-    }catch(e){structureWarning=e instanceof Error?e.message:"RCSB structure retrieval failed.";}
-  }
+  const structureAttached=false;
+  const structureWarning=requestedPdbId
+    ? "PDB "+requestedPdbId+" is retained as an unvalidated discovery cross-reference. No coordinates were attached. Select and validate the polymer chain against the registered target sequence in Structure Inspector before docking."
+    : null;
   return NextResponse.json({target:{...target,protein_sequence:undefined},sequenceAttached:true,structureAttached,structureWarning,message:"Target and validated UniProt sequence registered."},{status:201});
 }
