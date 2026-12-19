@@ -1,7 +1,8 @@
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 export function assessTargetEvidence(candidate = {}) {
-  const association = Number.isFinite(Number(candidate.associationScore)) ? clamp(Number(candidate.associationScore), 0, 1) : null;
+  const associationValue = candidate.associationScore;
+  const association = associationValue !== null && associationValue !== undefined && associationValue !== "" && Number.isFinite(Number(associationValue)) ? clamp(Number(associationValue), 0, 1) : null;
   const hasSequence = typeof candidate.sequence === "string" && candidate.sequence.length > 0;
   const structures = Array.isArray(candidate.pdbStructures) ? candidate.pdbStructures.length : 0;
   const reviewed = candidate.reviewed === true;
