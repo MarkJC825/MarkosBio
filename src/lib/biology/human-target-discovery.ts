@@ -13,6 +13,17 @@ export function normaliseDiseaseTerm(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
+export function buildDiseaseSearchTerms(query: string) {
+  const original = query.trim().replace(/\s+/g, " ");
+  const withoutParenthetical = original.replace(/\s*\([^)]*\)/g, "").trim();
+  const core = withoutParenthetical
+    .replace(/\s*[-–—]?\s*associated\s+(?:kidney|renal)\s+disease\s*$/i, "")
+    .replace(/\s+(?:kidney|renal)\s+disease\s*$/i, "")
+    .replace(/\s+(?:sickle\s+cell\s+)?nephropathy\s*$/i, "")
+    .trim();
+  return [...new Set([original, withoutParenthetical, core].filter(Boolean))];
+}
+
 export function scoreDiseaseConceptMatch(query: string, name: string) {
   const q = normaliseDiseaseTerm(query);
   const n = normaliseDiseaseTerm(name);

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { buildHumanUniProtGeneQuery, mapUniProtEntriesToHumanTargets, scoreDiseaseConceptMatch, type HumanTargetAssociation } from "@/lib/biology/human-target-discovery";
+import { buildDiseaseSearchTerms, buildHumanUniProtGeneQuery, mapUniProtEntriesToHumanTargets, scoreDiseaseConceptMatch, type HumanTargetAssociation } from "@/lib/biology/human-target-discovery";
 
 export const runtime = "nodejs";
 export const revalidate = 3600;
@@ -30,22 +30,39 @@ export async function POST(request: Request) {
     if (!diseaseName) return NextResponse.json({ error: "A disease or phenotype from the saved investigation is required." }, { status: 400 });
     if (diseaseName.length > 240) return NextResponse.json({ error: "Disease query is too long." }, { status: 400 });
 
-    const searchData = await postGraphql(
-      'query SearchDisease($queryString: String!) { search(queryString: $queryString, entityNames: ["disease"], page: { index: 0, size: 10 }) { hits { id entity name description } } }',
-      { queryString: diseaseName }
-    );
-    const hits = (searchData.search?.hits ?? []).filter((hit: Json) => hit.entity === "disease" && typeof hit.id === "string");
+    const searchTerms = buildDiseaseSearchTerms(diseaseName);
+    const discovered = new Map<string, Json>();
+    for (const searchTerm of searchTerms) {
+      const searchData = await postGraphql(
+        'query SearchDisease($queryString: String!) { search(queryString: $queryString, entityNames: ["disease"], page: { index: 0, size: 20 }) { hits { id entity name description } } }',
+        { queryString: searchTerm }
+      );
+      const hits = (searchData.search?.hits ?? []).filter((hit: Json) =>
+        typeof hit.id === "string" && (!hit.entity || String(hit.entity).toLowerCase() === "disease")
+      );
+      for (const hit of hits) {
+        const prior = discovered.get(hit.id);
+        const candidate = { ...hit, matchedSearchTerm: searchTerm };
+        if (!prior || scoreDiseaseConceptMatch(diseaseName, String(hit.name ?? "")) > scoreDiseaseConceptMatch(diseaseName, String(prior.name ?? ""))) {
+          discovered.set(hit.id, candidate);
+        }
+      }
+      const bestScore = Math.max(0, ...[...discovered.values()].map(hit => scoreDiseaseConceptMatch(diseaseName, String(hit.name ?? ""))));
+      if (bestScore >= 20) break;
+    }
+    const hits = [...discovered.values()];
     if (!hits.length) {
       return NextResponse.json({
-        diseaseName, resolvedDisease: null, suggestedTargets: [],
-        message: "Open Targets did not resolve this investigation to a disease ontology concept. Refine the disease name or review the ontology mapping before target discovery.",
+        diseaseName, searchedTerms: searchTerms, resolvedDisease: null, suggestedTargets: [],
+        message: "Open Targets did not resolve this investigation to a disease ontology concept after trying the original phenotype and conservative parent-disease search terms. No targets were created.",
         source: "Open Targets Platform 26.12"
       });
     }
 
-    const rankedHits = hits.map((hit: Json) => ({ ...hit, matchScore: scoreDiseaseConceptMatch(diseaseName, String(hit.name ?? "")) }))
+    const rankedHits: Json[] = hits.map((hit: Json): Json => ({ ...hit, matchScore: scoreDiseaseConceptMatch(diseaseName, String(hit.name ?? "")) }))
       .sort((a: Json, b: Json) => b.matchScore - a.matchScore);
     const resolved = rankedHits[0];
+    if (resolved.matchScore < 20) return NextResponse.json({ diseaseName, searchedTerms: searchTerms, resolvedDisease: null, suggestedTargets: [], message: "Open Targets returned disease concepts, but none had sufficient name overlap with the submitted investigation. No targets were created.", source: "Open Targets Platform 26.12" });
     const associationData = await postGraphql(
       'query DiseaseTargets($diseaseId: String!) { disease(efoId: $diseaseId) { id name associatedTargets(page: { index: 0, size: 100 }, sort: { key: "score", direction: DESCENDING }) { count rows { score datasourceScores { id score } target { id approvedSymbol approvedName } } } } }',
       { diseaseId: resolved.id }
@@ -67,7 +84,7 @@ export async function POST(request: Request) {
 
     if (!associations.length) {
       return NextResponse.json({
-        diseaseName, resolvedDisease: { id: disease.id, name: disease.name, matchScore: resolved.matchScore, matchStatus: resolved.matchScore >= 60 ? "strong_name_match" : "partial_name_match" },
+        diseaseName, resolvedDisease: { id: disease.id, name: disease.name, matchScore: resolved.matchScore, matchStatus: resolved.matchScore >= 60 ? "strong_name_match" : "partial_name_match", matchedSearchTerm: resolved.matchedSearchTerm },
         associationCount: disease.associatedTargets?.count ?? 0, suggestedTargets: [],
         message: "The disease concept resolved, but Open Targets returned no associated protein-coding target candidates in the first result page.",
         source: "Open Targets Platform"
@@ -85,7 +102,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       diseaseName,
-      resolvedDisease: { id: disease.id, name: disease.name, matchScore: resolved.matchScore, matchStatus: resolved.matchScore >= 60 ? "strong_name_match" : "partial_name_match" },
+      resolvedDisease: { id: disease.id, name: disease.name, matchScore: resolved.matchScore, matchStatus: resolved.matchScore >= 60 ? "strong_name_match" : "partial_name_match", matchedSearchTerm: resolved.matchedSearchTerm },
       associationCount: disease.associatedTargets?.count ?? associations.length,
       associatedGeneCount: associations.length,
       mappedProteinCount: candidates.length,
