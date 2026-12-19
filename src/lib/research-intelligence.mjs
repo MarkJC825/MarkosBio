@@ -4,13 +4,15 @@ export function assessTargetEvidence(candidate = {}) {
   const associationValue = candidate.associationScore;
   const association = associationValue !== null && associationValue !== undefined && associationValue !== "" && Number.isFinite(Number(associationValue)) ? clamp(Number(associationValue), 0, 1) : null;
   const hasSequence = typeof candidate.sequence === "string" && candidate.sequence.length > 0;
-  const structures = Array.isArray(candidate.pdbStructures) ? candidate.pdbStructures.length : 0;\n  const validatedStructures = Array.isArray(candidate.validatedStructures) ? candidate.validatedStructures.length : 0;
+  const structures = Array.isArray(candidate.pdbStructures) ? candidate.pdbStructures.length : 0;
+  const validatedStructures = Array.isArray(candidate.validatedStructures) ? candidate.validatedStructures.length : 0;
   const reviewed = candidate.reviewed === true;
   const dimensions = {
     diseaseAssociation: association,
     identityReviewed: reviewed,
     sequenceAvailable: hasSequence,
-    pdbCrossReferences: structures,\n    validatedStructures,
+    pdbCrossReferences: structures,
+    validatedStructures,
   };
   const score = (association === null ? 0 : association * 60)
     + (reviewed ? 15 : 0) + (hasSequence ? 15 : 0)
@@ -20,7 +22,8 @@ export function assessTargetEvidence(candidate = {}) {
   if (association === null) gaps.push("No quantitative disease-association score supplied");
   if (!reviewed) gaps.push("Protein entry is not reviewed by UniProt");
   if (!hasSequence) gaps.push("No protein sequence available");
-  if (structures && !validatedStructures) gaps.push("PDB cross-references are not yet validated for entry identity, chain and sequence compatibility");\n  if (!structures) gaps.push("No PDB cross-reference listed");
+  if (structures && !validatedStructures) gaps.push("PDB cross-references are not yet validated for entry identity, chain and sequence compatibility");
+  if (!structures) gaps.push("No PDB cross-reference listed");
   return {
     score: Math.round(score * 10) / 10,
     evidenceTier,
@@ -54,6 +57,7 @@ export function summarizeTargetEvidence(candidates = []) {
     moderate: ranked.filter(x => x.evidenceAssessment.evidenceTier === "moderate_evidence_coverage").length,
     limited: ranked.filter(x => x.evidenceAssessment.evidenceTier === "limited_evidence_coverage").length,
     withSequence: candidates.filter(x => typeof x.sequence === "string" && x.sequence.length > 0).length,
-    withStructureReferences: candidates.filter(x => Array.isArray(x.pdbStructures) && x.pdbStructures.length > 0).length,\n    withValidatedStructures: candidates.filter(x => Array.isArray(x.validatedStructures) && x.validatedStructures.length > 0).length,
+    withStructureReferences: candidates.filter(x => Array.isArray(x.pdbStructures) && x.pdbStructures.length > 0).length,
+    withValidatedStructures: candidates.filter(x => Array.isArray(x.validatedStructures) && x.validatedStructures.length > 0).length,
   };
 }
