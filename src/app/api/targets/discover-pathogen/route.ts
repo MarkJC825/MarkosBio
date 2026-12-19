@@ -50,7 +50,7 @@ export async function POST(req: Request) {
         taxonId:String(entry.organism?.taxonId ?? ""),sequence:entry.sequence?.value ?? "",
         sequenceLength:entry.sequence?.length ?? 0,reviewed,pdbStructures,recommendedPdb:pdbStructures[0] ?? null,
         discoveryScore:score,keywordHits,rationale:pdbStructures.length
-          ? "Annotated " + (keywordHits[0] ?? "pathogen protein") + " with " + pdbStructures.length + " linked PDB structure(s). Structure identity, chain and resolution require review before docking."
+          ? "Annotated " + (keywordHits[0] ?? "pathogen protein") + " with " + pdbStructures.length + " PDB cross-reference(s). These are not chain-validated or docking-ready."
           : "Annotated " + (keywordHits[0] ?? "pathogen protein") + " (" + (entry.sequence?.length ?? 0) + " aa); no linked PDB entry was returned by UniProt."};
     }));
     targets.sort((a:any,b:any)=>b.discoveryScore-a.discoveryScore);
