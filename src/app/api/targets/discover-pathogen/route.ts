@@ -95,7 +95,7 @@ export async function PUT(req: Request) {
   let verifiedOrganism=organism;
   let verifiedTaxonId=String(body.taxonId??"");
   let verifiedSequence=sequence;
-  let verifiedDiseaseAssociation: {diseaseId:string;diseaseName:string;score:number;source:string}|null=null;
+  let verifiedDiseaseAssociation: {diseaseId:string;diseaseName:string;score:number;datasourceScores:Array<{id:string;score:number}>;source:string}|null=null;
   let pdbId=typeof body.recommendedPdb?.pdbId==="string"?body.recommendedPdb.pdbId.toUpperCase():null;
 
   if(pathogenType==="human_target"){
