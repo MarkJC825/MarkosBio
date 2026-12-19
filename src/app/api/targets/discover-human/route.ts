@@ -81,7 +81,7 @@ export async function POST(request: Request) {
       .sort((a: Json, b: Json) => b.matchScore - a.matchScore);
     const resolved = rankedHits[0];
     const associationData = await postGraphql(
-      'query DiseaseTargets($diseaseId: String!) { disease(efoId: $diseaseId) { id name associatedTargets(page: { index: 0, size: 100 }, sort: { key: "score", direction: DESCENDING }) { count rows { score target { id approvedSymbol approvedName } } } } }',
+      'query DiseaseTargets($diseaseId: String!) { disease(efoId: $diseaseId) { id name associatedTargets(page: { index: 0, size: 100 }, sort: { key: "score", direction: DESCENDING }) { count rows { score datasourceScores { id score } target { id approvedSymbol approvedName } } } } }',
       { diseaseId: resolved.id }
     );
     const disease = associationData.disease;
@@ -100,7 +100,7 @@ export async function POST(request: Request) {
 
     if (!associations.length) {
       return NextResponse.json({
-        diseaseName, resolvedDisease: { id: disease.id, name: disease.name, matchScore: resolved.matchScore },
+        diseaseName, resolvedDisease: { id: disease.id, name: disease.name, matchScore: resolved.matchScore, matchStatus: resolved.matchScore >= 60 ? "strong_name_match" : "partial_name_match" },
         associationCount: disease.associatedTargets?.count ?? 0, suggestedTargets: [],
         message: "The disease concept resolved, but Open Targets returned no associated protein-coding target candidates in the first result page.",
         source: "Open Targets Platform"
@@ -140,7 +140,7 @@ export async function POST(request: Request) {
         reviewed, pdbStructures, recommendedPdb: pdbStructures[0] ?? null,
         associationScore: association.score, triageScore, druggabilityScore: triageScore,
         targetClass: "human disease-associated protein",
-        diseaseAssociation: { diseaseId: disease.id, diseaseName: disease.name, score: association.score, source: "Open Targets Platform 26.12" },
+        diseaseAssociation: { diseaseId: disease.id, diseaseName: disease.name, score: association.score, datasourceScores: (disease.associatedTargets?.rows ?? []).find((row: Json) => row.target?.id === association.ensemblId)?.datasourceScores ?? [], source: "Open Targets Platform 26.12" },
         rationale: "Open Targets disease-association score " + association.score.toFixed(4) + " for " + disease.name
           + "; mapped by approved gene symbol to UniProtKB " + accession
           + (reviewed ? " (reviewed Swiss-Prot entry)." : " (unreviewed UniProt entry).")
