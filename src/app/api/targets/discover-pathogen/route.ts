@@ -45,15 +45,15 @@ export async function POST(req: Request) {
       }).slice(0,10);
       const keywordHits=KEYWORDS.filter(k=>String(proteinName).toLowerCase().includes(k));
       const reviewed=entry.entryType==="UniProtKB reviewed (Swiss-Prot)";
-      const score=keywordHits.length*15+(pdbStructures.length?30:0)+(reviewed?20:0);
+      const score=keywordHits.length*15+(reviewed?20:0);
       return {accession,proteinName,geneSymbol,organism:entry.organism?.scientificName ?? pathogenName,
         taxonId:String(entry.organism?.taxonId ?? ""),sequence:entry.sequence?.value ?? "",
         sequenceLength:entry.sequence?.length ?? 0,reviewed,pdbStructures,recommendedPdb:pdbStructures[0] ?? null,
-        druggabilityScore:score,keywordHits,rationale:pdbStructures.length
+        discoveryScore:score,keywordHits,rationale:pdbStructures.length
           ? "Annotated " + (keywordHits[0] ?? "pathogen protein") + " with " + pdbStructures.length + " linked PDB structure(s). Structure identity, chain and resolution require review before docking."
           : "Annotated " + (keywordHits[0] ?? "pathogen protein") + " (" + (entry.sequence?.length ?? 0) + " aa); no linked PDB entry was returned by UniProt."};
     }));
-    targets.sort((a:any,b:any)=>b.druggabilityScore-a.druggabilityScore);
+    targets.sort((a:any,b:any)=>b.discoveryScore-a.discoveryScore);
     return NextResponse.json({pathogenName,pathogenType,source:"UniProt REST API",retrievedAt:new Date().toISOString(),suggestedTargets:targets.slice(0,12),
       recommendedLibraryPack:pathogenType==="virus"?"broad_spectrum_antivirals":pathogenType==="bacterium"?"who_essential_antibacterials":["parasite","protozoan","helminth"].includes(pathogenType)?"antimalarial_antiparasitic_panel":pathogenType==="fungus"?"antifungal_panel":null,
       caveat:"Keyword and structure availability are triage signals, not validated druggability. Confirm taxonomy, essentiality, selectivity, structure quality and biological relevance before target nomination."});
