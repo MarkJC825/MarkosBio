@@ -80,3 +80,19 @@
 .target-record-list .target-evidence-row>span{display:flex;flex-direction:column;min-width:0}
 .target-record-list .target-evidence-row small{overflow-wrap:anywhere}
 @media(max-width:760px){.target-tabs{grid-template-columns:minmax(0,1fr)}.target-tabs button{text-align:center}.target-discovery-form{grid-template-columns:minmax(0,1fr)}.target-discovery-form>.workspace-primary{width:100%}.target-suggestion-top{flex-direction:column}.target-record-list .target-record-actions{width:100%}}
+
+
+.research-intelligence-summary{border:1px solid var(--border,#d8dee8);border-radius:12px;padding:16px;margin:16px 0;background:var(--panel,#fff)}
+.research-intelligence-heading{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+.research-intelligence-heading h3{margin:0 0 5px;font-size:15px}
+.research-intelligence-heading p{margin:0;color:var(--muted,#667085);font-size:12px;line-height:1.5}
+.research-intelligence-heading>strong{white-space:nowrap;font-size:13px}
+.research-intelligence-metrics{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.research-intelligence-metrics span{border:1px solid var(--border,#d8dee8);border-radius:8px;padding:7px 10px;font-size:11px;color:var(--muted,#667085)}
+.research-intelligence-metrics b{display:block;color:var(--foreground,#182230);font-size:17px}
+.research-intelligence-controls{display:grid;grid-template-columns:minmax(180px,1fr) minmax(180px,260px) auto;gap:8px;align-items:center}
+.research-intelligence-controls input,.research-intelligence-controls select{min-width:0;width:100%;padding:9px 10px;border:1px solid var(--border,#d8dee8);border-radius:8px;background:var(--background,#fff);color:inherit}
+.research-intelligence-controls>span{font-size:11px;color:var(--muted,#667085);text-align:right}
+.research-intelligence-meta{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;font-size:11px;color:var(--muted,#667085)}
+.research-intelligence-meta b{text-transform:capitalize;color:var(--foreground,#182230)}
+@media(max-width:680px){.research-intelligence-heading{display:block}.research-intelligence-heading>strong{display:block;margin-top:8px}.research-intelligence-controls{grid-template-columns:1fr}.research-intelligence-controls>span{text-align:left}}
