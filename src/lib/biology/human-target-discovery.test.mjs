@@ -1,10 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildDiseaseSearchTerms,
   buildHumanUniProtGeneQuery,
   mapUniProtEntriesToHumanTargets,
   scoreDiseaseConceptMatch
 } from "./human-target-discovery.ts";
+
+test("falls back from organ-specific sickle nephropathy wording to the canonical disease term", () => {
+  assert.deepEqual(
+    buildDiseaseSearchTerms("Sickle cell disease-associated kidney disease (sickle cell nephropathy)"),
+    [
+      "Sickle cell disease-associated kidney disease (sickle cell nephropathy)",
+      "Sickle cell disease-associated kidney disease",
+      "Sickle cell disease"
+    ]
+  );
+});
 
 test("scores exact and partial disease ontology name matches transparently", () => {
   assert.equal(scoreDiseaseConceptMatch("Sickle cell disease", "Sickle cell disease"), 100);
