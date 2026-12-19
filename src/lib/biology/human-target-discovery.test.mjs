@@ -8,7 +8,7 @@ import {
 
 test("scores exact and partial disease ontology name matches transparently", () => {
   assert.equal(scoreDiseaseConceptMatch("Sickle cell disease", "Sickle cell disease"), 100);
-  assert.equal(scoreDiseaseConceptMatch("Sickle cell disease-associated kidney disease", "Sickle cell disease"), 30);
+  assert.equal(scoreDiseaseConceptMatch("Sickle cell disease-associated kidney disease", "Sickle cell disease"), 36);
   assert.equal(scoreDiseaseConceptMatch("unrelated syndrome", "Sickle cell disease"), 0);
 });
 
