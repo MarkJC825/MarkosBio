@@ -96,7 +96,7 @@ export async function PUT(req: Request) {
   let verifiedTaxonId=String(body.taxonId??"");
   let verifiedSequence=sequence;
   let verifiedDiseaseAssociation: {diseaseId:string;diseaseName:string;score:number;datasourceScores:Array<{id:string;score:number}>;source:string}|null=null;
-  let verifiedGeneAssociations: Array<{geneSymbol:string;geneName:string;ensemblId:string;associationScore:number;datasourceScores:Array<{id:string;score:number}>}> = [];
+  let verifiedGeneAssociations: Array<{geneSymbol:string;geneName:string;ensemblId:string;associationScore:number;datasourceScores:Array<{id:string;score:number}>}> = [];\n  let verifiedUniProtEntryType = "not assessed";\n  let verifiedUniProtReviewed: boolean | null = null;\n  let verifiedPdbReferences: string[] = [];
   let pdbId=typeof body.recommendedPdb?.pdbId==="string"?body.recommendedPdb.pdbId.toUpperCase():null;
 
   if(pathogenType==="human_target"){
@@ -131,10 +131,10 @@ export async function PUT(req: Request) {
     if(proteinEntry.primaryAccession!==accession||String(proteinEntry.organism?.taxonId??"")!=="9606"||!authoritativeGenes.includes(verifiedGeneSymbol.toUpperCase())||authoritativeSequence!==sequence){
       return NextResponse.json({error:"UniProtKB accession, human taxonomy, gene symbol and submitted sequence did not all match. Refresh discovery and retry."},{status:409});
     }
-    verifiedProteinName=proteinEntry.proteinDescription?.recommendedName?.fullName?.value??proteinEntry.proteinDescription?.submissionNames?.[0]?.fullName?.value??proteinName;
+    verifiedProteinName=proteinEntry.proteinDescription?.recommendedName?.fullName?.value??proteinEntry.proteinDescription?.submissionNames?.[0]?.fullName?.value??proteinName;\n    verifiedUniProtEntryType=String(proteinEntry.entryType??"unknown");\n    verifiedUniProtReviewed=proteinEntry.entryType==="UniProtKB reviewed (Swiss-Prot)";
     verifiedOrganism=String(proteinEntry.organism?.scientificName??"Homo sapiens");
     verifiedTaxonId="9606";
-    const verifiedPdbIds=(proteinEntry.uniProtKBCrossReferences??[]).filter((item:any)=>item.database==="PDB").map((item:any)=>String(item.id).toUpperCase());
+    const verifiedPdbIds=(proteinEntry.uniProtKBCrossReferences??[]).filter((item:any)=>item.database==="PDB").map((item:any)=>String(item.id).toUpperCase());\n    verifiedPdbReferences=verifiedPdbIds;
     if(pdbId&&!verifiedPdbIds.includes(pdbId)) pdbId=null;
   }
 
@@ -161,7 +161,7 @@ export async function PUT(req: Request) {
     source_url:"https://www.uniprot.org/uniprotkb/"+encodeURIComponent(accession)+"/entry",
     disease_investigation_id:investigationId,programme_id:programmeId,target_id:target.id,
     content_text:verifiedSequence,sha256:sequenceHash,validation_method:"UniProtKB sequence alphabet and length validation",
-    validation_summary:{valid:true,validated:true,full_sequence_attached:true,length:verifiedSequence.length,ambiguous_residues:(verifiedSequence.match(/[BXZJUO]/g)||[]).length,source:"UniProtKB",target_class:pathogenType==="human_target"?"human disease-associated protein":"pathogen protein",disease_association:verifiedDiseaseAssociation?{...verifiedDiseaseAssociation,evidence_status:"database_association_not_causal_validation",gene_mappings:verifiedGeneAssociations}:null}
+    validation_summary:{valid:true,validated:true,full_sequence_attached:true,length:verifiedSequence.length,ambiguous_residues:(verifiedSequence.match(/[BXZJUO]/g)||[]).length,source:"UniProtKB",target_class:pathogenType==="human_target"?"human disease-associated protein":"pathogen protein",disease_association:verifiedDiseaseAssociation?{...verifiedDiseaseAssociation,evidence_status:"database_association_not_causal_validation",gene_mappings:verifiedGeneAssociations}:null,\n      uniprot_reviewed:verifiedUniProtReviewed,uniprot_entry_type:verifiedUniProtEntryType,pdb_cross_references:verifiedPdbReferences,pdb_structure_validation:"not_assessed"}
   };
   const {error:sequenceError}=await (supabase as any).from("biological_records").insert(sequenceRecord);
   if(sequenceError){
