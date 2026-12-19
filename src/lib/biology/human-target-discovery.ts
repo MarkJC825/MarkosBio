@@ -9,6 +9,11 @@ export type HumanTargetAssociation = {
 type Json = Record<string, any>;
 type PdbReference = { pdbId: string; method: string; resolution: string; chains: string };
 
+export const UNIPROT_REVIEWED_ENTRY_TYPE = "UniProtKB reviewed (Swiss-Prot)";
+export function isUniProtReviewed(entry: Json) {
+  return entry.entryType === UNIPROT_REVIEWED_ENTRY_TYPE;
+}
+
 export function normaliseDiseaseTerm(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
@@ -62,6 +67,7 @@ function pdbReferences(entry: Json): PdbReference[] {
     }).slice(0, 10);
 }
 
+/** One candidate per UniProt accession; all gene-level mappings remain attached. */
 export function mapUniProtEntriesToHumanTargets(
   associations: HumanTargetAssociation[],
   entries: Json[],
@@ -74,35 +80,61 @@ export function mapUniProtEntriesToHumanTargets(
     for (const symbol of symbols) mapped.set(symbol, [...(mapped.get(symbol) ?? []), entry]);
   }
 
-  const candidates = associations.flatMap(association => {
-    const entry = (mapped.get(association.geneSymbol.toUpperCase()) ?? [])
-      .sort((a: Json, b: Json) => Number(b.entryType === "Swiss-Prot") - Number(a.entryType === "Swiss-Prot"))[0];
-    if (!entry) return [];
+  const byAccession = new Map<string, Json>();
+  for (const association of associations) {
+    const entry = (mapped.get(association.geneSymbol.toUpperCase()) ?? []).slice()
+      .sort((a: Json, b: Json) => Number(isUniProtReviewed(b)) - Number(isUniProtReviewed(a)))[0];
+    if (!entry) continue;
     const accession = String(entry.primaryAccession ?? "");
-    const proteinName = entry.proteinDescription?.recommendedName?.fullName?.value
-      ?? entry.proteinDescription?.submissionNames?.[0]?.fullName?.value
-      ?? association.geneName;
-    const structures = pdbReferences(entry);
-    const reviewed = entry.entryType === "Swiss-Prot";
     const sequence = String(entry.sequence?.value ?? "");
-    const triageScore = Math.round(association.score * 100) + (reviewed ? 5 : 0) + (structures.length ? 3 : 0);
-    if (!accession || sequence.length < 10) return [];
-    return [{
+    if (!accession || sequence.length < 10) continue;
+    const geneAssociation = {
+      geneSymbol: association.geneSymbol, geneName: association.geneName,
+      ensemblId: association.ensemblId, associationScore: association.score,
+      datasourceScores: association.datasourceScores ?? []
+    };
+    const prior = byAccession.get(accession);
+    if (prior) {
+      prior.geneAssociations.push(geneAssociation);
+      if (association.score > prior.associationScore) {
+        prior.associationScore = association.score;
+        prior.diseaseAssociation.score = association.score;
+        prior.geneSymbol = association.geneSymbol;
+        prior.geneName = association.geneName;
+        prior.ensemblId = association.ensemblId;
+      }
+      continue;
+    }
+
+    const proteinName = entry.proteinDescription?.recommendedName?.fullName?.value
+      ?? entry.proteinDescription?.submissionNames?.[0]?.fullName?.value ?? association.geneName;
+    const structures = pdbReferences(entry);
+    const reviewed = isUniProtReviewed(entry);
+    const triageScore = Math.round(association.score * 100) + (reviewed ? 5 : 0);
+    byAccession.set(accession, {
       accession, proteinName, geneSymbol: association.geneSymbol, geneName: association.geneName,
-      ensemblId: association.ensemblId, organism: "Homo sapiens", taxonId: "9606",
-      sequence, sequenceLength: Number(entry.sequence?.length ?? sequence.length),
-      reviewed, pdbStructures: structures, recommendedPdb: structures[0] ?? null,
+      ensemblId: association.ensemblId, geneAssociations: [geneAssociation],
+      organism: "Homo sapiens", taxonId: "9606", sequence,
+      sequenceLength: Number(entry.sequence?.length ?? sequence.length),
+      reviewed, uniprotEntryType: String(entry.entryType ?? "unknown"),
+      pdbStructures: structures, pdbReferenceCount: structures.length,
+      validatedStructures: [], recommendedPdb: null,
       associationScore: association.score, triageScore, druggabilityScore: triageScore,
       targetClass: "human disease-associated protein",
       diseaseAssociation: {
         diseaseId: disease.id, diseaseName: disease.name, score: association.score,
         datasourceScores: association.datasourceScores ?? [], source: "Open Targets Platform 26.12"
       },
-      rationale: "Open Targets disease-association score " + association.score.toFixed(4) + " for " + disease.name
+      rationale: "Open Targets disease-association evidence for " + disease.name
         + "; mapped by approved gene symbol to UniProtKB " + accession
         + (reviewed ? " (reviewed Swiss-Prot entry)." : " (unreviewed UniProt entry).")
-        + (structures.length ? " UniProt lists " + structures.length + " PDB cross-reference(s); structure identity and chain compatibility still require validation." : " No PDB cross-reference was listed by UniProt.")
-    }];
-  });
-  return candidates.sort((a, b) => b.associationScore - a.associationScore || Number(b.reviewed) - Number(a.reviewed)).slice(0, 30);
+        + (structures.length ? " UniProt lists " + structures.length + " PDB cross-reference(s); these are unvalidated references, not confirmed compatible structures." : " No PDB cross-reference was listed by UniProt.")
+    });
+  }
+
+  return [...byAccession.values()].map(candidate => ({
+    ...candidate,
+    geneAssociations: candidate.geneAssociations.sort((a: Json, b: Json) =>
+      b.associationScore - a.associationScore || String(a.geneSymbol).localeCompare(String(b.geneSymbol)))
+  })).sort((a, b) => b.associationScore - a.associationScore || Number(b.reviewed) - Number(a.reviewed)).slice(0, 30);
 }
