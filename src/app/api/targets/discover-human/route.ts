@@ -42,7 +42,7 @@ function pdbReferences(entry: Json): PdbReference[] {
 }
 
 async function postGraphql(query: string, variables: Json) {
-  const response = await fetch("https://api.platform.opentargets.org/api/v4/graphql", {
+  const response = await fetch("https://api.2612.platform.opentargets.org/graphql", {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify({ query, variables }),
@@ -73,7 +73,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         diseaseName, resolvedDisease: null, suggestedTargets: [],
         message: "Open Targets did not resolve this investigation to a disease ontology concept. Refine the disease name or review the ontology mapping before target discovery.",
-        source: "Open Targets Platform"
+        source: "Open Targets Platform 26.12"
       });
     }
 
@@ -81,7 +81,7 @@ export async function POST(request: Request) {
       .sort((a: Json, b: Json) => b.matchScore - a.matchScore);
     const resolved = rankedHits[0];
     const associationData = await postGraphql(
-      'query DiseaseTargets($diseaseId: String!) { disease(efoId: $diseaseId) { id name associatedTargets(page: { index: 0, size: 100 }) { count rows { score target { id approvedSymbol approvedName } } } } }',
+      'query DiseaseTargets($diseaseId: String!) { disease(efoId: $diseaseId) { id name associatedTargets(page: { index: 0, size: 100 }, sort: { key: "score", direction: DESCENDING }) { count rows { score target { id approvedSymbol approvedName } } } } }',
       { diseaseId: resolved.id }
     );
     const disease = associationData.disease;
@@ -140,7 +140,7 @@ export async function POST(request: Request) {
         reviewed, pdbStructures, recommendedPdb: pdbStructures[0] ?? null,
         associationScore: association.score, triageScore, druggabilityScore: triageScore,
         targetClass: "human disease-associated protein",
-        diseaseAssociation: { diseaseId: disease.id, diseaseName: disease.name, score: association.score, source: "Open Targets Platform" },
+        diseaseAssociation: { diseaseId: disease.id, diseaseName: disease.name, score: association.score, source: "Open Targets Platform 26.12" },
         rationale: "Open Targets disease-association score " + association.score.toFixed(4) + " for " + disease.name
           + "; mapped by approved gene symbol to UniProtKB " + accession
           + (reviewed ? " (reviewed Swiss-Prot entry)." : " (unreviewed UniProt entry).")
@@ -155,7 +155,7 @@ export async function POST(request: Request) {
       associationCount: disease.associatedTargets?.count ?? associations.length,
       associatedGeneCount: associations.length,
       mappedProteinCount: candidates.length,
-      source: "Open Targets Platform + UniProtKB",
+      source: "Open Targets Platform 26.12 + UniProtKB",
       retrievedAt: new Date().toISOString(),
       suggestedTargets: candidates.slice(0, 30),
       caveat: "Open Targets association scores are evidence aggregation and prioritisation signals, not proof of causality, kidney-tissue specificity, therapeutic tractability or clinical efficacy. UniProt mapping establishes protein identity and sequence provenance, not target validation. Review the resolved disease concept and supporting evidence before nomination."
