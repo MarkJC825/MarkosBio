@@ -136,8 +136,7 @@ export function mapUniProtEntriesToHumanTargets(
       proteinExistence: String(entry.proteinExistence ?? "unknown"),
       pdbStructures: structures, recommendedPdb: structures[0] ?? null,
       associationScore: association.score,
-      triageScore: Math.round(association.score * 100) + (reviewed ? 5 : 0) + (structures.length ? 3 : 0),
-      druggabilityScore: Math.round(association.score * 100) + (reviewed ? 5 : 0) + (structures.length ? 3 : 0),
+      discoveryScore: Math.round(association.score * 100) + (reviewed ? 5 : 0),
       targetClass: "human disease-associated protein",
       diseaseAssociation: {
         diseaseId: disease.id, diseaseName: disease.name, score: association.score,
