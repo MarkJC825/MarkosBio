@@ -47,7 +47,8 @@ export async function POST(request: Request) {
           discovered.set(hit.id, candidate);
         }
       }
-      if (discovered.size && searchTerm === diseaseName) break;
+      const bestScore = Math.max(0, ...[...discovered.values()].map(hit => scoreDiseaseConceptMatch(diseaseName, String(hit.name ?? ""))));
+      if (bestScore >= 20) break;
     }
     const hits = [...discovered.values()];
     if (!hits.length) {
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
     const rankedHits = hits.map((hit: Json) => ({ ...hit, matchScore: scoreDiseaseConceptMatch(diseaseName, String(hit.name ?? "")) }))
       .sort((a: Json, b: Json) => b.matchScore - a.matchScore);
     const resolved = rankedHits[0];
-    if (resolved.matchScore < 30) return NextResponse.json({ diseaseName, searchedTerms: searchTerms, resolvedDisease: null, suggestedTargets: [], message: "Open Targets returned disease concepts, but none had sufficient name overlap with the submitted investigation. No targets were created.", source: "Open Targets Platform 26.12" });
+    if (resolved.matchScore < 20) return NextResponse.json({ diseaseName, searchedTerms: searchTerms, resolvedDisease: null, suggestedTargets: [], message: "Open Targets returned disease concepts, but none had sufficient name overlap with the submitted investigation. No targets were created.", source: "Open Targets Platform 26.12" });
     const associationData = await postGraphql(
       'query DiseaseTargets($diseaseId: String!) { disease(efoId: $diseaseId) { id name associatedTargets(page: { index: 0, size: 100 }, sort: { key: "score", direction: DESCENDING }) { count rows { score datasourceScores { id score } target { id approvedSymbol approvedName } } } } }',
       { diseaseId: resolved.id }
