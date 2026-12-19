@@ -95,7 +95,10 @@ export async function PUT(req: Request) {
   let verifiedOrganism=organism;
   let verifiedTaxonId=String(body.taxonId??"");
   let verifiedSequence=sequence;
-  let verifiedDiseaseAssociation: {diseaseId:string;diseaseName:string;score:number;datasourceScores:Array<{id:string;score:number}>;source:string}|null=null;\n  let verifiedGeneAssociations: Array<{geneSymbol:string;geneName:string;ensemblId:string;associationScore:number;datasourceScores:Array<{id:string;score:number}>}> = [];\n  let verifiedUniProtEntryType = "not assessed";\n  let verifiedUniProtReviewed: boolean | null = null;
+  let verifiedDiseaseAssociation: {diseaseId:string;diseaseName:string;score:number;datasourceScores:Array<{id:string;score:number}>;source:string}|null=null;
+  let verifiedGeneAssociations: Array<{geneSymbol:string;geneName:string;ensemblId:string;associationScore:number;datasourceScores:Array<{id:string;score:number}>}> = [];
+  let verifiedUniProtEntryType = "not assessed";
+  let verifiedUniProtReviewed: boolean | null = null;
   const requestedPdbId=typeof body.recommendedPdb?.pdbId==="string"?body.recommendedPdb.pdbId.toUpperCase():null;
   // UniProt PDB cross-references are discovery leads only. Never attach coordinates
   // until chain-level sequence compatibility has been assessed in Structure Inspector.
@@ -129,7 +132,9 @@ export async function PUT(req: Request) {
     if(!proteinResponse.ok) return NextResponse.json({error:"UniProtKB could not independently verify accession "+accession+"."},{status:502});
     const proteinEntry=await proteinResponse.json() as any;
     const authoritativeSequence=String(proteinEntry.sequence?.value??"").replace(/\\s+/g,"").toUpperCase();
-    const authoritativeGenes=(proteinEntry.genes??[]).map((gene:any)=>String(gene.geneName?.value??"").toUpperCase());\n    verifiedUniProtEntryType=String(proteinEntry.entryType??"unknown");\n    verifiedUniProtReviewed=proteinEntry.entryType==="UniProtKB reviewed (Swiss-Prot)";
+    const authoritativeGenes=(proteinEntry.genes??[]).map((gene:any)=>String(gene.geneName?.value??"").toUpperCase());
+    verifiedUniProtEntryType=String(proteinEntry.entryType??"unknown");
+    verifiedUniProtReviewed=proteinEntry.entryType==="UniProtKB reviewed (Swiss-Prot)";
     if(proteinEntry.primaryAccession!==accession||String(proteinEntry.organism?.taxonId??"")!=="9606"||!authoritativeGenes.includes(verifiedGeneSymbol.toUpperCase())||authoritativeSequence!==sequence){
       return NextResponse.json({error:"UniProtKB accession, human taxonomy, gene symbol and submitted sequence did not all match. Refresh discovery and retry."},{status:409});
     }
@@ -161,7 +166,8 @@ export async function PUT(req: Request) {
     source_url:"https://www.uniprot.org/uniprotkb/"+encodeURIComponent(accession)+"/entry",
     disease_investigation_id:investigationId,programme_id:programmeId,target_id:target.id,
     content_text:verifiedSequence,sha256:sequenceHash,validation_method:"UniProtKB sequence alphabet and length validation",
-    validation_summary:{valid:true,validated:true,full_sequence_attached:true,length:verifiedSequence.length,ambiguous_residues:(verifiedSequence.match(/[BXZJUO]/g)||[]).length,source:"UniProtKB",target_class:pathogenType==="human_target"?"human disease-associated protein":"pathogen protein",disease_association:verifiedDiseaseAssociation?{...verifiedDiseaseAssociation,evidence_status:"database_association_not_causal_validation",gene_mappings:verifiedGeneAssociations}:null,\n      uniprot_reviewed:verifiedUniProtReviewed,uniprot_entry_type:verifiedUniProtEntryType,pdb_structure_validation:"not_assessed"}
+    validation_summary:{valid:true,validated:true,full_sequence_attached:true,length:verifiedSequence.length,ambiguous_residues:(verifiedSequence.match(/[BXZJUO]/g)||[]).length,source:"UniProtKB",target_class:pathogenType==="human_target"?"human disease-associated protein":"pathogen protein",disease_association:verifiedDiseaseAssociation?{...verifiedDiseaseAssociation,evidence_status:"database_association_not_causal_validation",gene_mappings:verifiedGeneAssociations}:null,
+      uniprot_reviewed:verifiedUniProtReviewed,uniprot_entry_type:verifiedUniProtEntryType,pdb_structure_validation:"not_assessed"}
   };
   const {error:sequenceError}=await (supabase as any).from("biological_records").insert(sequenceRecord);
   if(sequenceError){
