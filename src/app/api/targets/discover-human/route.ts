@@ -59,7 +59,7 @@ export async function POST(request: Request) {
       });
     }
 
-    const rankedHits = hits.map((hit: Json) => ({ ...hit, matchScore: scoreDiseaseConceptMatch(diseaseName, String(hit.name ?? "")) }))
+    const rankedHits: Json[] = hits.map((hit: Json): Json => ({ ...hit, matchScore: scoreDiseaseConceptMatch(diseaseName, String(hit.name ?? "")) }))
       .sort((a: Json, b: Json) => b.matchScore - a.matchScore);
     const resolved = rankedHits[0];
     if (resolved.matchScore < 20) return NextResponse.json({ diseaseName, searchedTerms: searchTerms, resolvedDisease: null, suggestedTargets: [], message: "Open Targets returned disease concepts, but none had sufficient name overlap with the submitted investigation. No targets were created.", source: "Open Targets Platform 26.12" });
