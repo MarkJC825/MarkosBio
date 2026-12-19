@@ -69,12 +69,17 @@ export async function PUT(req: Request) {
   const membership=members[0] as {organisation_id:string;role:string};
   if(!["owner","admin","principal_investigator","researcher"].includes(membership.role)) return NextResponse.json({error:"Insufficient workspace role."},{status:403});
   const body=await req.json();
+  const pathogenType=String(body.pathogenType??"unknown").toLowerCase();
+  if(!["virus","bacterium","parasite","protozoan","helminth","fungus","archaea","other","unknown","human_target"].includes(pathogenType)) return NextResponse.json({error:"Unsupported target discovery mode."},{status:400});
   const accession=typeof body.accession==="string"?body.accession.trim():"";
   const proteinName=typeof body.proteinName==="string"?body.proteinName.trim():"";
   const organism=typeof body.organism==="string"?body.organism.trim():"";
   const sequence=typeof body.sequence==="string"?body.sequence.replace(/^>.*$/m,"").replace(/\s+/g,"").toUpperCase():"";
   if(!accession||!proteinName||!organism||!sequence) return NextResponse.json({error:"A resolved UniProt accession, protein identity and full FASTA sequence are required."},{status:400});
   if(!/^[ACDEFGHIKLMNPQRSTVWYBXZJUO*]+$/.test(sequence)||sequence.length<10||sequence.length>200000) return NextResponse.json({error:"The UniProt protein sequence failed format validation."},{status:400});
+  if(pathogenType==="human_target"&&(String(body.taxonId??"")!=="9606"||organism!=="Homo sapiens")) return NextResponse.json({error:"Human disease-associated targets must resolve to Homo sapiens (NCBI Taxonomy 9606)."} ,{status:400});
+  const diseaseAssociation=body.diseaseAssociation&&typeof body.diseaseAssociation==="object"?body.diseaseAssociation:null;
+  if(pathogenType==="human_target"&&(!diseaseAssociation||diseaseAssociation.source!=="Open Targets Platform"||!diseaseAssociation.diseaseId||!diseaseAssociation.diseaseName||!Number.isFinite(Number(diseaseAssociation.score)))) return NextResponse.json({error:"Human targets require a source-backed Open Targets disease association."},{status:400});
   const programmeId=typeof body.programmeId==="string"?body.programmeId:null;
   if(!programmeId) return NextResponse.json({error:"Select an active research programme before registering a pathogen target."},{status:400});
   const {data:programme,error:programmeError}=await supabase.from("programmes").select("id").eq("id",programmeId).eq("organisation_id",membership.organisation_id).maybeSingle();
@@ -91,12 +96,13 @@ export async function PUT(req: Request) {
     organisation_id:membership.organisation_id,programme_id:programmeId,disease_investigation_id:investigationId,
     preferred_name:proteinName,gene_symbol:body.geneSymbol||null,organism,taxon_id:body.taxonId||null,
     uniprot_accession:accession,protein_sequence:sequence,sequence_checksum:sequenceHash,
-    target_class:"pathogen protein",structure_accession:pdbId,
+    target_class:pathogenType==="human_target"?"human disease-associated protein":"pathogen protein",structure_accession:pdbId,
     structure_source:pdbId?"RCSB PDB via UniProt cross-reference":null,
-    biological_rationale:body.rationale||"Automatically discovered; scientific review required.",
+    biological_rationale:(body.rationale||"Automatically discovered; scientific review required.")+(diseaseAssociation?" Open Targets disease association: "+diseaseAssociation.diseaseName+" ("+diseaseAssociation.diseaseId+"), score "+Number(diseaseAssociation.score).toFixed(4)+". This is an evidence aggregation score, not proof of causality or tissue specificity.":""),
+
     validation_status:"unassessed",created_by:user.id
   };
-  const {data:target,error:targetError}=await (supabase as any).from("targets").insert(targetPayload).select("id,preferred_name,uniprot_accession,structure_accession,disease_investigation_id,programme_id,organisation_id,protein_sequence,sequence_checksum,validation_status").single();
+  const {data:target,error:targetError}=await (supabase as any).from("targets").insert(targetPayload).select("id,preferred_name,uniprot_accession,structure_accession,target_class,disease_investigation_id,programme_id,organisation_id,protein_sequence,sequence_checksum,validation_status").single();
   if(targetError) return NextResponse.json({error:targetError.message},{status:400});
   const sequenceRecord={
     organisation_id:membership.organisation_id,created_by:user.id,record_type:"protein_sequence",
@@ -105,7 +111,7 @@ export async function PUT(req: Request) {
     source_url:"https://www.uniprot.org/uniprotkb/"+encodeURIComponent(accession)+"/entry",
     disease_investigation_id:investigationId,programme_id:programmeId,target_id:target.id,
     content_text:sequence,sha256:sequenceHash,validation_method:"UniProtKB sequence alphabet and length validation",
-    validation_summary:{valid:true,validated:true,full_sequence_attached:true,length:sequence.length,ambiguous_residues:(sequence.match(/[BXZJUO]/g)||[]).length,source:"UniProtKB"}
+    validation_summary:{valid:true,validated:true,full_sequence_attached:true,length:sequence.length,ambiguous_residues:(sequence.match(/[BXZJUO]/g)||[]).length,source:"UniProtKB",target_class:pathogenType==="human_target"?"human disease-associated protein":"pathogen protein",disease_association:diseaseAssociation?{...diseaseAssociation,evidence_status:"database_association_not_causal_validation"}:null}
   };
   const {error:sequenceError}=await (supabase as any).from("biological_records").insert(sequenceRecord);
   if(sequenceError){
