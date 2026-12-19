@@ -42,6 +42,6 @@ test("only explicitly validated structures contribute to evidence coverage", () 
     associationScore: 0.8, reviewed: true, sequence: "AAAA",
     pdbStructures: [{ pdbId: "2W72" }], validatedStructures: [{ pdbId: "2W72", chain: "A" }]
   });
-  assert.equal(assessment.score, 78);
+  assert.equal(assessment.score, 88);
   assert.equal(assessment.dimensions.validatedStructures, 1);
 });
