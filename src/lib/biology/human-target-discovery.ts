@@ -8,6 +8,17 @@ export type HumanTargetAssociation = {
 
 type Json = Record<string, any>;
 type PdbReference = { pdbId: string; method: string; resolution: string; chains: string };
+type GeneAssociation = {
+  ensemblId: string;
+  geneSymbol: string;
+  geneName: string;
+  associationScore: number;
+  datasourceScores: Array<{ id: string; score: number }>;
+};
+
+export function isUniProtReviewed(entryType: unknown): boolean {
+  return typeof entryType === "string" && entryType.trim() === "UniProtKB reviewed (Swiss-Prot)";
+}
 
 export function normaliseDiseaseTerm(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -69,30 +80,63 @@ export function mapUniProtEntriesToHumanTargets(
 ) {
   const mapped = new Map<string, Json[]>();
   for (const entry of entries) {
-    if (entry.organism?.taxonId != null && String(entry.organism.taxonId) !== "9606") continue;
-    const symbols = (entry.genes ?? []).map((gene: Json) => String(gene.geneName?.value ?? "").toUpperCase());
+    if (entry.organism?.taxonId == null || String(entry.organism.taxonId) !== "9606") continue;
+    const symbols = (entry.genes ?? []).map((gene: Json) => String(gene.geneName?.value ?? "").toUpperCase()).filter(Boolean);
     for (const symbol of symbols) mapped.set(symbol, [...(mapped.get(symbol) ?? []), entry]);
   }
 
-  const candidates = associations.flatMap(association => {
-    const entry = (mapped.get(association.geneSymbol.toUpperCase()) ?? [])
-      .sort((a: Json, b: Json) => Number(b.entryType === "Swiss-Prot") - Number(a.entryType === "Swiss-Prot"))[0];
-    if (!entry) return [];
+  const byAccession = new Map<string, Json>();
+  for (const association of associations) {
+    const matchingEntries = [...(mapped.get(association.geneSymbol.toUpperCase()) ?? [])]
+      .sort((a: Json, b: Json) =>
+        Number(isUniProtReviewed(b.entryType)) - Number(isUniProtReviewed(a.entryType))
+        || Number(b.sequence?.length ?? 0) - Number(a.sequence?.length ?? 0)
+        || String(a.primaryAccession ?? "").localeCompare(String(b.primaryAccession ?? ""))
+      );
+    const entry = matchingEntries[0];
+    if (!entry) continue;
     const accession = String(entry.primaryAccession ?? "");
+    const sequence = String(entry.sequence?.value ?? "").replace(/\s+/g, "").toUpperCase();
+    if (!accession || sequence.length < 10) continue;
+
+    const geneAssociation: GeneAssociation = {
+      ensemblId: association.ensemblId,
+      geneSymbol: association.geneSymbol,
+      geneName: association.geneName,
+      associationScore: association.score,
+      datasourceScores: association.datasourceScores ?? []
+    };
+    const existing = byAccession.get(accession);
+    if (existing) {
+      existing.geneAssociations.push(geneAssociation);
+      if (association.score > existing.associationScore) {
+        existing.associationScore = association.score;
+        existing.geneSymbol = association.geneSymbol;
+        existing.geneName = association.geneName;
+        existing.ensemblId = association.ensemblId;
+        existing.diseaseAssociation = {
+          diseaseId: disease.id, diseaseName: disease.name, score: association.score,
+          datasourceScores: association.datasourceScores ?? [], source: "Open Targets Platform 26.12"
+        };
+      }
+      continue;
+    }
+
     const proteinName = entry.proteinDescription?.recommendedName?.fullName?.value
       ?? entry.proteinDescription?.submissionNames?.[0]?.fullName?.value
       ?? association.geneName;
     const structures = pdbReferences(entry);
-    const reviewed = entry.entryType === "Swiss-Prot";
-    const sequence = String(entry.sequence?.value ?? "");
-    const triageScore = Math.round(association.score * 100) + (reviewed ? 5 : 0) + (structures.length ? 3 : 0);
-    if (!accession || sequence.length < 10) return [];
-    return [{
+    const reviewed = isUniProtReviewed(entry.entryType);
+    const geneAssociations = [geneAssociation];
+    byAccession.set(accession, {
       accession, proteinName, geneSymbol: association.geneSymbol, geneName: association.geneName,
-      ensemblId: association.ensemblId, organism: "Homo sapiens", taxonId: "9606",
+      ensemblId: association.ensemblId, geneAssociations, organism: "Homo sapiens", taxonId: "9606",
       sequence, sequenceLength: Number(entry.sequence?.length ?? sequence.length),
-      reviewed, pdbStructures: structures, recommendedPdb: structures[0] ?? null,
-      associationScore: association.score, triageScore, druggabilityScore: triageScore,
+      reviewed, uniprotEntryType: String(entry.entryType ?? "unknown"),
+      proteinExistence: String(entry.proteinExistence ?? "unknown"),
+      pdbStructures: structures, recommendedPdb: structures[0] ?? null,
+      associationScore: association.score,
+      discoveryScore: Math.round(association.score * 100) + (reviewed ? 5 : 0),
       targetClass: "human disease-associated protein",
       diseaseAssociation: {
         diseaseId: disease.id, diseaseName: disease.name, score: association.score,
@@ -101,8 +145,17 @@ export function mapUniProtEntriesToHumanTargets(
       rationale: "Open Targets disease-association score " + association.score.toFixed(4) + " for " + disease.name
         + "; mapped by approved gene symbol to UniProtKB " + accession
         + (reviewed ? " (reviewed Swiss-Prot entry)." : " (unreviewed UniProt entry).")
-        + (structures.length ? " UniProt lists " + structures.length + " PDB cross-reference(s); structure identity and chain compatibility still require validation." : " No PDB cross-reference was listed by UniProt.")
-    }];
-  });
-  return candidates.sort((a, b) => b.associationScore - a.associationScore || Number(b.reviewed) - Number(a.reviewed)).slice(0, 30);
+        + (structures.length ? " UniProt lists " + structures.length + " PDB cross-reference(s); these are references only and are not chain-validated or docking-ready." : " No PDB cross-reference was listed by UniProt.")
+    });
+  }
+
+  return [...byAccession.values()]
+    .map((candidate: Json): Json => ({
+      ...candidate,
+      geneAssociations: candidate.geneAssociations.sort((a: GeneAssociation, b: GeneAssociation) =>
+        b.associationScore - a.associationScore || a.geneSymbol.localeCompare(b.geneSymbol)
+      )
+    }))
+    .sort((a: Json, b: Json) => b.associationScore - a.associationScore || Number(b.reviewed) - Number(a.reviewed) || String(a.accession).localeCompare(String(b.accession)))
+    .slice(0, 30);
 }

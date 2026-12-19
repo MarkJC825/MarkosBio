@@ -44,16 +44,16 @@ export async function POST(req: Request) {
         return String(a.pdbId).localeCompare(String(b.pdbId));
       }).slice(0,10);
       const keywordHits=KEYWORDS.filter(k=>String(proteinName).toLowerCase().includes(k));
-      const reviewed=entry.entryType==="Swiss-Prot";
-      const score=keywordHits.length*15+(pdbStructures.length?30:0)+(reviewed?20:0);
+      const reviewed=entry.entryType==="UniProtKB reviewed (Swiss-Prot)";
+      const score=keywordHits.length*15+(reviewed?20:0);
       return {accession,proteinName,geneSymbol,organism:entry.organism?.scientificName ?? pathogenName,
         taxonId:String(entry.organism?.taxonId ?? ""),sequence:entry.sequence?.value ?? "",
         sequenceLength:entry.sequence?.length ?? 0,reviewed,pdbStructures,recommendedPdb:pdbStructures[0] ?? null,
-        druggabilityScore:score,keywordHits,rationale:pdbStructures.length
-          ? "Annotated " + (keywordHits[0] ?? "pathogen protein") + " with " + pdbStructures.length + " linked PDB structure(s). Structure identity, chain and resolution require review before docking."
+        discoveryScore:score,keywordHits,rationale:pdbStructures.length
+          ? "Annotated " + (keywordHits[0] ?? "pathogen protein") + " with " + pdbStructures.length + " PDB cross-reference(s). These are not chain-validated or docking-ready."
           : "Annotated " + (keywordHits[0] ?? "pathogen protein") + " (" + (entry.sequence?.length ?? 0) + " aa); no linked PDB entry was returned by UniProt."};
     }));
-    targets.sort((a:any,b:any)=>b.druggabilityScore-a.druggabilityScore);
+    targets.sort((a:any,b:any)=>b.discoveryScore-a.discoveryScore);
     return NextResponse.json({pathogenName,pathogenType,source:"UniProt REST API",retrievedAt:new Date().toISOString(),suggestedTargets:targets.slice(0,12),
       recommendedLibraryPack:pathogenType==="virus"?"broad_spectrum_antivirals":pathogenType==="bacterium"?"who_essential_antibacterials":["parasite","protozoan","helminth"].includes(pathogenType)?"antimalarial_antiparasitic_panel":pathogenType==="fungus"?"antifungal_panel":null,
       caveat:"Keyword and structure availability are triage signals, not validated druggability. Confirm taxonomy, essentiality, selectivity, structure quality and biological relevance before target nomination."});
@@ -96,17 +96,39 @@ export async function PUT(req: Request) {
   let verifiedTaxonId=String(body.taxonId??"");
   let verifiedSequence=sequence;
   let verifiedDiseaseAssociation: {diseaseId:string;diseaseName:string;score:number;datasourceScores:Array<{id:string;score:number}>;source:string}|null=null;
-  let pdbId=typeof body.recommendedPdb?.pdbId==="string"?body.recommendedPdb.pdbId.toUpperCase():null;
+  let verifiedGeneAssociations: Array<{geneSymbol:string;geneName:string;ensemblId:string;associationScore:number;datasourceScores:Array<{id:string;score:number}>}> = [];
+  let verifiedUniProtEntryType = "not assessed";
+  let verifiedUniProtReviewed: boolean | null = null;
+  const requestedPdbId=typeof body.recommendedPdb?.pdbId==="string"?body.recommendedPdb.pdbId.toUpperCase():null;
+  // UniProt PDB cross-references are discovery leads only. Never attach coordinates
+  // until chain-level sequence compatibility has been assessed in Structure Inspector.
+  const pdbId:string|null=null;
 
   if(pathogenType==="human_target"){
-    const associationQuery='query VerifyDiseaseTarget($diseaseId: String!) { disease(efoId: $diseaseId) { id name associatedTargets(page: { index: 0, size: 100 }, sort: { key: "score", direction: DESCENDING }) { rows { score datasourceScores { id score } target { id approvedSymbol } } } } }';
+    const associationQuery='query VerifyDiseaseTarget($diseaseId: String!) { disease(efoId: $diseaseId) { id name associatedTargets(page: { index: 0, size: 100 }, sort: { key: "score", direction: DESCENDING }) { rows { score datasourceScores { id score } target { id approvedSymbol approvedName } } } } }';
     const associationResponse=await fetch("https://api.2612.platform.opentargets.org/graphql",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({query:associationQuery,variables:{diseaseId:String(diseaseAssociation.diseaseId)}}),signal:AbortSignal.timeout(20000),cache:"no-store"});
     if(!associationResponse.ok) return NextResponse.json({error:"Could not independently verify the Open Targets disease association."},{status:502});
     const associationPayload=await associationResponse.json() as any;
     if(associationPayload.errors?.length) return NextResponse.json({error:"Open Targets verification failed: "+associationPayload.errors.map((item:any)=>item.message).join("; ")},{status:502});
     const resolvedDisease=associationPayload.data?.disease;
-    const verifiedRow=resolvedDisease?.associatedTargets?.rows?.find((row:any)=>row.target?.id===body.ensemblId&&String(row.target?.approvedSymbol??"").toUpperCase()===verifiedGeneSymbol.toUpperCase());
-    if(!verifiedRow) return NextResponse.json({error:"The selected Ensembl gene is not present in the current Open Targets disease-association results. Refresh discovery before registering."},{status:409});
+    const submittedMappings = Array.isArray(body.geneAssociations) && body.geneAssociations.length
+      ? body.geneAssociations : [{ geneSymbol: verifiedGeneSymbol, geneName: body.geneName ?? "", ensemblId: body.ensemblId }];
+    const currentRows = resolvedDisease?.associatedTargets?.rows ?? [];
+    verifiedGeneAssociations = submittedMappings.flatMap((mapping:any) => {
+      const row = currentRows.find((item:any) => item.target?.id === mapping.ensemblId
+        && String(item.target?.approvedSymbol ?? "").toUpperCase() === String(mapping.geneSymbol ?? "").toUpperCase());
+      return row ? [{ geneSymbol:String(row.target.approvedSymbol), geneName:String(row.target.approvedName ?? mapping.geneName ?? ""),
+        ensemblId:String(row.target.id), associationScore:Number(row.score), datasourceScores:row.datasourceScores ?? [] }] : [];
+    });
+    if(verifiedGeneAssociations.length !== submittedMappings.length) {
+      return NextResponse.json({error:"One or more gene-to-protein mappings are no longer present in the current Open Targets results. Refresh discovery before registering."},{status:409});
+    }
+    if(!verifiedGeneAssociations.some(mapping => mapping.ensemblId === String(body.ensemblId)
+      && mapping.geneSymbol.toUpperCase() === verifiedGeneSymbol.toUpperCase())) {
+      return NextResponse.json({error:"The selected Ensembl gene is not present in the current Open Targets disease-association results. Refresh discovery before registering."},{status:409});
+    }
+    const verifiedRow = currentRows.find((row:any) => row.target?.id === body.ensemblId
+      && String(row.target?.approvedSymbol ?? "").toUpperCase() === verifiedGeneSymbol.toUpperCase());
     verifiedDiseaseAssociation={diseaseId:resolvedDisease.id,diseaseName:resolvedDisease.name,score:Number(verifiedRow.score),datasourceScores:verifiedRow.datasourceScores??[],source:"Open Targets Platform 26.12"};
 
     const proteinResponse=await fetch("https://rest.uniprot.org/uniprotkb/"+encodeURIComponent(accession)+".json",{signal:AbortSignal.timeout(20000),cache:"no-store"});
@@ -114,14 +136,15 @@ export async function PUT(req: Request) {
     const proteinEntry=await proteinResponse.json() as any;
     const authoritativeSequence=String(proteinEntry.sequence?.value??"").replace(/\\s+/g,"").toUpperCase();
     const authoritativeGenes=(proteinEntry.genes??[]).map((gene:any)=>String(gene.geneName?.value??"").toUpperCase());
-    if(proteinEntry.primaryAccession!==accession||String(proteinEntry.organism?.taxonId??"")!=="9606"||!authoritativeGenes.includes(verifiedGeneSymbol.toUpperCase())||authoritativeSequence!==sequence){
-      return NextResponse.json({error:"UniProtKB accession, human taxonomy, gene symbol and submitted sequence did not all match. Refresh discovery and retry."},{status:409});
+    verifiedUniProtEntryType=String(proteinEntry.entryType??"unknown");
+    verifiedUniProtReviewed=proteinEntry.entryType==="UniProtKB reviewed (Swiss-Prot)";
+    const uniprotGeneMappingsValid = verifiedGeneAssociations.every(mapping => authoritativeGenes.includes(mapping.geneSymbol.toUpperCase()));
+    if(proteinEntry.primaryAccession!==accession||String(proteinEntry.organism?.taxonId??"")!=="9606"||!authoritativeGenes.includes(verifiedGeneSymbol.toUpperCase())||!uniprotGeneMappingsValid||authoritativeSequence!==sequence){
+      return NextResponse.json({error:"UniProtKB accession, human taxonomy, all mapped gene symbols and submitted sequence did not all match. Refresh discovery and retry."},{status:409});
     }
     verifiedProteinName=proteinEntry.proteinDescription?.recommendedName?.fullName?.value??proteinEntry.proteinDescription?.submissionNames?.[0]?.fullName?.value??proteinName;
     verifiedOrganism=String(proteinEntry.organism?.scientificName??"Homo sapiens");
     verifiedTaxonId="9606";
-    const verifiedPdbIds=(proteinEntry.uniProtKBCrossReferences??[]).filter((item:any)=>item.database==="PDB").map((item:any)=>String(item.id).toUpperCase());
-    if(pdbId&&!verifiedPdbIds.includes(pdbId)) pdbId=null;
   }
 
   const {data:existingTarget}=await (supabase as any).from("targets").select("id").eq("organisation_id",membership.organisation_id).eq("disease_investigation_id",investigationId).eq("uniprot_accession",accession).maybeSingle();
@@ -147,34 +170,17 @@ export async function PUT(req: Request) {
     source_url:"https://www.uniprot.org/uniprotkb/"+encodeURIComponent(accession)+"/entry",
     disease_investigation_id:investigationId,programme_id:programmeId,target_id:target.id,
     content_text:verifiedSequence,sha256:sequenceHash,validation_method:"UniProtKB sequence alphabet and length validation",
-    validation_summary:{valid:true,validated:true,full_sequence_attached:true,length:verifiedSequence.length,ambiguous_residues:(verifiedSequence.match(/[BXZJUO]/g)||[]).length,source:"UniProtKB",target_class:pathogenType==="human_target"?"human disease-associated protein":"pathogen protein",disease_association:verifiedDiseaseAssociation?{...verifiedDiseaseAssociation,evidence_status:"database_association_not_causal_validation"}:null}
+    validation_summary:{valid:true,validated:true,full_sequence_attached:true,length:verifiedSequence.length,ambiguous_residues:(verifiedSequence.match(/[BXZJUO]/g)||[]).length,source:"UniProtKB",target_class:pathogenType==="human_target"?"human disease-associated protein":"pathogen protein",disease_association:verifiedDiseaseAssociation?{...verifiedDiseaseAssociation,evidence_status:"database_association_not_causal_validation",gene_mappings:verifiedGeneAssociations}:null,
+      uniprot_reviewed:verifiedUniProtReviewed,uniprot_entry_type:verifiedUniProtEntryType,pdb_structure_validation:"not_assessed"}
   };
   const {error:sequenceError}=await (supabase as any).from("biological_records").insert(sequenceRecord);
   if(sequenceError){
     await (supabase as any).from("targets").delete().eq("id",target.id).eq("organisation_id",membership.organisation_id);
     return NextResponse.json({error:"Target registration was rolled back because the FASTA evidence record could not be attached: "+sequenceError.message},{status:400});
   }
-  let structureAttached=false;
-  let structureWarning:string|null=null;
-  if(pdbId){
-    try{
-      const pdbResponse=await fetch("https://files.rcsb.org/download/"+encodeURIComponent(pdbId)+".pdb",{cache:"no-store"});
-      if(!pdbResponse.ok) throw new Error("RCSB returned "+pdbResponse.status);
-      const pdbText=await pdbResponse.text();
-      if(!pdbText.includes("ATOM  ")&&!pdbText.includes("HETATM")) throw new Error("RCSB response contained no coordinate records.");
-      const structureHash=await sha256(pdbText);
-      const {error:structureError}=await (supabase as any).from("biological_records").insert({
-        organisation_id:membership.organisation_id,created_by:user.id,record_type:"protein_structure",
-        label:verifiedProteinName+" · RCSB PDB "+pdbId,organism:verifiedOrganism,gene_symbol:verifiedGeneSymbol||null,
-        accession:pdbId,source_name:"RCSB PDB",source_version:"retrieved "+new Date().toISOString(),
-        source_url:"https://www.rcsb.org/structure/"+pdbId,disease_investigation_id:investigationId,
-        programme_id:programmeId,target_id:target.id,content_text:pdbText,sha256:structureHash,
-        validation_method:"RCSB PDB coordinate retrieval; parsing and target-chain compatibility pending",
-        validation_summary:{retrieved:true,coordinate_records_present:true,parsed:false,target_chain_compatibility:"not assessed",uniprot_cross_reference:accession}
-      });
-      if(structureError) throw new Error(structureError.message);
-      structureAttached=true;
-    }catch(e){structureWarning=e instanceof Error?e.message:"RCSB structure retrieval failed.";}
-  }
+  const structureAttached=false;
+  const structureWarning=requestedPdbId
+    ? "PDB "+requestedPdbId+" is retained as an unvalidated discovery cross-reference. No coordinates were attached. Select and validate the polymer chain against the registered target sequence in Structure Inspector before docking."
+    : null;
   return NextResponse.json({target:{...target,protein_sequence:undefined},sequenceAttached:true,structureAttached,structureWarning,message:"Target and validated UniProt sequence registered."},{status:201});
 }
