@@ -8,7 +8,7 @@ export function OutbreakDiscoveryPanel({investigationId="",programmeId="",initia
  const router=useRouter();
  const [pathogen,setPathogen]=useState(initialPathogen);const [kind,setKind]=useState(["virus","parasite","protozoan","helminth","bacterium","fungus","archaea","other","unknown","human_target"].includes(initialPathogenType)?initialPathogenType:"human_target");
  const [items,setItems]=useState<TargetSuggestion[]>([]);const [busy,setBusy]=useState(false);const [registering,setRegistering]=useState("");const [notice,setNotice]=useState<{kind:"success"|"error"|"info";text:string}|null>(null);
- useEffect(()=>{setPathogen(initialPathogen);if(["virus","parasite","bacterium","fungus","human_target"].includes(initialPathogenType))setKind(initialPathogenType);},[initialPathogen,initialPathogenType]);
+ useEffect(()=>{setPathogen(initialPathogen);if(["virus","parasite","protozoan","helminth","bacterium","fungus","archaea","other","unknown","human_target"].includes(initialPathogenType))setKind(initialPathogenType);},[initialPathogen,initialPathogenType]);
  const isHuman=kind==="human_target";
  async function discover(){setBusy(true);setNotice(null);setItems([]);try{
   const endpoint=isHuman?"/api/targets/discover-human":"/api/targets/discover-pathogen";
