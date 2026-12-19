@@ -14,12 +14,12 @@ export function normaliseDiseaseTerm(value: string) {
 }
 
 export function buildDiseaseSearchTerms(query: string) {
-  const original = query.trim().replace(/\\s+/g, " ");
-  const withoutParenthetical = original.replace(/\\s*\\([^)]*\\)/g, "").trim();
+  const original = query.trim().replace(/\s+/g, " ");
+  const withoutParenthetical = original.replace(/\s*\([^)]*\)/g, "").trim();
   const core = withoutParenthetical
-    .replace(/\\s*[-–—]?\\s*associated\\s+(?:kidney|renal)\\s+disease\\s*$/i, "")
-    .replace(/\\s+(?:kidney|renal)\\s+disease\\s*$/i, "")
-    .replace(/\\s+(?:sickle\\s+cell\\s+)?nephropathy\\s*$/i, "")
+    .replace(/\s*[-–—]?\s*associated\s+(?:kidney|renal)\s+disease\s*$/i, "")
+    .replace(/\s+(?:kidney|renal)\s+disease\s*$/i, "")
+    .replace(/\s+(?:sickle\s+cell\s+)?nephropathy\s*$/i, "")
     .trim();
   return [...new Set([original, withoutParenthetical, core].filter(Boolean))];
 }
