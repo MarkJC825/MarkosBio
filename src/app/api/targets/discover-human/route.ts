@@ -85,7 +85,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       diseaseName,
-      resolvedDisease: { id: disease.id, name: disease.name, matchScore: resolved.matchScore },
+      resolvedDisease: { id: disease.id, name: disease.name, matchScore: resolved.matchScore, matchStatus: resolved.matchScore >= 60 ? "strong_name_match" : "partial_name_match" },
       associationCount: disease.associatedTargets?.count ?? associations.length,
       associatedGeneCount: associations.length,
       mappedProteinCount: candidates.length,
