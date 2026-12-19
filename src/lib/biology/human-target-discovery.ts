@@ -150,12 +150,12 @@ export function mapUniProtEntriesToHumanTargets(
   }
 
   return [...byAccession.values()]
-    .map(candidate => ({
+    .map((candidate: Json): Json => ({
       ...candidate,
       geneAssociations: candidate.geneAssociations.sort((a: GeneAssociation, b: GeneAssociation) =>
         b.associationScore - a.associationScore || a.geneSymbol.localeCompare(b.geneSymbol)
       )
     }))
-    .sort((a, b) => b.associationScore - a.associationScore || Number(b.reviewed) - Number(a.reviewed) || a.accession.localeCompare(b.accession))
+    .sort((a: Json, b: Json) => b.associationScore - a.associationScore || Number(b.reviewed) - Number(a.reviewed) || String(a.accession).localeCompare(String(b.accession)))
     .slice(0, 30);
 }
