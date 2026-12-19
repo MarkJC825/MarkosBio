@@ -99,7 +99,7 @@ export async function PUT(req: Request) {
   let pdbId=typeof body.recommendedPdb?.pdbId==="string"?body.recommendedPdb.pdbId.toUpperCase():null;
 
   if(pathogenType==="human_target"){
-    const associationQuery='query VerifyDiseaseTarget($diseaseId: String!) { disease(efoId: $diseaseId) { id name associatedTargets(page: { index: 0, size: 100 }, sort: { key: "score", direction: DESCENDING }) { rows { score target { id approvedSymbol } } } } }';
+    const associationQuery='query VerifyDiseaseTarget($diseaseId: String!) { disease(efoId: $diseaseId) { id name associatedTargets(page: { index: 0, size: 100 }, sort: { key: "score", direction: DESCENDING }) { rows { score datasourceScores { id score } target { id approvedSymbol } } } } }';
     const associationResponse=await fetch("https://api.2612.platform.opentargets.org/graphql",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({query:associationQuery,variables:{diseaseId:String(diseaseAssociation.diseaseId)}}),signal:AbortSignal.timeout(20000),cache:"no-store"});
     if(!associationResponse.ok) return NextResponse.json({error:"Could not independently verify the Open Targets disease association."},{status:502});
     const associationPayload=await associationResponse.json() as any;
@@ -107,7 +107,7 @@ export async function PUT(req: Request) {
     const resolvedDisease=associationPayload.data?.disease;
     const verifiedRow=resolvedDisease?.associatedTargets?.rows?.find((row:any)=>row.target?.id===body.ensemblId&&String(row.target?.approvedSymbol??"").toUpperCase()===verifiedGeneSymbol.toUpperCase());
     if(!verifiedRow) return NextResponse.json({error:"The selected Ensembl gene is not present in the current Open Targets disease-association results. Refresh discovery before registering."},{status:409});
-    verifiedDiseaseAssociation={diseaseId:resolvedDisease.id,diseaseName:resolvedDisease.name,score:Number(verifiedRow.score),source:"Open Targets Platform 26.12"};
+    verifiedDiseaseAssociation={diseaseId:resolvedDisease.id,diseaseName:resolvedDisease.name,score:Number(verifiedRow.score),datasourceScores:verifiedRow.datasourceScores??[],source:"Open Targets Platform 26.12"};
 
     const proteinResponse=await fetch("https://rest.uniprot.org/uniprotkb/"+encodeURIComponent(accession)+".json",{signal:AbortSignal.timeout(20000),cache:"no-store"});
     if(!proteinResponse.ok) return NextResponse.json({error:"UniProtKB could not independently verify accession "+accession+"."},{status:502});
