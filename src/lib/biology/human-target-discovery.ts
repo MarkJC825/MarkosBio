@@ -17,7 +17,7 @@ export function scoreDiseaseConceptMatch(query: string, name: string) {
   const q = normaliseDiseaseTerm(query);
   const n = normaliseDiseaseTerm(name);
   if (q === n) return 100;
-  if (n.includes(q) || q.includes(n)) return 80;
+  if (n.includes(q)) return 80;
   const qTokens = new Set(q.split(" ").filter(Boolean));
   const nTokens = new Set(n.split(" ").filter(Boolean));
   const overlap = [...qTokens].filter(token => nTokens.has(token)).length;
