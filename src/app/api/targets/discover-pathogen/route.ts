@@ -105,7 +105,7 @@ export async function PUT(req: Request) {
   const pdbId:string|null=null;
 
   if(pathogenType==="human_target"){
-    const associationQuery='query VerifyDiseaseTarget($diseaseId: String!) { disease(efoId: $diseaseId) { id name associatedTargets(page: { index: 0, size: 100 }, sort: { key: "score", direction: DESCENDING }) { rows { score datasourceScores { id score } target { id approvedSymbol } } } } }';
+    const associationQuery='query VerifyDiseaseTarget($diseaseId: String!) { disease(efoId: $diseaseId) { id name associatedTargets(page: { index: 0, size: 100 }, sort: { key: "score", direction: DESCENDING }) { rows { score datasourceScores { id score } target { id approvedSymbol approvedName } } } } }';
     const associationResponse=await fetch("https://api.2612.platform.opentargets.org/graphql",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({query:associationQuery,variables:{diseaseId:String(diseaseAssociation.diseaseId)}}),signal:AbortSignal.timeout(20000),cache:"no-store"});
     if(!associationResponse.ok) return NextResponse.json({error:"Could not independently verify the Open Targets disease association."},{status:502});
     const associationPayload=await associationResponse.json() as any;
@@ -117,9 +117,12 @@ export async function PUT(req: Request) {
     verifiedGeneAssociations = submittedMappings.flatMap((mapping:any) => {
       const row = currentRows.find((item:any) => item.target?.id === mapping.ensemblId
         && String(item.target?.approvedSymbol ?? "").toUpperCase() === String(mapping.geneSymbol ?? "").toUpperCase());
-      return row ? [{ geneSymbol:String(row.target.approvedSymbol), geneName:String(mapping.geneName ?? ""),
+      return row ? [{ geneSymbol:String(row.target.approvedSymbol), geneName:String(row.target.approvedName ?? mapping.geneName ?? ""),
         ensemblId:String(row.target.id), associationScore:Number(row.score), datasourceScores:row.datasourceScores ?? [] }] : [];
     });
+    if(verifiedGeneAssociations.length !== submittedMappings.length) {
+      return NextResponse.json({error:"One or more gene-to-protein mappings are no longer present in the current Open Targets results. Refresh discovery before registering."},{status:409});
+    }
     if(!verifiedGeneAssociations.some(mapping => mapping.ensemblId === String(body.ensemblId)
       && mapping.geneSymbol.toUpperCase() === verifiedGeneSymbol.toUpperCase())) {
       return NextResponse.json({error:"The selected Ensembl gene is not present in the current Open Targets disease-association results. Refresh discovery before registering."},{status:409});
