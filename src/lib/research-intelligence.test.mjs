@@ -28,3 +28,20 @@ test("summary accounts for every retrieved candidate", () => {
   assert.equal(summary.withStructureReferences, 1);
   assert.equal(summary.higher + summary.moderate + summary.limited, 2);
 });
+
+test("PDB cross-references do not count as validated structures", () => {
+  const withoutReference = assessTargetEvidence({ associationScore: 0.8, reviewed: true, sequence: "AAAA", pdbStructures: [] });
+  const withReference = assessTargetEvidence({ associationScore: 0.8, reviewed: true, sequence: "AAAA", pdbStructures: [{ pdbId: "2W72" }] });
+  assert.equal(withReference.score, withoutReference.score);
+  assert.equal(withReference.dimensions.validatedStructures, 0);
+  assert.ok(withReference.gaps.some(x => x.includes("not yet validated")));
+});
+
+test("only explicitly validated structures contribute to evidence coverage", () => {
+  const assessment = assessTargetEvidence({
+    associationScore: 0.8, reviewed: true, sequence: "AAAA",
+    pdbStructures: [{ pdbId: "2W72" }], validatedStructures: [{ pdbId: "2W72", chain: "A" }]
+  });
+  assert.equal(assessment.score, 78);
+  assert.equal(assessment.dimensions.validatedStructures, 1);
+});
