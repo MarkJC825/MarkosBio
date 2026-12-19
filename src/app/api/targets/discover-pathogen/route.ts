@@ -135,8 +135,9 @@ export async function PUT(req: Request) {
     const authoritativeGenes=(proteinEntry.genes??[]).map((gene:any)=>String(gene.geneName?.value??"").toUpperCase());
     verifiedUniProtEntryType=String(proteinEntry.entryType??"unknown");
     verifiedUniProtReviewed=proteinEntry.entryType==="UniProtKB reviewed (Swiss-Prot)";
-    if(proteinEntry.primaryAccession!==accession||String(proteinEntry.organism?.taxonId??"")!=="9606"||!authoritativeGenes.includes(verifiedGeneSymbol.toUpperCase())||authoritativeSequence!==sequence){
-      return NextResponse.json({error:"UniProtKB accession, human taxonomy, gene symbol and submitted sequence did not all match. Refresh discovery and retry."},{status:409});
+    const uniprotGeneMappingsValid = verifiedGeneAssociations.every(mapping => authoritativeGenes.includes(mapping.geneSymbol.toUpperCase()));
+    if(proteinEntry.primaryAccession!==accession||String(proteinEntry.organism?.taxonId??"")!=="9606"||!authoritativeGenes.includes(verifiedGeneSymbol.toUpperCase())||!uniprotGeneMappingsValid||authoritativeSequence!==sequence){
+      return NextResponse.json({error:"UniProtKB accession, human taxonomy, all mapped gene symbols and submitted sequence did not all match. Refresh discovery and retry."},{status:409});
     }
     verifiedProteinName=proteinEntry.proteinDescription?.recommendedName?.fullName?.value??proteinEntry.proteinDescription?.submissionNames?.[0]?.fullName?.value??proteinName;
     verifiedOrganism=String(proteinEntry.organism?.scientificName??"Homo sapiens");
