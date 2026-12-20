@@ -1,30 +1,110 @@
 "use client";
-import { Suspense } from "react";
-import dynamic from "next/dynamic";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import "./ligands.css";
 import { CountermeasureWorkspaceFrame } from "@/components/countermeasure-workspace-frame";
-import { useSearchParams } from "next/navigation";
-import {useState} from "react";
-import {useActiveWorkspace} from "@/components/active-workspace-context";
-import {saveLigandAnalysis,listSavedLigandAnalyses} from "@/app/molecules/actions";
-import {useEffect} from "react";
-import Link from "next/link";
-import {ArrowLeft,Atom,Copy,FlaskConical,AlertTriangle} from "lucide-react";
-const Molecule3DViewer = dynamic(() => import("@/components/visualizers/Molecule3DViewer"), { ssr: false, loading: () => <div className="molecule-viewer-loading">Loading 3D molecule viewer…</div> });
+import { useActiveWorkspace } from "@/components/active-workspace-context";
+import { runRegistryLigandAnalysis, listSavedLigandAnalyses } from "@/app/molecules/actions";
+import { ArrowLeft, AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, FlaskConical, LoaderCircle } from "lucide-react";
+import "./ligands.css";
 
-type Result={svg_2d:string;software:{name:string;version:string};input:{sha256:string};identifiers:{canonical_isomeric_smiles:string;inchi:string;inchikey:string};descriptors:Record<string,string|number>;fingerprint:{type:string;radius:number;bits:number;on_bit_count:number;on_bits:number[]};three_dimensional_conformer:{generated:boolean;format:string|null;mol_block:string|null;random_seed:number|null;force_field:string|null;warning:string|null};limitations:string[]};
-function LigandWorkbench(){
- const searchParams = useSearchParams();
- const {activeProgrammeId} = useActiveWorkspace();
- const targetId = searchParams.get("targetId") ?? "";
- const targetName = searchParams.get("targetName") ?? "";
- const structureAccession = searchParams.get("structureAccession") ?? "";
- const targetContext = targetId ? { targetId, targetName, structureAccession } : undefined;
- const [smiles,setSmiles]=useState(searchParams.get("smiles") ?? "CCO"),[seed,setSeed]=useState("2026"),[make3d,setMake3d]=useState(true),[result,setResult]=useState<Result|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[saving,setSaving]=useState(false),[saved,setSaved]=useState(""),[savedRecords,setSavedRecords]=useState<any[]>([]),[recordsError,setRecordsError]=useState("");
- useEffect(()=>{let live=true;void listSavedLigandAnalyses().then(r=>{if(!live)return;if(r.ok)setSavedRecords(r.records);else setRecordsError(r.error);});return()=>{live=false;};},[]);
- async function analyse(){setBusy(true);setError("");setResult(null);try{const r=await fetch("/api/chemistry/ligand-analysis",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({smiles,generate_3d:make3d,random_seed:Number(seed)})});const d=await r.json();if(!r.ok)throw new Error(d.detail||d.error||"RDKit analysis failed.");setResult(d)}catch(e){setError(e instanceof Error?e.message:"Unable to analyse ligand.")}finally{setBusy(false)}}
- const copy=(v:string)=>navigator.clipboard?.writeText(v);
- async function saveAnalysis(){if(!result)return;setSaving(true);setSaved("");try{const r=await saveLigandAnalysis(result as any,activeProgrammeId||undefined);if(!r.ok)throw new Error(r.error);setSaved("Saved molecular analysis "+r.analysisId+" with "+r.storedArtifacts+" structure artefacts. Compound: "+r.compoundId);const refreshed=await listSavedLigandAnalyses();if(refreshed.ok)setSavedRecords(refreshed.records);}catch(e){setError(e instanceof Error?e.message:"Could not save molecular analysis.");}finally{setSaving(false);}}
- return <CountermeasureWorkspaceFrame active="Ligand & Similarity Workbench" targetContext={targetContext}><main className="ligand-page"><header><Link href="/molecules"><ArrowLeft size={15}/> Molecular workbench</Link><span>MARKOS BIO / LIGAND INTELLIGENCE</span></header><section className="ligand-hero"><small>CHEMINFORMATICS · STRUCTURE PREPARATION</small><h1>Ligand analysis & conformer generation</h1><p>Analyse a molecular graph with RDKit, generate stable identifiers and descriptors, calculate a Morgan fingerprint, and optionally generate a seeded 3D conformer.</p></section><section className="ligand-panel"><label>SMILES structure<textarea value={smiles} onChange={e=>setSmiles(e.target.value)} spellCheck={false}/></label><div className="ligand-options"><label>Random seed<input value={seed} onChange={e=>setSeed(e.target.value)}/></label><label className="check"><input type="checkbox" checked={make3d} onChange={e=>setMake3d(e.target.checked)}/> Generate 3D conformer (ETKDGv3 + MMFF94)</label></div><button disabled={busy||!smiles.trim()} onClick={analyse}><FlaskConical size={15}/>{busy?"Analysing…":"Analyse ligand"}</button>{error&&<p className="ligand-error"><AlertTriangle size={15}/>{error}</p>}</section>{result&&<section className="ligand-result"><div className="ligand-result-head"><h2>Computed molecular record</h2><span>{result.software.name} {result.software.version}</span></div><p className="ligand-hash">Input SHA-256: {result.input.sha256}</p><h3>Identifiers</h3><div className="ligand-code">{result.identifiers.canonical_isomeric_smiles}<button onClick={()=>copy(result.identifiers.canonical_isomeric_smiles)}><Copy size={13}/></button></div><div className="ligand-code">{result.identifiers.inchikey}</div><div className="ligand-code">{result.identifiers.inchi}</div><div className="ligand-visual-grid"><section className="ligand-visual-card"><h3>2D molecular structure</h3>{result.svg_2d?<div className="ligand-svg" role="img" aria-label="RDKit 2D molecular structure" dangerouslySetInnerHTML={{__html:result.svg_2d}}/>:<p>RDKit did not return a 2D depiction.</p>}</section><section className="ligand-descriptor-card"><h3>Calculated descriptors</h3><div className="ligand-descriptors">{Object.entries(result.descriptors).map(([k,v])=><div key={k}><small>{k.replaceAll("_"," ")}</small><b>{v}</b></div>)}</div></section></div><h3>Morgan fingerprint</h3><p className="ligand-hash">{result.fingerprint.type} · radius {result.fingerprint.radius} · {result.fingerprint.bits} bits · {result.fingerprint.on_bit_count} active bits</p><div className="ligand-code">{result.fingerprint.on_bits.join(", ")}</div><h3>3D conformer</h3><p>{result.three_dimensional_conformer.generated?"Conformer generated.":"No conformer generated."} {result.three_dimensional_conformer.warning||""}</p>{result.three_dimensional_conformer.mol_block&&<><button className="copy-button" onClick={()=>copy(result.three_dimensional_conformer.mol_block!)}><Copy size={13}/> Copy 3D MolBlock</button><div className="ligand-3d-grid"><pre>{result.three_dimensional_conformer.mol_block}</pre><Molecule3DViewer ligandData={result.three_dimensional_conformer.mol_block} ligandFormat="sdf" /></div></>}<button className="copy-button" disabled={saving} onClick={()=>void saveAnalysis()}>{saving?"Saving molecular record…":"Save molecular record and structures"}</button>{saved&&<p role="status" className="text-sm text-emerald-300">{saved}</p>}</section>}{<section className="ligand-panel"><h2>Saved molecular analyses</h2><p>Previously saved identifiers, descriptors and structure files for this research workspace.</p>{recordsError&&<p className="ligand-error">{recordsError}</p>}{savedRecords.length===0&&!recordsError&&<p>No saved molecular analyses are available yet.</p>}{savedRecords.map((record:any)=><article key={record.id} className="ligand-code"><strong>{record.molecular_formula||"Molecular record"} · {record.inchikey||record.id}</strong><p>{new Date(record.created_at).toLocaleString()} · RDKit {record.rdkit_version}</p><div className="flex flex-wrap gap-3">{record.assets?.structure_2d&&<a href={record.assets.structure_2d} target="_blank" rel="noreferrer">Open 2D structure</a>}{record.assets?.conformer_3d&&<a href={record.assets.conformer_3d} target="_blank" rel="noreferrer">Download 3D conformer</a>}{record.assets?.ligand_pdbqt&&<a href={record.assets.ligand_pdbqt} target="_blank" rel="noreferrer">Download prepared ligand</a>}</div></article>)}</section>}</main></CountermeasureWorkspaceFrame>
+type RunResult = {
+  runId: string; totalCompounds: number; standardisedCount: number; invalidCount: number;
+  missingStructureCount: number; similarPairs: number; similarityThreshold: number;
+  rdkitVersion: string; results: Array<{id:string;name:string;status:string;formula:string|null;inchikey:string|null;similarityMatches:number;warnings:string[]}>;
+};
+function LigandWorkbench() {
+  const searchParams = useSearchParams();
+  const { activeProgrammeId, activeInvestigationId, activeTargetId } = useActiveWorkspace();
+  const targetId = searchParams.get("targetId") ?? activeTargetId ?? "";
+  const targetName = searchParams.get("targetName") ?? "";
+  const structureAccession = searchParams.get("structureAccession") ?? "";
+  const targetContext = targetId ? { targetId, targetName, structureAccession } : undefined;
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState("");
+  const [notice,setNotice] = useState("");
+  const [run,setRun] = useState<RunResult|null>(null);
+  const [savedRecords,setSavedRecords] = useState<any[]>([]);
+  const [showAll,setShowAll] = useState(false);
+  const [showAllSaved,setShowAllSaved] = useState(false);
+
+  async function refreshSaved() {
+    const response = await listSavedLigandAnalyses();
+    if (response.ok) setSavedRecords(response.records.filter((record:any)=>record.programme_id===activeProgrammeId));
+  }
+  useEffect(()=>{ let live=true; if(activeProgrammeId){ void listSavedLigandAnalyses().then(response=>{if(live&&response.ok)setSavedRecords(response.records.filter((record:any)=>record.programme_id===activeProgrammeId));}); } else setSavedRecords([]); return ()=>{live=false;}; },[activeProgrammeId]);
+
+  async function analyseRegistry() {
+    setBusy(true);setError("");setNotice("");setRun(null);setShowAll(false);
+    try {
+      const response = await runRegistryLigandAnalysis(activeProgrammeId,activeInvestigationId || undefined);
+      if(!response.ok) throw new Error(response.error);
+      setRun(response as RunResult);
+      setNotice("Analysis and provenance records saved to the MARKOS BIO database.");
+      await refreshSaved();
+    } catch(e) { setError(e instanceof Error?e.message:"Registry-wide ligand analysis failed."); }
+    finally { setBusy(false); }
+  }
+
+  const displayed = run ? (showAll ? run.results : run.results.slice(0,3)) : [];
+  return <CountermeasureWorkspaceFrame active="Ligand & Similarity Workbench" targetContext={targetContext}>
+    <main className="ligand-page">
+      <header><Link href="/compounds"><ArrowLeft size={15}/> Compound registry</Link><span>MARKOS BIO / LIGAND INTELLIGENCE</span></header>
+      <section className="ligand-hero">
+        <small>CHEMINFORMATICS · REGISTRY-WIDE ANALYSIS</small>
+        <h1>Ligand & similarity workbench</h1>
+        <p>Automatically analyse compounds already saved in the active research programme. No manual SMILES entry or re-upload is required.</p>
+      </section>
+      <section className="ligand-panel">
+        <div className="ligand-result-head"><h2>Automatic compound analysis</h2><span>RDKit · authenticated service</span></div>
+        <p>This workflow reads the programme's real compound records, validates each available molecular structure, computes canonical identifiers and descriptors, calculates Morgan fingerprints, compares compounds pairwise and stores the complete analysis provenance.</p>
+        <ul className="list-disc space-y-1 pl-5 text-sm">
+          <li>Source records and source references remain unchanged.</li>
+          <li>Compounds without usable structures are retained and flagged for review.</li>
+          <li>Similarity is a chemical relationship signal, not proof of target binding or disease activity.</li>
+          <li>All computed records are saved with RDKit version, input hash, programme and investigation context.</li>
+        </ul>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button disabled={busy||!activeProgrammeId} onClick={()=>void analyseRegistry()}>
+            {busy?<LoaderCircle size={15} className="animate-spin"/>:<FlaskConical size={15}/>}
+            {busy?"Analysing registry compounds…":"Analyse all programme compounds"}
+          </button>
+          {!activeProgrammeId&&<span className="text-sm text-amber-300">Select an active research programme to begin.</span>}
+        </div>
+        {error&&<p role="alert" className="ligand-error"><AlertTriangle size={15}/>{error}</p>}
+        {notice&&<p role="status" className="text-sm text-emerald-300"><CheckCircle2 size={15} className="inline mr-2"/>{notice}</p>}
+      </section>
+
+      {run&&<section className="ligand-result">
+        <div className="ligand-result-head"><h2>Completed registry analysis</h2><span>RDKit {run.rdkitVersion}</span></div>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="ligand-descriptor-card"><small>Registry compounds</small><b>{run.totalCompounds}</b></div>
+          <div className="ligand-descriptor-card"><small>Structures standardised</small><b>{run.standardisedCount}</b></div>
+          <div className="ligand-descriptor-card"><small>Similar compound pairs</small><b>{run.similarPairs}</b></div>
+          <div className="ligand-descriptor-card"><small>Needs structure review</small><b>{run.invalidCount+run.missingStructureCount}</b></div>
+        </div>
+        <p className="ligand-hash">Morgan fingerprints · radius 2 · 2048 bits · Tanimoto threshold {Math.round(run.similarityThreshold*100)}% · Run {run.runId}</p>
+        <h3>Compound analysis records</h3>
+        <div className="space-y-2">
+          {displayed.map(record=><article key={record.id} className="ligand-code">
+            <div className="flex flex-wrap items-center justify-between gap-2"><strong>{record.name}</strong><span className="text-xs">{record.status==="valid"||record.status==="duplicate"?"Standardised":record.status==="invalid"?"Invalid structure":"Review required"}</span></div>
+            <p>{record.formula||"Molecular formula unavailable"} · {record.inchikey||"InChIKey unavailable"}</p>
+            <p>{record.similarityMatches} structurally similar compound(s) above threshold.</p>
+            {record.warnings.map((warning:string,index:number)=><p key={index} className="text-amber-300">{warning}</p>)}
+          </article>)}
+        </div>
+        {run.results.length>3&&<div className="flex justify-center py-3"><button type="button" className="copy-button" onClick={()=>setShowAll(value=>!value)} aria-expanded={showAll}>{showAll?<ChevronUp size={14}/>:<ChevronDown size={14}/>} {showAll?"Show fewer compounds":"Show all "+run.results.length+" compounds"}</button></div>}
+        <p className="text-xs text-slate-400">Similarity results are persisted per compound in the analysis provenance, including every pair above the configured threshold. No compound is removed because its similarity score is low.</p>
+        <Link className="inline-flex items-center gap-2 underline" href={activeTargetId?"/docking?targetId="+encodeURIComponent(activeTargetId):"/docking"}>Continue to Molecular Docking & Screening →</Link>
+      </section>}
+
+      <section className="ligand-panel">
+        <h2>Previously saved molecular analyses</h2>
+        <p>Immutable analysis records from the active programme.</p>
+        {savedRecords.length===0?<p>No registry-wide analysis records are saved for this programme yet.</p>:<><div className="space-y-2">{(showAllSaved?savedRecords:savedRecords.slice(0,3)).map((record:any)=><article key={record.id} className="ligand-code"><strong>{record.molecular_formula||"Molecular record"} · {record.inchikey||record.compound_id}</strong><p>{new Date(record.created_at).toLocaleString()} · RDKit {record.rdkit_version}</p><p>{record.analysis_status} · {record.artifact_manifest?.similarity?.match_count??0} similarity matches</p></article>)}</div>{savedRecords.length>3&&<div className="flex justify-center py-3"><button type="button" className="copy-button" onClick={()=>setShowAllSaved(value=>!value)} aria-expanded={showAllSaved}>{showAllSaved?<ChevronUp size={14}/>:<ChevronDown size={14}/>} {showAllSaved?"Show fewer saved analyses":"Show all "+savedRecords.length+" saved analyses"}</button></div>}</>}
+      </section>
+    </main>
+  </CountermeasureWorkspaceFrame>;
 }
-export default function LigandWorkbenchPage(){ return <Suspense fallback={<div className="workspace-empty">Loading countermeasure workspace…</div>}><LigandWorkbench /></Suspense>; }
+export default function LigandWorkbenchPage(){return <Suspense fallback={<div className="workspace-empty">Loading ligand workbench…</div>}><LigandWorkbench/></Suspense>;}

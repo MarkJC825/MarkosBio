@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { createHash, randomUUID } from "node:crypto";
 
 type MolecularResult = {
   submitted_smiles: string;
@@ -237,4 +238,179 @@ export async function listSavedLigandAnalyses(compoundId?: string) {
     return {...row,assets};
   }));
   return {ok:true as const,records};
+}
+
+
+type RegistryLigandRow = {
+  id: string; preferred_name: string; submitted_smiles: string | null;
+  canonical_smiles: string | null; isomeric_smiles: string | null;
+  source_type: string; source_reference: string | null; programme_id: string | null;
+};
+type RegistryStandardised = {
+  row_id: string; status: "valid" | "duplicate" | "invalid"; error?: string;
+  canonical_isomeric_smiles?: string; canonical_smiles?: string; inchi?: string | null;
+  inchikey?: string | null; formula?: string; descriptors?: Record<string, number>;
+  fingerprint?: { type: string; radius: number; bits: number; on_bits: number[] };
+  duplicate_scope?: string; duplicate_of_row_id?: string | null; identity_warning?: string | null;
+};
+
+function tanimotoFromOnBits(left: number[], right: number[]) {
+  let i = 0, j = 0, intersection = 0;
+  while (i < left.length && j < right.length) {
+    if (left[i] === right[j]) { intersection++; i++; j++; }
+    else if (left[i] < right[j]) i++;
+    else j++;
+  }
+  const union = left.length + right.length - intersection;
+  return union ? intersection / union : 0;
+}
+
+export async function runRegistryLigandAnalysis(programmeId: string, investigationId?: string) {
+  const supabase = await createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) return { ok: false as const, error: "Sign in before running registry analysis." };
+  if (!programmeId) return { ok: false as const, error: "Select an active research programme first." };
+
+  const { data: memberships, error: membershipError } = await supabase.from("organisation_memberships")
+    .select("organisation_id,role").eq("user_id", user.id).limit(2);
+  if (membershipError || !memberships?.length) return { ok: false as const, error: "Could not resolve your research workspace." };
+  if (memberships.length !== 1) return { ok: false as const, error: "Select one research workspace before running ligand analysis." };
+  const membership = memberships[0] as unknown as { organisation_id: string; role: string };
+  if (!["owner", "admin", "principal_investigator", "researcher"].includes(membership.role)) return { ok: false as const, error: "Your workspace role cannot run molecular analyses." };
+  const organisationId = membership.organisation_id;
+
+  const { data: programme, error: programmeError } = await supabase.from("programmes")
+    .select("id").eq("id", programmeId).eq("organisation_id", organisationId).maybeSingle();
+  if (programmeError || !programme) return { ok: false as const, error: "The active programme is not available in this workspace." };
+  let validatedInvestigationId: string | null = null;
+  if (investigationId) {
+    const { data: investigation, error: investigationError } = await (supabase.from("disease_investigations") as any)
+      .select("id").eq("id", investigationId).eq("organisation_id", organisationId).eq("programme_id", programmeId).maybeSingle();
+    if (investigationError || !investigation) return { ok: false as const, error: "The active investigation does not belong to the selected programme and workspace." };
+    validatedInvestigationId = investigation.id;
+  }
+
+  const compounds: RegistryLigandRow[] = [];
+  const pageSize = 200;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await (supabase.from("compounds") as any)
+      .select("id,preferred_name,submitted_smiles,canonical_smiles,isomeric_smiles,source_type,source_reference,programme_id")
+      .eq("organisation_id", organisationId)
+      .or("programme_id.eq." + programmeId + ",programme_id.is.null")
+      .order("created_at", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) return { ok: false as const, error: "Could not retrieve the programme compound registry: " + error.message };
+    compounds.push(...((data ?? []) as RegistryLigandRow[]));
+    if (!data || data.length < pageSize) break;
+    if (compounds.length > 2000) return { ok: false as const, error: "This programme contains more than 2,000 compounds. No records were changed. Run analysis in a future paginated batch mode rather than silently truncating the registry." };
+  }
+  if (!compounds.length) return { ok: false as const, error: "No compounds are assigned to this programme or the shared workspace registry yet." };
+
+  const upstream = process.env.CHEMINFORMATICS_SERVICE_URL;
+  const token = process.env.CHEMINFORMATICS_SERVICE_TOKEN;
+  if (!upstream || !token) return { ok: false as const, error: "The authenticated RDKit molecular informatics service is not configured." };
+
+  const runId = randomUUID();
+  const standardised = new Map<string, RegistryStandardised>();
+  let rdkitVersion = "unknown";
+  let serviceVersion = "unknown";
+  const structured = compounds.filter((compound) => Boolean(
+    compound.submitted_smiles?.trim() || compound.isomeric_smiles?.trim() || compound.canonical_smiles?.trim()
+  ));
+  for (let offset = 0; offset < structured.length; offset += 100) {
+    const batch = structured.slice(offset, offset + 100);
+    const structures = batch.map((compound) => ({
+      row_id: compound.id,
+      name: compound.preferred_name,
+      smiles: (compound.submitted_smiles || compound.isomeric_smiles || compound.canonical_smiles || "").trim(),
+    }));
+    let response: Response;
+    try {
+      response = await fetch(new URL("/v1/ligands/batch-standardise", upstream), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({ structures }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(45000),
+      });
+    } catch {
+      return { ok: false as const, error: "RDKit could not be reached. No analysis records were saved." };
+    }
+    const payload = await response.json().catch(() => ({})) as any;
+    if (!response.ok || !Array.isArray(payload.results)) return { ok: false as const, error: payload.detail || payload.error || "RDKit batch standardisation failed. No analysis records were saved." };
+    rdkitVersion = payload.software?.version || rdkitVersion;
+    serviceVersion = payload.service_version || serviceVersion;
+    for (const row of payload.results as RegistryStandardised[]) standardised.set(row.row_id, row);
+  }
+
+  const valid = compounds.map((compound) => ({ compound, result: standardised.get(compound.id) }))
+    .filter((item): item is { compound: RegistryLigandRow; result: RegistryStandardised & { fingerprint: NonNullable<RegistryStandardised["fingerprint"]> } } =>
+      Boolean(item.result && (item.result.status === "valid" || item.result.status === "duplicate") && item.result.fingerprint?.on_bits)
+    );
+  const threshold = 0.4;
+  const matches = new Map<string, Array<{ compound_id: string; name: string; inchikey: string | null; tanimoto_similarity: number }>>();
+  for (const item of valid) matches.set(item.compound.id, []);
+  let pairCount = 0;
+  for (let i = 0; i < valid.length; i++) {
+    const left = valid[i];
+    for (let j = i + 1; j < valid.length; j++) {
+      const right = valid[j];
+      const score = tanimotoFromOnBits(left.result.fingerprint.on_bits, right.result.fingerprint.on_bits);
+      if (score < threshold) continue;
+      pairCount++;
+      matches.get(left.compound.id)!.push({ compound_id: right.compound.id, name: right.compound.preferred_name, inchikey: right.result.inchikey ?? null, tanimoto_similarity: Number(score.toFixed(6)) });
+      matches.get(right.compound.id)!.push({ compound_id: left.compound.id, name: left.compound.preferred_name, inchikey: left.result.inchikey ?? null, tanimoto_similarity: Number(score.toFixed(6)) });
+    }
+  }
+  for (const list of matches.values()) list.sort((a, b) => b.tanimoto_similarity - a.tanimoto_similarity);
+
+  const analysisRows = compounds.map((compound) => {
+    const result = standardised.get(compound.id);
+    const smiles = (compound.submitted_smiles || compound.isomeric_smiles || compound.canonical_smiles || "").trim();
+    const status = !smiles ? "review_required" : result?.status === "invalid" ? "failed" : result ? "completed" : "review_required";
+    const warnings = [
+      ...(result?.error ? [result.error] : []),
+      ...(result?.identity_warning ? [result.identity_warning] : []),
+      ...(!smiles ? ["No SMILES or structure representation is recorded for this registry compound; manual structure resolution is required."] : []),
+    ];
+    return {
+      organisation_id: organisationId, programme_id: programmeId, compound_id: compound.id,
+      submitted_smiles: smiles, canonical_smiles: result?.canonical_smiles ?? null,
+      canonical_isomeric_smiles: result?.canonical_isomeric_smiles ?? null,
+      inchi: result?.inchi ?? null, inchikey: result?.inchikey ?? null,
+      molecular_formula: result?.formula ?? null, descriptors: result?.descriptors ?? {},
+      standardisation_pipeline: "RDKit parse/sanitise, canonical identity and Morgan fingerprint (radius 2, 2048 bits); no salt, tautomer or protonation normalisation",
+      rdkit_version: rdkitVersion, input_sha256: createHash("sha256").update(smiles).digest("hex"),
+      service_version: serviceVersion,
+      analysis_status: status,
+      warnings,
+      fingerprint: result?.fingerprint ?? {},
+      artifact_manifest: {
+        analysis_run_id: runId, investigation_id: validatedInvestigationId,
+        registry_source: { source_type: compound.source_type, source_reference: compound.source_reference },
+        similarity: { method: "Morgan radius 2, 2048-bit fingerprint; Tanimoto coefficient", threshold, match_count: matches.get(compound.id)?.length ?? 0, matches: matches.get(compound.id) ?? [] },
+        identity_status: result?.status ?? (smiles ? "not_processed" : "missing_structure"),
+        duplicate_scope: result?.duplicate_scope ?? null, duplicate_of_row_id: result?.duplicate_of_row_id ?? null,
+        limitations: ["Chemical similarity is not target binding, biological activity, efficacy or safety.", "This analysis does not infer disease relevance or target engagement.", "Salt, tautomer, protonation and stereochemistry review has not been performed."],
+      },
+      created_by: user.id,
+    };
+  });
+
+  for (let offset = 0; offset < analysisRows.length; offset += 100) {
+    const { error } = await (supabase.from("molecular_analyses") as any).insert(analysisRows.slice(offset, offset + 100));
+    if (error) return { ok: false as const, error: "Analysis was computed but persistence failed after " + offset + " records: " + error.message + ". The run identifier is " + runId + "." };
+  }
+
+  return {
+    ok: true as const, runId, programmeId, totalCompounds: compounds.length,
+    standardisedCount: valid.length,
+    invalidCount: compounds.filter((compound) => standardised.get(compound.id)?.status === "invalid").length,
+    missingStructureCount: compounds.filter((compound) => !(compound.submitted_smiles?.trim() || compound.isomeric_smiles?.trim() || compound.canonical_smiles?.trim())).length,
+    similarPairs: pairCount, similarityThreshold: threshold, rdkitVersion,
+    results: compounds.map((compound) => {
+      const result = standardised.get(compound.id);
+      return { id: compound.id, name: compound.preferred_name, status: !result ? "review_required" : result.status, formula: result?.formula ?? null, inchikey: result?.inchikey ?? null, similarityMatches: matches.get(compound.id)?.length ?? 0, warnings: result?.error ? [result.error] : [] };
+    }),
+  };
 }

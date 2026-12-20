@@ -625,6 +625,15 @@ def batch_standardise(
                 "as the available duplicate comparison."
                 if not inchikey else None
             ),
+            "fingerprint": {
+                "type": "Morgan",
+                "radius": DEFAULT_FINGERPRINT_RADIUS,
+                "bits": DEFAULT_FINGERPRINT_BITS,
+                "on_bits": list(rdFingerprintGenerator.GetMorganGenerator(
+                    radius=DEFAULT_FINGERPRINT_RADIUS,
+                    fpSize=DEFAULT_FINGERPRINT_BITS,
+                ).GetFingerprint(molecule).GetOnBits()),
+            },
         })
 
     valid_count = sum(row["status"] in ("valid", "duplicate") for row in results)
@@ -633,6 +642,7 @@ def batch_standardise(
     return {
         "status": "completed",
         "software": {"name": "RDKit", "version": rdBase.rdkitVersion},
+        "service_version": APP_VERSION,
         "method": (
             "RDKit parse/sanitise, canonical isomeric SMILES, InChI/InChIKey "
             "and molecular descriptor calculation"
