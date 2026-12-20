@@ -5,7 +5,7 @@ import Link from "next/link";
 import { CountermeasureWorkspaceFrame } from "@/components/countermeasure-workspace-frame";
 import { useActiveWorkspace } from "@/components/active-workspace-context";
 import { runRegistryLigandAnalysis, listSavedLigandAnalyses } from "@/app/molecules/actions";
-import { ArrowLeft, Atom, AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, FlaskConical, LoaderCircle } from "lucide-react";
+import { ArrowLeft, AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, FlaskConical, LoaderCircle } from "lucide-react";
 import "./ligands.css";
 
 type RunResult = {
@@ -31,7 +31,7 @@ function LigandWorkbench() {
     const response = await listSavedLigandAnalyses();
     if (response.ok) setSavedRecords(response.records.filter((record:any)=>record.programme_id===activeProgrammeId));
   }
-  useEffect(()=>{ if(activeProgrammeId) void refreshSaved(); },[activeProgrammeId]);
+  useEffect(()=>{ let live=true; if(activeProgrammeId){ void listSavedLigandAnalyses().then(response=>{if(live&&response.ok)setSavedRecords(response.records.filter((record:any)=>record.programme_id===activeProgrammeId));}); } else setSavedRecords([]); return ()=>{live=false;}; },[activeProgrammeId]);
 
   async function analyseRegistry() {
     setBusy(true);setError("");setNotice("");setRun(null);setShowAll(false);
