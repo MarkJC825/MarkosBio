@@ -27,6 +27,7 @@ function LigandWorkbench() {
   const [run,setRun] = useState<RunResult|null>(null);
   const [savedRecords,setSavedRecords] = useState<any[]>([]);
   const [showAll,setShowAll] = useState(false);
+  const [showAllSaved,setShowAllSaved] = useState(false);
 
   async function refreshSaved() {
     const response = await listSavedLigandAnalyses();
@@ -101,7 +102,7 @@ function LigandWorkbench() {
       <section className="ligand-panel">
         <h2>Previously saved molecular analyses</h2>
         <p>Immutable analysis records from the active programme.</p>
-        {savedRecords.length===0?<p>No registry-wide analysis records are saved for this programme yet.</p>:<div className="space-y-2">{savedRecords.slice(0,3).map((record:any)=><article key={record.id} className="ligand-code"><strong>{record.molecular_formula||"Molecular record"} · {record.inchikey||record.compound_id}</strong><p>{new Date(record.created_at).toLocaleString()} · RDKit {record.rdkit_version}</p><p>{record.analysis_status} · {record.artifact_manifest?.similarity?.match_count??0} similarity matches</p></article>)}</div>}
+        {savedRecords.length===0?<p>No registry-wide analysis records are saved for this programme yet.</p>:<><div className="space-y-2">{(showAllSaved?savedRecords:savedRecords.slice(0,3)).map((record:any)=><article key={record.id} className="ligand-code"><strong>{record.molecular_formula||"Molecular record"} · {record.inchikey||record.compound_id}</strong><p>{new Date(record.created_at).toLocaleString()} · RDKit {record.rdkit_version}</p><p>{record.analysis_status} · {record.artifact_manifest?.similarity?.match_count??0} similarity matches</p></article>)}</div>{savedRecords.length>3&&<div className="flex justify-center py-3"><button type="button" className="copy-button" onClick={()=>setShowAllSaved(value=>!value)} aria-expanded={showAllSaved}>{showAllSaved?<ChevronUp size={14}/>:<ChevronDown size={14}/>} {showAllSaved?"Show fewer saved analyses":"Show all "+savedRecords.length+" saved analyses"}</button></div>}</>}
       </section>
     </main>
   </CountermeasureWorkspaceFrame>;
