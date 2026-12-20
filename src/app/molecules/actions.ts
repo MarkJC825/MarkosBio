@@ -306,6 +306,7 @@ export async function runRegistryLigandAnalysis(programmeId: string, investigati
   const runId = randomUUID();
   const standardised = new Map<string, RegistryStandardised>();
   let rdkitVersion = "unknown";
+  let serviceVersion = "unknown";
   const structured = compounds.filter((compound) => Boolean(
     compound.submitted_smiles?.trim() || compound.isomeric_smiles?.trim() || compound.canonical_smiles?.trim()
   ));
@@ -331,6 +332,7 @@ export async function runRegistryLigandAnalysis(programmeId: string, investigati
     const payload = await response.json().catch(() => ({})) as any;
     if (!response.ok || !Array.isArray(payload.results)) return { ok: false as const, error: payload.detail || payload.error || "RDKit batch standardisation failed. No analysis records were saved." };
     rdkitVersion = payload.software?.version || rdkitVersion;
+    serviceVersion = payload.service_version || serviceVersion;
     for (const row of payload.results as RegistryStandardised[]) standardised.set(row.row_id, row);
   }
 
@@ -372,7 +374,7 @@ export async function runRegistryLigandAnalysis(programmeId: string, investigati
       molecular_formula: result?.formula ?? null, descriptors: result?.descriptors ?? {},
       standardisation_pipeline: "RDKit parse/sanitise, canonical identity and Morgan fingerprint (radius 2, 2048 bits); no salt, tautomer or protonation normalisation",
       rdkit_version: rdkitVersion, input_sha256: createHash("sha256").update(smiles).digest("hex"),
-      service_version: "markos-bio-molecular-informatics",
+      service_version: serviceVersion,
       analysis_status: status,
       warnings,
       fingerprint: result?.fingerprint ?? {},
