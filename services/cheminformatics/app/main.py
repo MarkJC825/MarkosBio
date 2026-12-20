@@ -642,6 +642,7 @@ def batch_standardise(
     return {
         "status": "completed",
         "software": {"name": "RDKit", "version": rdBase.rdkitVersion},
+        "service_version": APP_VERSION,
         "method": (
             "RDKit parse/sanitise, canonical isomeric SMILES, InChI/InChIKey "
             "and molecular descriptor calculation"
