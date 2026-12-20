@@ -1,1 +1,5 @@
-export { default } from "../research-artefacts/page";
+import { redirect } from "next/navigation";
+
+export default function ArtefactsRoute() {
+  redirect("/research-artefacts");
+}
