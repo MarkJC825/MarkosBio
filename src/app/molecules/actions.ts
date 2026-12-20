@@ -282,6 +282,13 @@ export async function runRegistryLigandAnalysis(programmeId: string, investigati
   const { data: programme, error: programmeError } = await supabase.from("programmes")
     .select("id").eq("id", programmeId).eq("organisation_id", organisationId).maybeSingle();
   if (programmeError || !programme) return { ok: false as const, error: "The active programme is not available in this workspace." };
+  let validatedInvestigationId: string | null = null;
+  if (investigationId) {
+    const { data: investigation, error: investigationError } = await (supabase.from("disease_investigations") as any)
+      .select("id").eq("id", investigationId).eq("organisation_id", organisationId).eq("programme_id", programmeId).maybeSingle();
+    if (investigationError || !investigation) return { ok: false as const, error: "The active investigation does not belong to the selected programme and workspace." };
+    validatedInvestigationId = investigation.id;
+  }
 
   const compounds: RegistryLigandRow[] = [];
   const pageSize = 200;
@@ -379,7 +386,7 @@ export async function runRegistryLigandAnalysis(programmeId: string, investigati
       warnings,
       fingerprint: result?.fingerprint ?? {},
       artifact_manifest: {
-        analysis_run_id: runId, investigation_id: investigationId || null,
+        analysis_run_id: runId, investigation_id: validatedInvestigationId,
         registry_source: { source_type: compound.source_type, source_reference: compound.source_reference },
         similarity: { method: "Morgan radius 2, 2048-bit fingerprint; Tanimoto coefficient", threshold, match_count: matches.get(compound.id)?.length ?? 0, matches: matches.get(compound.id) ?? [] },
         identity_status: result?.status ?? (smiles ? "not_processed" : "missing_structure"),
