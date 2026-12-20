@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { createHash, randomUUID } from "node:crypto";
 
 type MolecularResult = {
   submitted_smiles: string;
