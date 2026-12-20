@@ -2,6 +2,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import "./ligands.css";
 import { CountermeasureWorkspaceFrame } from "@/components/countermeasure-workspace-frame";
 import { useActiveWorkspace } from "@/components/active-workspace-context";
 import { runRegistryLigandAnalysis, listSavedLigandAnalyses } from "@/app/molecules/actions";
