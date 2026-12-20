@@ -113,6 +113,21 @@ class MolecularInformaticsTests(unittest.TestCase):
         result = main.batch_standardise(payload, None)
         self.assertEqual(result["results"][0]["duplicate_scope"], "existing_registry")
 
+    def test_batch_standardisation_returns_morgan_fingerprints_for_similarity(self):
+        payload = main.BatchStandardiseInput(
+            structures=[
+                main.BatchStructure(row_id="1", name="Ethanol", smiles="CCO"),
+                main.BatchStructure(row_id="2", name="Ethyl alcohol", smiles="OCC"),
+            ]
+        )
+        result = main.batch_standardise(payload, None)
+        first = result["results"][0]["fingerprint"]
+        second = result["results"][1]["fingerprint"]
+        self.assertEqual(first["type"], "Morgan")
+        self.assertEqual(first["radius"], 2)
+        self.assertEqual(first["bits"], 2048)
+        self.assertEqual(first["on_bits"], second["on_bits"])
+
     def test_batch_invalid_structure_does_not_abort_other_rows(self):
         payload = main.BatchStandardiseInput(
             structures=[
