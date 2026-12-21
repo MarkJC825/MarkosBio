@@ -22,26 +22,53 @@ export async function POST(request: Request) {
   try { body = await request.json(); } catch { return NextResponse.json({ error: "Valid JSON is required." }, { status: 400 }); }
   const targetId = typeof body.targetId === "string" ? body.targetId : "";
   if (!/^[0-9a-f-]{36}$/i.test(targetId)) return NextResponse.json({ error: "A saved target is required." }, { status: 400 });
-  const { data: target, error } = await db.from("targets").select("id,organisation_id,protein_sequence,structure_accession,preferred_name,organism").eq("id", targetId).eq("organisation_id", memberships[0].organisation_id).maybeSingle();
+  const { data: target, error } = await db.from("targets").select("id,organisation_id,protein_sequence,uniprot_accession,structure_accession,preferred_name,organism").eq("id", targetId).eq("organisation_id", memberships[0].organisation_id).maybeSingle();
   if (error || !target || !target.protein_sequence) return NextResponse.json({ error: "Target or its validated protein sequence was not found in this workspace." }, { status: 404 });
-  const pdbId = String(target.structure_accession || "").trim().toUpperCase();
-  if (!/^[A-Z0-9]{4}$/.test(pdbId)) return NextResponse.json({ error: "The selected target has no supported four-character RCSB PDB accession. Attach a validated experimental structure first." }, { status: 422 });
 
   const upstream = process.env.CHEMINFORMATICS_SERVICE_URL;
   const token = process.env.CHEMINFORMATICS_SERVICE_TOKEN;
   if (!upstream || !token) return NextResponse.json({ error: "The receptor-preparation service is not configured." }, { status: 503 });
   try {
-    const response = await fetch(`https://files.rcsb.org/download/${pdbId}.pdb`, { cache: "no-store", signal: AbortSignal.timeout(20000) });
-    if (!response.ok) return NextResponse.json({ error: `RCSB could not retrieve ${pdbId}.` }, { status: 422 });
-    const pdbText = await response.text();
-    if (new TextEncoder().encode(pdbText).byteLength > 15 * 1024 * 1024) return NextResponse.json({ error: "Structure exceeds the preparation size limit." }, { status: 413 });
-    const chains = [...new Set(pdbText.split(/\r?\n/).filter(line => line.startsWith("SEQRES")).map(line => line.slice(11,12).trim() || " "))];
-    const compatible = chains.map(chain => ({ chain, sequence: extractPdbSeqres(pdbText, chain) }))
-      .map(item => ({ ...item, assessment: assessTargetStructureCompatibility(String(target.protein_sequence), item.sequence) }))
-      .filter(item => item.assessment.compatible)
-      .sort((a,b) => b.sequence.length - a.sequence.length);
-    if (!compatible.length) return NextResponse.json({ error: "No polymer chain in the attached structure matches the registered target sequence. Receptor preparation was blocked.", chains: chains.map(chain => ({ chain, assessment: assessTargetStructureCompatibility(String(target.protein_sequence), extractPdbSeqres(pdbText, chain)) })) }, { status: 409 });
-    const chosen = compatible[0];
+    // Prefer an already attached experimental structure. If none is attached,
+    // resolve candidate PDB entries from the target's UniProt cross-reference.
+    let pdbCandidates: string[] = [];
+    const attached = String(target.structure_accession || "").trim().toUpperCase();
+    if (/^[A-Z0-9]{4}$/.test(attached)) {
+      pdbCandidates = [attached];
+    } else if (target.uniprot_accession) {
+      const mappingResponse = await fetch("https://www.ebi.ac.uk/pdbe/api/mappings/uniprot/" + encodeURIComponent(String(target.uniprot_accession)), {
+        headers: { accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(20000)
+      });
+      if (mappingResponse.ok) {
+        const mapping = await mappingResponse.json() as Record<string, any>;
+        const accessionMapping = mapping[String(target.uniprot_accession)] || mapping[String(target.uniprot_accession).toUpperCase()] || {};
+        const mapped = Object.keys(accessionMapping.mappings || {}).map(value => value.toUpperCase()).filter(value => /^[A-Z0-9]{4}$/.test(value));
+        pdbCandidates = [...new Set(mapped)].slice(0, 20);
+      }
+    }
+    if (!pdbCandidates.length) return NextResponse.json({ error: "No experimental PDB candidates were found for this target's UniProt accession. No structure was attached and docking remains blocked. You can review AlphaFold models separately, but they are not experimental structures." }, { status: 404 });
+
+    const evaluated: Array<{pdbId:string;pdbText:string;chain:string;sequence:string;assessment:ReturnType<typeof assessTargetStructureCompatibility>}> = [];
+    const rejected: Array<{pdbId:string;reason:string}> = [];
+    for (const candidate of pdbCandidates) {
+      const response = await fetch(`https://files.rcsb.org/download/${candidate}.pdb`, { cache: "no-store", signal: AbortSignal.timeout(15000) });
+      if (!response.ok) { rejected.push({pdbId:candidate,reason:"RCSB PDB file unavailable"}); continue; }
+      const pdbText = await response.text();
+      if (new TextEncoder().encode(pdbText).byteLength > 15 * 1024 * 1024) { rejected.push({pdbId:candidate,reason:"Structure exceeds 15 MB"}); continue; }
+      const chains = [...new Set(pdbText.split(/\r?\n/).filter(line => line.startsWith("SEQRES")).map(line => line.slice(11,12).trim() || " "))];
+      for (const chain of chains) {
+        const sequence = extractPdbSeqres(pdbText, chain);
+        const assessment = assessTargetStructureCompatibility(String(target.protein_sequence), sequence);
+        if (assessment.compatible) evaluated.push({pdbId:candidate,pdbText,chain,sequence,assessment});
+      }
+      if (!chains.length) rejected.push({pdbId:candidate,reason:"No SEQRES polymer chains available for sequence verification"});
+    }
+    evaluated.sort((a,b) => b.assessment.structure_coverage_percent-a.assessment.structure_coverage_percent || b.assessment.identity_percent-a.assessment.identity_percent);
+    if (!evaluated.length) return NextResponse.json({ error: "No retrieved PDB chain passed target-sequence compatibility. Receptor preparation was blocked.", candidates_checked: pdbCandidates.length, rejected_candidates: rejected }, { status: 409 });
+    const chosenStructure = evaluated[0];
+    const pdbId = chosenStructure.pdbId;
+    const pdbText = chosenStructure.pdbText;
+    const chosen = { chain: chosenStructure.chain, sequence: chosenStructure.sequence, assessment: chosenStructure.assessment };
     const ligandAtoms = new Map<string, Array<[number,number,number]>>();
     for (const line of pdbText.split(/\r?\n/)) {
       if (!line.startsWith("HETATM") || line.length < 54 || (line.slice(21,22).trim() || " ") !== chosen.chain) continue;
@@ -89,13 +116,13 @@ export async function POST(request: Request) {
     if (upload.error) return NextResponse.json({ error: "Prepared receptor could not be persisted to private scientific storage: " + upload.error.message }, { status: 502 });
     const manifest = {
       schema: "markos-target-receptor-v1",
-      source: { provider: "RCSB PDB", accession: pdbId, sha256: createHash("sha256").update(pdbText, "utf8").digest("hex") },
+      source: { provider: "RCSB PDB", accession: pdbId, resolution_method: attached ? "previously_attached_accession" : "PDBe UniProt cross-reference with sequence verification", candidate_count: pdbCandidates.length, sha256: createHash("sha256").update(pdbText, "utf8").digest("hex") },
       selected_chain: chosen.chain, target_sequence_compatibility: chosen.assessment,
       preparation: { engine: prepared.preparation_engine || "Meeko", atom_count: prepared.atom_count, residue_count: prepared.residue_count },
       pocket: { ...pocketProvenance, box_size_angstrom: [20,20,20], requires_scientific_review: true },
       receptor_sha256: receptorHash, prepared_at: new Date().toISOString(), warnings: prepared.warnings || []
     };
-    const saved = await db.from("targets").update({ prepared_receptor_storage_path: storagePath, prepared_receptor_sha256: receptorHash, prepared_receptor_manifest: manifest }).eq("id", target.id).eq("organisation_id", memberships[0].organisation_id);
+    const saved = await db.from("targets").update({ structure_accession: pdbId, prepared_receptor_storage_path: storagePath, prepared_receptor_sha256: receptorHash, prepared_receptor_manifest: manifest }).eq("id", target.id).eq("organisation_id", memberships[0].organisation_id);
     if (saved.error) return NextResponse.json({ error: "Receptor file was stored but target provenance could not be updated: " + saved.error.message }, { status: 502 });
     return NextResponse.json({
       status: "prepared", target_id: target.id, pdb_id: pdbId, chain: chosen.chain,
