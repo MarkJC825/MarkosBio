@@ -36,14 +36,16 @@ export async function POST(request: Request) {
     if (/^[A-Z0-9]{4}$/.test(attached)) {
       pdbCandidates = [attached];
     } else if (target.uniprot_accession) {
-      const mappingResponse = await fetch("https://www.ebi.ac.uk/pdbe/api/mappings/uniprot/" + encodeURIComponent(String(target.uniprot_accession)), {
+      const accession = String(target.uniprot_accession).split("-")[0].toUpperCase();
+      const mappingResponse = await fetch("https://www.ebi.ac.uk/pdbe/graph-api/mappings/best_structures/" + encodeURIComponent(accession), {
         headers: { accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(20000)
       });
       if (mappingResponse.ok) {
         const mapping = await mappingResponse.json() as Record<string, any>;
-        const accessionMapping = mapping[String(target.uniprot_accession)] || mapping[String(target.uniprot_accession).toUpperCase()] || {};
-        const mapped = Object.keys(accessionMapping.mappings || {}).map(value => value.toUpperCase()).filter(value => /^[A-Z0-9]{4}$/.test(value));
-        pdbCandidates = [...new Set(mapped)].slice(0, 20);
+        const mapped = mapping[accession] || mapping[String(target.uniprot_accession)] || [];
+        if (Array.isArray(mapped)) {
+          pdbCandidates = [...new Set(mapped.map((row:any)=>String(row.pdb_id || row.entry_id || "").toUpperCase()).filter((value:string)=>/^[A-Z0-9]{4}$/.test(value)))].slice(0, 20);
+        }
       }
     }
     if (!pdbCandidates.length) return NextResponse.json({ error: "No experimental PDB candidates were found for this target's UniProt accession. No structure was attached and docking remains blocked. You can review AlphaFold models separately, but they are not experimental structures." }, { status: 404 });
