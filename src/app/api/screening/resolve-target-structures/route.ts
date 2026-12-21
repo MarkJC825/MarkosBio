@@ -144,10 +144,23 @@ export async function POST(request: Request) {
   const results = await Promise.all((targets as TargetRow[]).map(async target => {
     if (!target.protein_sequence) return { target_id: target.id, target_name: target.preferred_name, status: "blocked", message: "No registered protein sequence; structure search cannot run." };
     try {
-      const search = await candidateIds(target);
-      if (!search.ids.length) return { target_id: target.id, target_name: target.preferred_name, status: "no_structure_found", message: "RCSB returned no experimental structure candidates for the registered accession or sequence.", candidates: [] };
-      const inspected = await Promise.all(search.ids.slice(0, 12).map(id => inspectPdb(id, target, search.source).catch(() => [])));
-      const candidates = inspected.flat().sort((a, b) => {
+      let search = await candidateIds(target);
+      let inspected = await Promise.all(search.ids.slice(0, 12).map(id => inspectPdb(id, target, search.source).catch(() => [])));
+      let candidates = inspected.flat();
+      // Existing PDB cross-references are only search hints. If the accession
+      // is unavailable or its chain does not match, fall back to UniProt and
+      // then sequence similarity instead of treating the hint as validated.
+      if (!candidates.length && search.source !== "sequence_similarity") {
+        const fallbackTarget = {
+          ...target,
+          structure_accession: null,
+          uniprot_accession: search.source === "uniprot_cross_reference" ? null : target.uniprot_accession
+        };
+        search = await candidateIds(fallbackTarget);
+        inspected = await Promise.all(search.ids.slice(0, 12).map(id => inspectPdb(id, target, search.source).catch(() => [])));
+        candidates = inspected.flat();
+      }
+      candidates.sort((a, b) => {
         if (a.reference_ligand_count !== b.reference_ligand_count) return b.reference_ligand_count - a.reference_ligand_count;
         if (a.resolution_angstrom == null) return 1;
         if (b.resolution_angstrom == null) return -1;
