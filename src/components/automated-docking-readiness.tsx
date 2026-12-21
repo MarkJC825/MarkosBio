@@ -4,7 +4,7 @@ import { useState } from "react";
 type Target = { id: string; name: string; structure: string; proteinSequence: string };
 type Prepared = {
   status: string; pdb_id: string; chain: string; receptor_pdbqt: string;
-  center: number[]; size: number[]; compatibility: Record<string, unknown>;
+  center: number[]; size: number[]; compatibility: { status: string; compatible: boolean; identity_percent: number; structure_coverage_percent: number; message: string; substitutions?: Array<{ target_position: number; target_residue: string; structure_position: number; structure_residue: string }> };
   preparation_engine: string; atom_count: number; residue_count: number;
   pocket: Record<string, unknown>; warnings: string[];
 };
