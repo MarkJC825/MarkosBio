@@ -31,7 +31,7 @@ async function searchRcsb(query: Record<string, unknown>, rows = 20): Promise<st
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({
       query,
-      return_type: "entry",
+      return_type: "polymer_entity",
       request_options: {
         paginate: { start: 0, rows },
         results_content_type: ["experimental"],
