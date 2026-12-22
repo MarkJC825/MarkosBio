@@ -51,34 +51,53 @@ class ReceptorPreparationRequest(BaseModel):
         return value
 
 
+def _select_chain_atom_records(lines: list[str], chain: str) -> tuple[list[str], set[tuple[str, str, str]], int]:
+    # Resolve alternate locations per atom deterministically. Blank altloc atoms
+    # are shared by conformers and take precedence; otherwise choose the record
+    # with the highest occupancy, then A, then lexical altloc as tie-breakers.
+    chosen: dict[tuple[str, str, str, str, str], tuple[tuple[float, int, str], str]] = {}
+    residues: set[tuple[str, str, str]] = set()
+    removed_alternates = 0
+    for line in lines:
+        if not line.startswith("ATOM  ") or len(line) < 54 or line[21:22].strip() != chain:
+            continue
+        residue_name = line[17:20].strip().upper()
+        if residue_name not in STANDARD_AMINO_ACIDS:
+            continue
+        residue_key = (line[21:22], line[22:26].strip(), line[26:27].strip())
+        atom_name = line[12:16].strip()
+        altloc = line[16:17].strip()
+        try:
+            occupancy = float(line[54:60].strip() or "0") if len(line) >= 60 else 0.0
+        except ValueError:
+            occupancy = 0.0
+        rank = (1.0 if not altloc else 0.0, occupancy, 1 if altloc == "A" else 0, altloc)
+        key = (*residue_key, atom_name, line[76:78].strip() if len(line) >= 78 else "")
+        previous = chosen.get(key)
+        if previous is None or rank > previous[0]:
+            if previous is not None:
+                removed_alternates += 1
+            # Clear the alternate-location column for an unambiguous input file.
+            normalised = line[:16] + " " + line[17:]
+            chosen[key] = (rank, normalised)
+        else:
+            removed_alternates += 1
+        residues.add(residue_key)
+    records = [entry[1] for entry in chosen.values()]
+    records.sort(key=lambda line: (line[21:22], line[22:27], line[12:16], line[17:20]))
+    return records, residues, removed_alternates
+
+
 def _prepare_receptor_from_pdb(payload: ReceptorPreparationRequest) -> dict[str, Any]:
     raw = payload.pdb_text
     if len(raw.encode("utf-8")) > MAX_PDB_BYTES:
         raise HTTPException(413, "The downloaded PDB structure exceeds the 15 MB preparation limit.")
     lines = raw.splitlines()
-    selected_atoms: list[str] = []
-    selected_records: list[str] = []
-    residues: set[tuple[str, str, str]] = set()
-    # Keep only standard protein ATOM records for the requested chain. HETATM
-    # records (waters, ligands, ions and cofactors) are deliberately excluded so
-    # Meeko receives a protein-only receptor. Preserve the selected chain's TER.
-    for line in lines:
-        if line.startswith("TER"):
-            if line[21:22].strip() == payload.chain:
-                selected_records.append(line)
-            continue
-        if not line.startswith("ATOM  ") or len(line) < 54:
-            continue
-        if line[21:22].strip() != payload.chain:
-            continue
-        if line[16:17] not in (" ", "A"):
-            continue
-        residue_name = line[17:20].strip().upper()
-        if residue_name not in STANDARD_AMINO_ACIDS:
-            continue
-        selected_atoms.append(line)
-        selected_records.append(line)
-        residues.add((line[21:22], line[22:26].strip(), line[26:27].strip()))
+    selected_atoms, residues, removed_alternates = _select_chain_atom_records(lines, payload.chain)
+    selected_records = list(selected_atoms)
+    ter = next((line for line in lines if line.startswith("TER") and line[21:22].strip() == payload.chain), None)
+    if ter:
+        selected_records.append(ter)
     if len(selected_atoms) < 30 or len(residues) < 5:
         raise HTTPException(
             422,
@@ -262,8 +281,8 @@ def create_docking_router(auth_dependency: Callable[..., Any]) -> APIRouter:
             with tempfile.TemporaryDirectory(prefix="markos-fpocket-") as directory:
                 root = Path(directory)
                 pdb = root / "target.pdb"
-                pdb.write_text("\\n".join(selected + ["END"]) + "\\n", encoding="utf-8")
-                completed = subprocess.run([executable, "-f", str(pdb)], capture_output=True, text=True, timeout=120, check=False)
+                pdb.write_text("\n".join(selected + ["END"]) + "\n", encoding="utf-8")
+                completed = subprocess.run([executable, "-f", str(pdb)], cwd=str(root), capture_output=True, text=True, timeout=120, check=False)
                 if completed.returncode != 0:
                     raise HTTPException(422, "fpocket failed: " + (completed.stderr or completed.stdout or "no diagnostic")[-1200:])
                 output = root / "target_out"
