@@ -19,6 +19,9 @@ type Candidate = {
   chain: string;
   identity_percent: number;
   structure_coverage_percent: number;
+  target_sequence_coverage_percent: number;
+  coordinate_atom_count: number;
+  coordinate_residue_count: number;
   resolution_angstrom: number | null;
   experimental_method: string | null;
   reference_ligand_count: number;
@@ -103,11 +106,23 @@ async function inspectPdb(pdbId: string, target: TargetRow, source: Candidate["s
     const sequence = extractPdbSeqres(pdb, chain);
     const assessment = assessTargetStructureCompatibility(String(target.protein_sequence || ""), sequence);
     if (!assessment.compatible || assessment.identity_percent !== 100) continue;
+    const coordinateAtoms = pdb.split(/\r?\n/).filter(line =>
+      line.startsWith("ATOM  ") && line.length >= 54 &&
+      (line.slice(21, 22).trim() || " ") === chain &&
+      ["ALA","ARG","ASN","ASP","CYS","GLN","GLU","GLY","HIS","ILE","LEU","LYS","MET","PHE","PRO","SER","THR","TRP","TYR","VAL"].includes(line.slice(17, 20).trim().toUpperCase())
+    );
+    const coordinateResidues = new Set(coordinateAtoms.map(line => line.slice(22, 27).trim()));
+    // SEQRES can describe a complete construct even when only a few atoms were
+    // resolved. Exclude structures that cannot support receptor preparation.
+    if (coordinateAtoms.length < 30 || coordinateResidues.size < 5) continue;
     output.push({
       pdb_id: pdbId,
       chain,
       identity_percent: assessment.identity_percent,
       structure_coverage_percent: assessment.structure_coverage_percent,
+      target_sequence_coverage_percent: assessment.target_sequence_coverage_percent,
+      coordinate_atom_count: coordinateAtoms.length,
+      coordinate_residue_count: coordinateResidues.size,
       resolution_angstrom: resolution,
       experimental_method: expdta,
       reference_ligand_count: [...ligandCounts.values()].filter(count => count >= 3).length,
@@ -162,11 +177,13 @@ export async function POST(request: Request) {
       }
       candidates.sort((a, b) => {
         if (a.reference_ligand_count !== b.reference_ligand_count) return b.reference_ligand_count - a.reference_ligand_count;
+        if (a.coordinate_residue_count !== b.coordinate_residue_count) return b.coordinate_residue_count - a.coordinate_residue_count;
+        if (a.target_sequence_coverage_percent !== b.target_sequence_coverage_percent) return b.target_sequence_coverage_percent - a.target_sequence_coverage_percent;
         if (a.resolution_angstrom == null) return 1;
         if (b.resolution_angstrom == null) return -1;
         return a.resolution_angstrom - b.resolution_angstrom;
       });
-      if (!candidates.length) return { target_id: target.id, target_name: target.preferred_name, status: "no_compatible_structure", message: "RCSB candidates were found, but none had a legacy PDB chain that exactly matched a contiguous segment of the registered target sequence. No accession was attached.", candidates: [] };
+      if (!candidates.length) return { target_id: target.id, target_name: target.preferred_name, status: "no_compatible_structure", message: "RCSB candidates were found, but none had an exact sequence match with enough resolved standard-protein coordinates for receptor preparation. No accession was attached.", candidates: [] };
       const selected = candidates[0];
       const { error: updateError } = await db.from("targets").update({ structure_accession: selected.pdb_id })
         .eq("id", target.id).eq("organisation_id", memberships[0].organisation_id);
