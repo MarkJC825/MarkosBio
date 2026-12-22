@@ -6,7 +6,7 @@ type Prepared = {
   status: string; pdb_id: string; chain: string; receptor_pdbqt: string;
   center: number[]; size: number[]; compatibility: { status: string; compatible: boolean; identity_percent: number; structure_coverage_percent: number; target_sequence_coverage_percent: number; message: string; substitutions?: Array<{ target_position: number; target_residue: string; structure_position: number; structure_residue: string }> };
   preparation_engine: string; atom_count: number; residue_count: number;
-  pocket: Record<string, unknown>; warnings: string[];
+  pocket: Record<string, unknown>; warnings: string[]; center?: number[];\n  compatibility?: { target_sequence_coverage_percent: number; structure_coverage_percent: number; identity_percent: number };\n  structure_metadata?: { resolution_angstrom: number | null; experimental_method: string | null; hetero_components: Array<{ residue_name: string; residue_number: string; atom_count: number; classification_hint: string }> };
 };
 type ResultRow = {
   target_id: string; target_name: string; status: string; message: string;
@@ -57,8 +57,21 @@ export function AutomatedDockingReadiness({ programmeId, targets, selectedTarget
           continue;
         }
         const prepared = preparedPayload as Prepared;
+        const coverage = Number(prepared.compatibility?.target_sequence_coverage_percent ?? row.selected?.target_sequence_coverage_percent ?? 0);
+        const metadata = prepared.structure_metadata;
+        const review = {
+          coverage,
+          resolution: metadata?.resolution_angstrom ?? row.selected?.resolution_angstrom ?? null,
+          method: metadata?.experimental_method ?? row.selected?.experimental_method ?? null,
+          pocketMethod: String(prepared.pocket?.method || "Pocket method not reported"),
+          pocketCenter: Array.isArray(prepared.center) ? prepared.center : null,
+          hetero: metadata?.hetero_components || [],
+          warnings: prepared.warnings || [],
+          atomCount: prepared.atom_count,
+          residueCount: prepared.residue_count
+        };
         setRows(current => current.map(item => item.target_id === row.target_id
-          ? { ...item, status: "prepared_for_review", message: "Sequence-compatible receptor prepared and saved. Review the proposed binding site before docking." }
+          ? { ...item, status: "prepared_for_review", message: "Receptor prepared. Automated checks are complete; scientific review is still required.", review }
           : item));
         if (row.target_id === selectedTargetId) onPrepared(row.target_id, prepared);
       }
@@ -90,8 +103,16 @@ export function AutomatedDockingReadiness({ programmeId, targets, selectedTarget
           <p>RCSB PDB {row.selected.pdb_id} · chain {row.selected.chain} · {row.selected.identity_percent}% identity · {row.selected.structure_coverage_percent}% chain coverage · {row.selected.target_sequence_coverage_percent}% of full target represented</p>
           <p>Resolved coordinates: {row.selected.coordinate_atom_count} atoms across {row.selected.coordinate_residue_count} residues · Method: {row.selected.experimental_method || "Not reported"} · Resolution: {row.selected.resolution_angstrom == null ? "Not reported" : row.selected.resolution_angstrom + " Å"} · Reference ligand-like residues: {row.selected.reference_ligand_count}</p>
         </div>}
+        {row.review && <div className="dock-history-detail" aria-label="Automated docking readiness review">
+          <p><b>Automated docking-readiness review · scientific sign-off required</b></p>
+          <p>Target coverage: {row.review.coverage.toFixed(2)}% ({row.review.coverage >= 80 ? "near-full construct" : row.review.coverage >= 30 ? "partial domain/construct" : "short fragment; high caution"}). Receptor coordinates: {row.review.atomCount} atoms across {row.review.residueCount} residues.</p>
+          <p>Experimental evidence: {row.review.method || "method not reported"} · {row.review.resolution == null ? "resolution not reported" : row.review.resolution + " Å resolution"}.</p>
+          <p>Binding-site evidence: {row.review.pocketMethod}. {row.review.pocketCenter ? "Suggested grid centre: " + row.review.pocketCenter.map(value => value.toFixed(2)).join(", ") + " Å." : "No grid centre was returned."}</p>
+          <p>Non-solvent bound components/cofactor candidates: {row.review.hetero.length ? row.review.hetero.map(item => item.residue_name + " (" + item.atom_count + " atoms)").join(", ") : "None detected on the selected chain; absence does not prove the target is cofactor-independent."}</p>
+          {row.review.warnings.length > 0 && <ul>{row.review.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}
+        </div>}
       </article>)}
     </div>}
-    <p className="dock-muted">A sequence match establishes construct correspondence, not target validity. Pocket selection, cofactors, missing residues and grid dimensions still require scientific review. Targets without suitable experimental structures remain blocked; the system will not invent or substitute structures.</p>
+    <p className="dock-muted">Automated review reports construct coverage, experimental method/resolution, pocket provenance and non-solvent bound components. These checks support triage, not scientific validation. Review the binding site, missing residues, cofactors and grid before docking; unsuitable targets remain blocked and no structure is invented.</p>
   </section>;
 }
