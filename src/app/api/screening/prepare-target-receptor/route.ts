@@ -35,8 +35,7 @@ export async function POST(request: Request) {
     if (!response.ok) return NextResponse.json({ error: `RCSB could not retrieve ${pdbId}.` }, { status: 422 });
     const pdbText = await response.text();
     if (new TextEncoder().encode(pdbText).byteLength > 15 * 1024 * 1024) return NextResponse.json({ error: "Structure exceeds the preparation size limit." }, { status: 413 });
-    const chains = [...new Set(pdbText.split(/\r?
-/).filter(line => line.startsWith("SEQRES")).map(line => line.slice(11,12).trim() || " "))];
+    const chains = [...new Set(pdbText.split(/\r?\n/).filter(line => line.startsWith("SEQRES")).map(line => line.slice(11,12).trim() || " "))];
     const compatible = chains.map(chain => ({ chain, sequence: extractPdbSeqres(pdbText, chain) }))
       .map(item => ({ ...item, assessment: assessTargetStructureCompatibility(String(target.protein_sequence), item.sequence) }))
       .filter(item => item.assessment.compatible)
@@ -45,8 +44,7 @@ export async function POST(request: Request) {
     const chosen = compatible[0];
     const solventNames = new Set(["HOH", "WAT", "DOD"]);
     const heteroComponents = new Map<string, { residue_name: string; residue_number: string; atom_count: number; center: number[] }>();
-    for (const line of pdbText.split(/\r?
-/)) {
+    for (const line of pdbText.split(/\r?\n/)) {
       if (!line.startsWith("HETATM") || line.length < 54 || (line.slice(21,22).trim() || " ") !== chosen.chain) continue;
       const residueName = line.slice(17,20).trim().toUpperCase();
       if (!residueName || solventNames.has(residueName)) continue;
@@ -65,8 +63,7 @@ export async function POST(request: Request) {
       classification_hint: COFACTORS.has(component.residue_name) ? "cofactor_or_ion_review" : "bound_component_review"
     }));
     const ligandAtoms = new Map<string, Array<[number,number,number]>>();
-    for (const line of pdbText.split(/\r?
-/)) {
+    for (const line of pdbText.split(/\r?\n/)) {
       if (!line.startsWith("HETATM") || line.length < 54 || (line.slice(21,22).trim() || " ") !== chosen.chain) continue;
       const residue = line.slice(17,20).trim().toUpperCase();
       if (!residue || COFACTORS.has(residue)) continue;
@@ -110,12 +107,10 @@ export async function POST(request: Request) {
     const storagePath = memberships[0].organisation_id + "/targets/" + target.id + "/receptors/" + receptorHash + ".pdbqt";
     const upload = await db.storage.from("scientific-artifacts").upload(storagePath, prepared.receptor_pdbqt, { contentType: "chemical/x-pdbqt", upsert: true });
     if (upload.error) return NextResponse.json({ error: "Prepared receptor could not be persisted to private scientific storage: " + upload.error.message }, { status: 502 });
-    const resolutionLine = pdbText.split(/\r?
-/).find(line => line.startsWith("REMARK   2") && line.includes("RESOLUTION."));
+    const resolutionLine = pdbText.split(/\r?\n/).find(line => line.startsWith("REMARK   2") && line.includes("RESOLUTION."));
     const resolutionMatch = resolutionLine?.match(/RESOLUTION\.\s+([0-9.]+)\s+ANGSTROMS/i);
     const resolutionAngstrom = resolutionMatch ? Number(resolutionMatch[1]) : null;
-    const experimentalMethod = pdbText.split(/\r?
-/).filter(line => line.startsWith("EXPDTA")).map(line => line.slice(10).trim()).join(" ") || null;
+    const experimentalMethod = pdbText.split(/\r?\n/).filter(line => line.startsWith("EXPDTA")).map(line => line.slice(10).trim()).join(" ") || null;
     const manifest = {
       schema: "markos-target-receptor-v1",
       source: { provider: "RCSB PDB", accession: pdbId, sha256: createHash("sha256").update(pdbText, "utf8").digest("hex") },
