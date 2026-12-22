@@ -33,7 +33,14 @@ test("accepts an exact contiguous construct segment", () => {
   const result = assessTargetStructureCompatibility(target, target.slice(20, 120));
   assert.equal(result.status, "compatible");
   assert.equal(result.compatible, true);
-  assert.equal(result.identity_percent, 100);
+  assert.equal(result.identity_percent, 100);\n  assert.equal(result.structure_coverage_percent, 100);\n  assert.equal(result.target_sequence_coverage_percent, 71.43);
+});
+
+test("reports low full-target coverage for a short exact peptide fragment", () => {
+  const result = assessTargetStructureCompatibility(target, target.slice(10, 20));
+  assert.equal(result.status, "compatible");
+  assert.equal(result.structure_coverage_percent, 100);
+  assert.equal(result.target_sequence_coverage_percent, 7.14);
 });
 
 test("rejects sequence substitutions rather than silently merging variants", () => {
