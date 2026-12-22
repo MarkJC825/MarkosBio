@@ -294,7 +294,8 @@ def create_docking_router(auth_dependency: Callable[..., Any]) -> APIRouter:
                 root = Path(directory)
                 pdb = root / "target.pdb"
                 pdb.write_text("\n".join(selected + ["END"]) + "\n", encoding="utf-8")
-                command, run_options = _fpocket_invocation(executable, pdb, root)\n                completed = subprocess.run(command, **run_options)
+                command, run_options = _fpocket_invocation(executable, pdb, root)
+                completed = subprocess.run(command, **run_options)
                 if completed.returncode != 0:
                     raise HTTPException(422, "fpocket failed: " + (completed.stderr or completed.stdout or "no diagnostic")[-1200:])
                 # fpocket writes <input_stem>_out relative to its working directory.
@@ -313,7 +314,7 @@ def create_docking_router(auth_dependency: Callable[..., Any]) -> APIRouter:
                                 coords.append((float(line[30:38]), float(line[38:46]), float(line[46:54])))
                             except ValueError:
                                 continue
-                    if len(coords) < 3:
+                    if len(coords) < 4:
                         continue
                     center = [round(sum(p[i] for p in coords) / len(coords), 3) for i in range(3)]
                     pocket_id = atom_file.stem.replace("pocket", "").replace("_atm", "")
