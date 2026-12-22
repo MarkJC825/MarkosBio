@@ -10,7 +10,7 @@ type Prepared = {
 };
 type ResultRow = {
   target_id: string; target_name: string; status: string; message: string;
-  selected?: { pdb_id: string; chain: string; identity_percent: number; structure_coverage_percent: number; target_sequence_coverage_percent: number; coordinate_atom_count: number; coordinate_residue_count: number; resolution_angstrom: number | null; experimental_method: string | null; reference_ligand_count: number };
+  candidates?: Array<{ pdb_id: string; chain: string; identity_percent: number; structure_coverage_percent: number; target_sequence_coverage_percent: number; coordinate_atom_count: number; coordinate_residue_count: number; resolution_angstrom: number | null; experimental_method: string | null; reference_ligand_count: number }> ;\n  selected?: { pdb_id: string; chain: string; identity_percent: number; structure_coverage_percent: number; target_sequence_coverage_percent: number; coordinate_atom_count: number; coordinate_residue_count: number; resolution_angstrom: number | null; experimental_method: string | null; reference_ligand_count: number };
 };
 type Props = {
   programmeId: string;
@@ -99,6 +99,13 @@ export function AutomatedDockingReadiness({ programmeId, targets, selectedTarget
           <span><b>{row.target_name}</b><small>{row.message}</small></span>
           <span className="dock-history-score">{row.status.replaceAll("_", " ")}</span>
         </div>
+        {row.candidates && row.candidates.length > 1 && <details className="dock-history-detail">
+          <summary>Compare {row.candidates.length} compatible structure candidates</summary>
+          <ol>{row.candidates.map((candidate, index) => <li key={candidate.pdb_id + candidate.chain}>
+            <b>{candidate.pdb_id}, chain {candidate.chain}</b>: {candidate.target_sequence_coverage_percent}% target coverage; {candidate.coordinate_residue_count} resolved residues; {candidate.reference_ligand_count} ligand-like components; {candidate.resolution_angstrom == null ? "resolution unreported" : candidate.resolution_angstrom + " Å"}.
+            {index === 0 ? " Selected candidate." : ""}
+          </li>)}</ol>
+        </details>}
         {row.selected && <div className="dock-history-detail">
           <p>RCSB PDB {row.selected.pdb_id} · chain {row.selected.chain} · {row.selected.identity_percent}% identity · {row.selected.structure_coverage_percent}% chain coverage · {row.selected.target_sequence_coverage_percent}% of full target represented</p>
           <p>Resolved coordinates: {row.selected.coordinate_atom_count} atoms across {row.selected.coordinate_residue_count} residues · Method: {row.selected.experimental_method || "Not reported"} · Resolution: {row.selected.resolution_angstrom == null ? "Not reported" : row.selected.resolution_angstrom + " Å"} · Reference ligand-like residues: {row.selected.reference_ligand_count}</p>
