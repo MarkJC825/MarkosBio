@@ -93,7 +93,7 @@ export async function POST(_request: Request, {params}: {params: Promise<{batchI
           size: parameters.size,
           screening_batch_id: batchId,
           screening_batch_item_id: item.id,
-          compound_id: item.raw_record?.compound_library?.compound_id || item.raw_record?.compound_id || null,
+          compound_id: item.raw_record?.source_compound_id || item.raw_record?.compound_library?.compound_id || item.raw_record?.compound_id || null,
           ligand_preparation: ligandPreparation
         },
         parameters: {
