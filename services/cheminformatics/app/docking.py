@@ -51,6 +51,18 @@ class ReceptorPreparationRequest(BaseModel):
         return value
 
 
+def _fpocket_invocation(executable: str, pdb_path: Path, working_directory: Path) -> tuple[list[str], dict[str, Any]]:
+    return (
+        [executable, "-f", str(pdb_path)],
+        {"cwd": str(working_directory), "capture_output": True, "text": True, "timeout": 120, "check": False},
+    )
+
+
+def _fpocket_pocket_files(working_directory: Path) -> list[Path]:
+    # fpocket versions may differ in how they nest the <stem>_out directory.
+    return sorted(working_directory.rglob("pocket*_atm.pdb"))
+
+
 def _select_chain_atom_records(lines: list[str], chain: str) -> tuple[list[str], set[tuple[str, str, str]], int]:
     # Resolve alternate locations per atom deterministically. Blank altloc atoms
     # are shared by conformers and take precedence; otherwise choose the record
@@ -282,13 +294,13 @@ def create_docking_router(auth_dependency: Callable[..., Any]) -> APIRouter:
                 root = Path(directory)
                 pdb = root / "target.pdb"
                 pdb.write_text("\n".join(selected + ["END"]) + "\n", encoding="utf-8")
-                completed = subprocess.run([executable, "-f", str(pdb)], cwd=str(root), capture_output=True, text=True, timeout=120, check=False)
+                command, run_options = _fpocket_invocation(executable, pdb, root)\n                completed = subprocess.run(command, **run_options)
                 if completed.returncode != 0:
                     raise HTTPException(422, "fpocket failed: " + (completed.stderr or completed.stdout or "no diagnostic")[-1200:])
                 # fpocket writes <input_stem>_out relative to its working directory.
                 # Search the isolated temporary directory to support version-specific
                 # output nesting without ever reading another request's artifacts.
-                pocket_files = sorted(root.rglob("pocket*_atm.pdb"))
+                pocket_files = _fpocket_pocket_files(root)
                 if not pocket_files:
                     diagnostic = (completed.stderr or completed.stdout or "No pocket atom files were produced.")[-1000:]
                     raise HTTPException(422, "fpocket completed but produced no pocket atom files. " + diagnostic)
