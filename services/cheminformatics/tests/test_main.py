@@ -156,6 +156,46 @@ class MolecularInformaticsTests(unittest.TestCase):
                 size=[20, 20, 20],
             )
 
+    def test_receptor_alternate_locations_choose_highest_occupancy(self):
+        from app import docking
+        def atom(serial, atom_name, altloc, occupancy, x):
+            return (
+                f"ATOM  {serial:5d} {atom_name:<4s}{altloc}ALA A{1:4d}    "
+                f"{x:8.3f}{0.0:8.3f}{0.0:8.3f}{occupancy:6.2f}{20.0:6.2f}          C   "
+            )
+        selected, residues, removed = docking._select_chain_atom_records([
+            atom(1, "CA", "A", 0.40, 1.0), atom(2, "CA", "B", 0.60, 2.0),
+            atom(3, "N", " ", 1.00, 3.0),
+        ], "A")
+        ca = next(line for line in selected if line[12:16].strip() == "CA")
+        self.assertEqual(float(ca[30:38]), 2.0)
+        self.assertEqual(ca[16:17], " ")
+        self.assertEqual(len(residues), 1)
+        self.assertEqual(removed, 1)
+
+    def test_fpocket_invocation_uses_isolated_working_directory(self):
+        from pathlib import Path
+        from app import docking
+        root = Path("/tmp/markos-fpocket-test")
+        pdb = root / "target.pdb"
+        command, options = docking._fpocket_invocation("/usr/bin/fpocket", pdb, root)
+        self.assertEqual(command, ["/usr/bin/fpocket", "-f", str(pdb)])
+        self.assertEqual(options["cwd"], str(root))
+        self.assertEqual(options["timeout"], 120)
+        self.assertFalse(options["check"])
+
+    def test_fpocket_output_discovery_supports_nested_directory(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from app import docking
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            pocket_dir = root / "target_out" / "pockets"
+            pocket_dir.mkdir(parents=True)
+            expected = pocket_dir / "pocket1_atm.pdb"
+            expected.write_text("ATOM test\\n", encoding="utf-8")
+            self.assertEqual(docking._fpocket_pocket_files(root), [expected])
+
     def test_authentication_fails_closed(self):
         with self.assertRaises(HTTPException) as missing:
             with patch.dict(os.environ, {}, clear=True):

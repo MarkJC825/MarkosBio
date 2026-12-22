@@ -51,34 +51,65 @@ class ReceptorPreparationRequest(BaseModel):
         return value
 
 
+def _fpocket_invocation(executable: str, pdb_path: Path, working_directory: Path) -> tuple[list[str], dict[str, Any]]:
+    return (
+        [executable, "-f", str(pdb_path)],
+        {"cwd": str(working_directory), "capture_output": True, "text": True, "timeout": 120, "check": False},
+    )
+
+
+def _fpocket_pocket_files(working_directory: Path) -> list[Path]:
+    # fpocket versions may differ in how they nest the <stem>_out directory.
+    return sorted(working_directory.rglob("pocket*_atm.pdb"))
+
+
+def _select_chain_atom_records(lines: list[str], chain: str) -> tuple[list[str], set[tuple[str, str, str]], int]:
+    # Resolve alternate locations per atom deterministically. Blank altloc atoms
+    # are shared by conformers and take precedence; otherwise choose the record
+    # with the highest occupancy, then A, then lexical altloc as tie-breakers.
+    chosen: dict[tuple[str, str, str, str, str], tuple[tuple[float, float, int, str], str]] = {}
+    residues: set[tuple[str, str, str]] = set()
+    removed_alternates = 0
+    for line in lines:
+        if not line.startswith("ATOM  ") or len(line) < 54 or line[21:22].strip() != chain:
+            continue
+        residue_name = line[17:20].strip().upper()
+        if residue_name not in STANDARD_AMINO_ACIDS:
+            continue
+        residue_key = (line[21:22], line[22:26].strip(), line[26:27].strip())
+        atom_name = line[12:16].strip()
+        altloc = line[16:17].strip()
+        try:
+            occupancy = float(line[54:60].strip() or "0") if len(line) >= 60 else 0.0
+        except ValueError:
+            occupancy = 0.0
+        rank = (1.0 if not altloc else 0.0, occupancy, 1 if altloc == "A" else 0, altloc)
+        key = (*residue_key, atom_name, line[76:78].strip() if len(line) >= 78 else "")
+        previous = chosen.get(key)
+        if previous is None or rank > previous[0]:
+            if previous is not None:
+                removed_alternates += 1
+            # Clear the alternate-location column for an unambiguous input file.
+            normalised = line[:16] + " " + line[17:]
+            chosen[key] = (rank, normalised)
+        else:
+            removed_alternates += 1
+        residues.add(residue_key)
+    # Dict insertion order preserves the original coordinate-file atom order.
+    records = [entry[1] for entry in chosen.values()]
+    return records, residues, removed_alternates
+
+
 def _prepare_receptor_from_pdb(payload: ReceptorPreparationRequest) -> dict[str, Any]:
     raw = payload.pdb_text
     if len(raw.encode("utf-8")) > MAX_PDB_BYTES:
         raise HTTPException(413, "The downloaded PDB structure exceeds the 15 MB preparation limit.")
     lines = raw.splitlines()
-    selected_atoms: list[str] = []
-    selected_records: list[str] = []
-    residues: set[tuple[str, str, str]] = set()
-    # Keep only standard protein ATOM records for the requested chain. HETATM
-    # records (waters, ligands, ions and cofactors) are deliberately excluded so
-    # Meeko receives a protein-only receptor. Preserve the selected chain's TER.
-    for line in lines:
-        if line.startswith("TER"):
-            if line[21:22].strip() == payload.chain:
-                selected_records.append(line)
-            continue
-        if not line.startswith("ATOM  ") or len(line) < 54:
-            continue
-        if line[21:22].strip() != payload.chain:
-            continue
-        if line[16:17] not in (" ", "A"):
-            continue
-        residue_name = line[17:20].strip().upper()
-        if residue_name not in STANDARD_AMINO_ACIDS:
-            continue
-        selected_atoms.append(line)
-        selected_records.append(line)
-        residues.add((line[21:22], line[22:26].strip(), line[26:27].strip()))
+    selected_atoms, residues, removed_alternates = _select_chain_atom_records(lines, payload.chain)
+    selected_records = list(selected_atoms)
+    ter = next((line for line in lines if line.startswith("TER") and line[21:22].strip() == payload.chain), None)
+    if ter:
+        selected_records.append(ter)
     if len(selected_atoms) < 30 or len(residues) < 5:
         raise HTTPException(
             422,
@@ -255,24 +286,27 @@ def create_docking_router(auth_dependency: Callable[..., Any]) -> APIRouter:
         if not executable:
             raise HTTPException(503, "fpocket is not installed in the chemistry worker image.")
         lines = payload.pdb_text.splitlines()
-        selected = [line for line in lines if line.startswith("ATOM  ") and len(line) >= 54 and line[21:22].strip() == payload.chain and line[16:17] in (" ", "A") and line[17:20].strip().upper() in STANDARD_AMINO_ACIDS]
+        selected, _, _ = _select_chain_atom_records(lines, payload.chain)
         if len(selected) < 30:
             raise HTTPException(422, "Selected chain has insufficient standard protein atoms for pocket detection.")
         try:
             with tempfile.TemporaryDirectory(prefix="markos-fpocket-") as directory:
                 root = Path(directory)
                 pdb = root / "target.pdb"
-                pdb.write_text("\\n".join(selected + ["END"]) + "\\n", encoding="utf-8")
-                completed = subprocess.run([executable, "-f", str(pdb)], capture_output=True, text=True, timeout=120, check=False)
+                pdb.write_text("\n".join(selected + ["END"]) + "\n", encoding="utf-8")
+                command, run_options = _fpocket_invocation(executable, pdb, root)
+                completed = subprocess.run(command, **run_options)
                 if completed.returncode != 0:
                     raise HTTPException(422, "fpocket failed: " + (completed.stderr or completed.stdout or "no diagnostic")[-1200:])
-                output = root / "target_out"
-                pocket_dir = output / "pockets"
-                info = output / "target_info.txt"
-                if not pocket_dir.is_dir():
-                    raise HTTPException(422, "fpocket produced no pocket directory.")
+                # fpocket writes <input_stem>_out relative to its working directory.
+                # Search the isolated temporary directory to support version-specific
+                # output nesting without ever reading another request's artifacts.
+                pocket_files = _fpocket_pocket_files(root)
+                if not pocket_files:
+                    diagnostic = (completed.stderr or completed.stdout or "No pocket atom files were produced.")[-1000:]
+                    raise HTTPException(422, "fpocket completed but produced no pocket atom files. " + diagnostic)
                 pockets = []
-                for atom_file in sorted(pocket_dir.glob("pocket*_atm.pdb")):
+                for atom_file in pocket_files:
                     coords = []
                     for line in atom_file.read_text(encoding="utf-8", errors="replace").splitlines():
                         if line.startswith(("ATOM  ", "HETATM")) and len(line) >= 54:
@@ -280,7 +314,7 @@ def create_docking_router(auth_dependency: Callable[..., Any]) -> APIRouter:
                                 coords.append((float(line[30:38]), float(line[38:46]), float(line[46:54])))
                             except ValueError:
                                 continue
-                    if len(coords) < 3:
+                    if len(coords) < 4:
                         continue
                     center = [round(sum(p[i] for p in coords) / len(coords), 3) for i in range(3)]
                     pocket_id = atom_file.stem.replace("pocket", "").replace("_atm", "")
