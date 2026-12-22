@@ -51,35 +51,38 @@ async function searchRcsb(query: Record<string, unknown>, rows = 20): Promise<st
 }
 
 async function candidateIds(target: TargetRow): Promise<{ ids: string[]; source: Candidate["source"] }> {
+  // Existing PDB IDs and UniProt links are hints, not exclusive sources.
+  // Always add sequence-search results so a short linked peptide cannot hide
+  // better experimental domain/construct structures.
+  const ids: string[] = [];
+  let source: Candidate["source"] = "sequence_similarity";
   if (target.structure_accession && /^[A-Z0-9]{4}$/i.test(target.structure_accession.trim())) {
-    return { ids: [target.structure_accession.trim().toUpperCase()], source: "existing_target_structure" };
+    ids.push(target.structure_accession.trim().toUpperCase());
+    source = "existing_target_structure";
   }
   if (target.uniprot_accession) {
-    const ids = await searchRcsb({
-      type: "terminal",
-      service: "text",
+    const linked = await searchRcsb({
+      type: "terminal", service: "text",
       parameters: {
         attribute: "rcsb_polymer_entity_container_identifiers.reference_sequence_identifiers.database_accession",
-        operator: "exact_match",
-        value: target.uniprot_accession.trim()
+        operator: "exact_match", value: target.uniprot_accession.trim()
       }
     });
-    if (ids.length) return { ids, source: "uniprot_cross_reference" };
+    if (linked.length && source === "sequence_similarity") source = "uniprot_cross_reference";
+    ids.push(...linked);
   }
-  if (!target.protein_sequence) return { ids: [], source: "sequence_similarity" };
-  const ids = await searchRcsb({
-    type: "terminal",
-    service: "sequence",
-    parameters: {
-      evalue_cutoff: 1,
-      identity_cutoff: 0.3,
-      sequence_type: "protein",
-      value: target.protein_sequence.replace(/\s/g, "").toUpperCase()
-    }
-  });
-  return { ids, source: "sequence_similarity" };
+  if (target.protein_sequence) {
+    const matches = await searchRcsb({
+      type: "terminal", service: "sequence",
+      parameters: {
+        evalue_cutoff: 1, identity_cutoff: 0.3, sequence_type: "protein",
+        value: target.protein_sequence.replace(/\s/g, "").toUpperCase()
+      }
+    });
+    ids.push(...matches);
+  }
+  return { ids: [...new Set(ids)], source };
 }
-
 async function inspectPdb(pdbId: string, target: TargetRow, source: Candidate["source"]): Promise<Candidate[]> {
   const response = await fetch("https://files.rcsb.org/download/" + pdbId + ".pdb", {
     cache: "no-store",
@@ -160,7 +163,7 @@ export async function POST(request: Request) {
     if (!target.protein_sequence) return { target_id: target.id, target_name: target.preferred_name, status: "blocked", message: "No registered protein sequence; structure search cannot run." };
     try {
       let search = await candidateIds(target);
-      let inspected = await Promise.all(search.ids.slice(0, 12).map(id => inspectPdb(id, target, search.source).catch(() => [])));
+      let inspected = await Promise.all(search.ids.slice(0, 30).map(id => inspectPdb(id, target, search.source).catch(() => [])));
       let candidates = inspected.flat();
       // Existing PDB cross-references are only search hints. If the accession
       // is unavailable or its chain does not match, fall back to UniProt and
@@ -172,13 +175,13 @@ export async function POST(request: Request) {
           uniprot_accession: search.source === "uniprot_cross_reference" ? null : target.uniprot_accession
         };
         search = await candidateIds(fallbackTarget);
-        inspected = await Promise.all(search.ids.slice(0, 12).map(id => inspectPdb(id, target, search.source).catch(() => [])));
+        inspected = await Promise.all(search.ids.slice(0, 30).map(id => inspectPdb(id, target, search.source).catch(() => [])));
         candidates = inspected.flat();
       }
       candidates.sort((a, b) => {
+        if (a.target_sequence_coverage_percent !== b.target_sequence_coverage_percent) return b.target_sequence_coverage_percent - a.target_sequence_coverage_percent;
         if (a.reference_ligand_count !== b.reference_ligand_count) return b.reference_ligand_count - a.reference_ligand_count;
         if (a.coordinate_residue_count !== b.coordinate_residue_count) return b.coordinate_residue_count - a.coordinate_residue_count;
-        if (a.target_sequence_coverage_percent !== b.target_sequence_coverage_percent) return b.target_sequence_coverage_percent - a.target_sequence_coverage_percent;
         if (a.resolution_angstrom == null) return 1;
         if (b.resolution_angstrom == null) return -1;
         return a.resolution_angstrom - b.resolution_angstrom;
@@ -188,7 +191,7 @@ export async function POST(request: Request) {
       const { error: updateError } = await db.from("targets").update({ structure_accession: selected.pdb_id })
         .eq("id", target.id).eq("organisation_id", memberships[0].organisation_id);
       if (updateError) return { target_id: target.id, target_name: target.preferred_name, status: "persistence_failed", message: "A compatible structure was found, but the accession could not be saved: " + updateError.message, candidates };
-      return { target_id: target.id, target_name: target.preferred_name, status: "structure_resolved", selected, candidates: candidates.slice(0, 5), message: "A sequence-compatible experimental structure was found and its accession saved. Receptor preparation and pocket review are still required." };
+      return { target_id: target.id, target_name: target.preferred_name, status: "structure_resolved", selected, candidates: candidates.slice(0, 10), message: "A sequence-compatible experimental structure was found and its accession saved. Receptor preparation and pocket review are still required." };
     } catch (error) {
       return { target_id: target.id, target_name: target.preferred_name, status: "search_failed", message: error instanceof Error ? error.message : "RCSB structure search failed.", candidates: [] };
     }
