@@ -6,6 +6,7 @@ export type StructureCompatibility = {
   aligned_length: number;
   identity_percent: number;
   structure_coverage_percent: number;
+  target_sequence_coverage_percent: number;
   substitutions: Array<{ target_position: number; target_residue: string; structure_position: number; structure_residue: string }>;
   message: string;
   method: "pdb-seqres-local-alignment-v1";
@@ -43,17 +44,27 @@ export function assessTargetStructureCompatibility(targetRaw: string, structureS
   const unresolved = (message: string): StructureCompatibility => ({
     status:"unresolved", compatible:false, target_sequence_length:target.length,
     structure_sequence_length:structure.length, aligned_length:0, identity_percent:0,
-    structure_coverage_percent:0, substitutions:[], message, method:"pdb-seqres-local-alignment-v1"
+    structure_coverage_percent:0, target_sequence_coverage_percent:0,
+    substitutions:[], message, method:"pdb-seqres-local-alignment-v1"
   });
   if (!target || !structure) return unresolved("A complete target sequence and selected-chain SEQRES sequence are required. Compatibility cannot be established.");
   if ([...target].some(x => !"ACDEFGHIKLMNPQRSTVWYBXZJUO".includes(x)) || [...structure].some(x => !"ACDEFGHIKLMNPQRSTVWYBXZJUO".includes(x)))
     return unresolved("The target or structure sequence contains unsupported residues. Resolve sequence annotations before docking.");
 
-  // A chain that is an exact contiguous segment of the registered sequence is
-  // compatible (including legitimate terminal truncation). Internal indels or
-  // substitutions must not be silently accepted.
+  // Chain coverage is relative to the polymer sequence in the PDB. Target
+  // coverage is reported separately so a short domain/peptide cannot appear to
+  // represent the entire registered protein.
   if (target.includes(structure)) {
-    return {status:"compatible",compatible:true,target_sequence_length:target.length,structure_sequence_length:structure.length,aligned_length:structure.length,identity_percent:100,structure_coverage_percent:100,substitutions:[],message:"The selected PDB polymer sequence is an exact contiguous segment of the registered target sequence. This establishes sequence correspondence only; it does not validate construct provenance, biological activity or structure quality.",method:"pdb-seqres-local-alignment-v1"};
+    const targetCoverage = structure.length / target.length * 100;
+    return {
+      status:"compatible", compatible:true, target_sequence_length:target.length,
+      structure_sequence_length:structure.length, aligned_length:structure.length,
+      identity_percent:100, structure_coverage_percent:100,
+      target_sequence_coverage_percent:Number(targetCoverage.toFixed(2)),
+      substitutions:[],
+      message:"The selected PDB polymer sequence is an exact contiguous segment of the registered target sequence. Target coverage is reported separately; sequence correspondence does not validate construct provenance, biological activity or structure quality.",
+      method:"pdb-seqres-local-alignment-v1"
+    };
   }
   const rows = target.length + 1, cols = structure.length + 1;
   const scores = Array.from({length:rows}, () => new Int32Array(cols));
@@ -82,12 +93,35 @@ export function assessTargetStructureCompatibility(targetRaw: string, structureS
   }
   substitutions.reverse();
   const identity = aligned ? matches/aligned*100 : 0;
-  const coverage = structure.length ? aligned/structure.length*100 : 0;
-  if(aligned < Math.min(50, structure.length*0.7) || coverage < 70 || identity < 70)
-    return {...unresolved("The selected PDB chain could not be aligned confidently across most of its polymer sequence. Select the correct chain or resolve the construct identity."),aligned_length:aligned,identity_percent:Number(identity.toFixed(2)),structure_coverage_percent:Number(coverage.toFixed(2))};
+  const chainCoverage = structure.length ? aligned/structure.length*100 : 0;
+  const targetCoverage = target.length ? aligned/target.length*100 : 0;
+  if(aligned < Math.min(50, structure.length*0.7) || chainCoverage < 70 || identity < 70)
+    return {
+      ...unresolved("The selected PDB chain could not be aligned confidently across most of its polymer sequence. Select the correct chain or resolve the construct identity."),
+      aligned_length:aligned, identity_percent:Number(identity.toFixed(2)),
+      structure_coverage_percent:Number(chainCoverage.toFixed(2)),
+      target_sequence_coverage_percent:Number(targetCoverage.toFixed(2))
+    };
   if(substitutions.length || identity < 100 || !target.includes(structure)){
     const details=substitutions.slice(0,12).map(x=>"target "+x.target_position+" "+x.target_residue+" / structure "+x.structure_position+" "+x.structure_residue).join("; ");
-    return {status:"mismatch",compatible:false,target_sequence_length:target.length,structure_sequence_length:structure.length,aligned_length:aligned,identity_percent:Number(identity.toFixed(2)),structure_coverage_percent:Number(coverage.toFixed(2)),substitutions,message:"Target and selected structure chain are not an exact contiguous sequence match. This may reflect substitutions, insertions or deletions. Register the structure's actual construct/variant as a separate target; docking is blocked. "+(details || "Alignment contains a non-identical sequence segment."),method:"pdb-seqres-local-alignment-v1"};
+    return {
+      status:"mismatch", compatible:false, target_sequence_length:target.length,
+      structure_sequence_length:structure.length, aligned_length:aligned,
+      identity_percent:Number(identity.toFixed(2)),
+      structure_coverage_percent:Number(chainCoverage.toFixed(2)),
+      target_sequence_coverage_percent:Number(targetCoverage.toFixed(2)),
+      substitutions,
+      message:"Target and selected structure chain are not an exact contiguous sequence match. This may reflect substitutions, insertions or deletions. Register the structure's actual construct/variant as a separate target; docking is blocked. "+(details || "Alignment contains a non-identical sequence segment."),
+      method:"pdb-seqres-local-alignment-v1"
+    };
   }
-  return {status:"compatible",compatible:true,target_sequence_length:target.length,structure_sequence_length:structure.length,aligned_length:aligned,identity_percent:100,structure_coverage_percent:Number(coverage.toFixed(2)),substitutions:[],message:"The selected PDB polymer sequence matches the target sequence across the aligned construct. This confirms sequence correspondence only; it does not validate biological activity or structure quality.",method:"pdb-seqres-local-alignment-v1"};
+  return {
+    status:"compatible", compatible:true, target_sequence_length:target.length,
+    structure_sequence_length:structure.length, aligned_length:aligned,
+    identity_percent:100, structure_coverage_percent:Number(chainCoverage.toFixed(2)),
+    target_sequence_coverage_percent:Number(targetCoverage.toFixed(2)),
+    substitutions:[],
+    message:"The selected PDB polymer sequence matches the target sequence across the aligned construct. This confirms sequence correspondence only; it does not validate biological activity or structure quality.",
+    method:"pdb-seqres-local-alignment-v1"
+  };
 }
