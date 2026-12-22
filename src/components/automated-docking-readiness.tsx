@@ -6,11 +6,13 @@ type Prepared = {
   status: string; pdb_id: string; chain: string; receptor_pdbqt: string;
   center: number[]; size: number[]; compatibility: { status: string; compatible: boolean; identity_percent: number; structure_coverage_percent: number; target_sequence_coverage_percent: number; message: string; substitutions?: Array<{ target_position: number; target_residue: string; structure_position: number; structure_residue: string }> };
   preparation_engine: string; atom_count: number; residue_count: number;
-  pocket: Record<string, unknown>; warnings: string[]; center?: number[];\n  compatibility?: { target_sequence_coverage_percent: number; structure_coverage_percent: number; identity_percent: number };\n  structure_metadata?: { resolution_angstrom: number | null; experimental_method: string | null; hetero_components: Array<{ residue_name: string; residue_number: string; atom_count: number; classification_hint: string }> };
+  pocket: Record<string, unknown>; warnings: string[];
+  structure_metadata?: { resolution_angstrom: number | null; experimental_method: string | null; hetero_components: Array<{ residue_name: string; residue_number: string; atom_count: number; classification_hint: string }> };
 };
 type ResultRow = {
   target_id: string; target_name: string; status: string; message: string;
-  candidates?: Array<{ pdb_id: string; chain: string; identity_percent: number; structure_coverage_percent: number; target_sequence_coverage_percent: number; coordinate_atom_count: number; coordinate_residue_count: number; resolution_angstrom: number | null; experimental_method: string | null; reference_ligand_count: number }> ;\n  selected?: { pdb_id: string; chain: string; identity_percent: number; structure_coverage_percent: number; target_sequence_coverage_percent: number; coordinate_atom_count: number; coordinate_residue_count: number; resolution_angstrom: number | null; experimental_method: string | null; reference_ligand_count: number };
+  candidates?: Array<{ pdb_id: string; chain: string; identity_percent: number; structure_coverage_percent: number; target_sequence_coverage_percent: number; coordinate_atom_count: number; coordinate_residue_count: number; resolution_angstrom: number | null; experimental_method: string | null; reference_ligand_count: number }> ;
+  selected?: { pdb_id: string; chain: string; identity_percent: number; structure_coverage_percent: number; target_sequence_coverage_percent: number; coordinate_atom_count: number; coordinate_residue_count: number; resolution_angstrom: number | null; experimental_method: string | null; reference_ligand_count: number };
 };
 type Props = {
   programmeId: string;
