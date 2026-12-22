@@ -11,6 +11,7 @@ type Prepared = {
 };
 type ResultRow = {
   target_id: string; target_name: string; status: string; message: string;
+  review?: { coverage: number; resolution: number | null; method: string | null; pocketMethod: string; pocketCenter: number[] | null; hetero: Array<{ residue_name: string; residue_number: string; atom_count: number; classification_hint: string }>; warnings: string[]; atomCount: number; residueCount: number };
   candidates?: Array<{ pdb_id: string; chain: string; identity_percent: number; structure_coverage_percent: number; target_sequence_coverage_percent: number; coordinate_atom_count: number; coordinate_residue_count: number; resolution_angstrom: number | null; experimental_method: string | null; reference_ligand_count: number }> ;
   selected?: { pdb_id: string; chain: string; identity_percent: number; structure_coverage_percent: number; target_sequence_coverage_percent: number; coordinate_atom_count: number; coordinate_residue_count: number; resolution_angstrom: number | null; experimental_method: string | null; reference_ligand_count: number };
 };
