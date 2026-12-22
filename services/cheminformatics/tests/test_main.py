@@ -158,14 +158,14 @@ class MolecularInformaticsTests(unittest.TestCase):
 
     def test_receptor_alternate_locations_choose_highest_occupancy(self):
         from app import docking
-        def atom(serial, altloc, occupancy, x):
+        def atom(serial, atom_name, altloc, occupancy, x):
             return (
-                f"ATOM  {serial:5d} {'CA':<4s}{altloc}ALA A{1:4d}    "
+                f"ATOM  {serial:5d} {atom_name:<4s}{altloc}ALA A{1:4d}    "
                 f"{x:8.3f}{0.0:8.3f}{0.0:8.3f}{occupancy:6.2f}{20.0:6.2f}          C   "
             )
         selected, residues, removed = docking._select_chain_atom_records([
-            atom(1, "A", 0.40, 1.0), atom(2, "B", 0.60, 2.0),
-            atom(3, " ", 1.00, 3.0),
+            atom(1, "CA", "A", 0.40, 1.0), atom(2, "CA", "B", 0.60, 2.0),
+            atom(3, "N", " ", 1.00, 3.0),
         ], "A")
         ca = next(line for line in selected if line[12:16].strip() == "CA")
         self.assertEqual(float(ca[30:38]), 2.0)
