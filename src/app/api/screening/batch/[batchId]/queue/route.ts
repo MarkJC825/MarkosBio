@@ -44,9 +44,6 @@ export async function POST(_request: Request, {params}: {params: Promise<{batchI
   let queued = 0;
   const failures: string[] = [];
   const processItem = async (item: any) => {
-    await db.from("screening_batch_items").update({
-      execution_status: "preparing", worker_error: null
-    }).eq("id", item.id).eq("organisation_id", organisationId);
     try {
       const smiles = String(item.canonical_smiles || "");
       if (!smiles) throw new Error("Validated compound has no canonical isomeric SMILES.");
