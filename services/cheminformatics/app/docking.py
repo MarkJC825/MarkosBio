@@ -83,8 +83,8 @@ def _select_chain_atom_records(lines: list[str], chain: str) -> tuple[list[str],
         else:
             removed_alternates += 1
         residues.add(residue_key)
+    # Dict insertion order preserves the original coordinate-file atom order.
     records = [entry[1] for entry in chosen.values()]
-    records.sort(key=lambda line: (line[21:22], line[22:27], line[12:16], line[17:20]))
     return records, residues, removed_alternates
 
 
