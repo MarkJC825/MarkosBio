@@ -42,6 +42,26 @@ export async function POST(request: Request) {
       .sort((a,b) => b.sequence.length - a.sequence.length);
     if (!compatible.length) return NextResponse.json({ error: "No polymer chain in the attached structure matches the registered target sequence. Receptor preparation was blocked.", chains: chains.map(chain => ({ chain, assessment: assessTargetStructureCompatibility(String(target.protein_sequence), extractPdbSeqres(pdbText, chain)) })) }, { status: 409 });
     const chosen = compatible[0];
+    const solventNames = new Set(["HOH", "WAT", "DOD"]);
+    const heteroComponents = new Map<string, { residue_name: string; residue_number: string; atom_count: number; center: number[] }>();
+    for (const line of pdbText.split(/\r?\n/)) {
+      if (!line.startsWith("HETATM") || line.length < 54 || (line.slice(21,22).trim() || " ") !== chosen.chain) continue;
+      const residueName = line.slice(17,20).trim().toUpperCase();
+      if (!residueName || solventNames.has(residueName)) continue;
+      const residueNumber = line.slice(22,27).trim();
+      const key = residueName + ":" + residueNumber;
+      const xyz = [Number(line.slice(30,38)), Number(line.slice(38,46)), Number(line.slice(46,54))];
+      if (xyz.some(value => !Number.isFinite(value))) continue;
+      const current = heteroComponents.get(key) || { residue_name: residueName, residue_number: residueNumber, atom_count: 0, center: [0,0,0] };
+      current.atom_count += 1;
+      current.center = current.center.map((sum, index) => sum + xyz[index]);
+      heteroComponents.set(key, current);
+    }
+    const heteroComponentReview = [...heteroComponents.values()].map(component => ({
+      ...component,
+      center: component.center.map(value => Number((value / component.atom_count).toFixed(3))),
+      classification_hint: COFACTORS.has(component.residue_name) ? "cofactor_or_ion_review" : "bound_component_review"
+    }));
     const ligandAtoms = new Map<string, Array<[number,number,number]>>();
     for (const line of pdbText.split(/\r?\n/)) {
       if (!line.startsWith("HETATM") || line.length < 54 || (line.slice(21,22).trim() || " ") !== chosen.chain) continue;
@@ -87,10 +107,15 @@ export async function POST(request: Request) {
     const storagePath = memberships[0].organisation_id + "/targets/" + target.id + "/receptors/" + receptorHash + ".pdbqt";
     const upload = await db.storage.from("scientific-artifacts").upload(storagePath, prepared.receptor_pdbqt, { contentType: "chemical/x-pdbqt", upsert: true });
     if (upload.error) return NextResponse.json({ error: "Prepared receptor could not be persisted to private scientific storage: " + upload.error.message }, { status: 502 });
+    const resolutionLine = pdbText.split(/\r?\n/).find(line => line.startsWith("REMARK   2") && line.includes("RESOLUTION."));
+    const resolutionMatch = resolutionLine?.match(/RESOLUTION\.\s+([0-9.]+)\s+ANGSTROMS/i);
+    const resolutionAngstrom = resolutionMatch ? Number(resolutionMatch[1]) : null;
+    const experimentalMethod = pdbText.split(/\r?\n/).filter(line => line.startsWith("EXPDTA")).map(line => line.slice(10).trim()).join(" ") || null;
     const manifest = {
       schema: "markos-target-receptor-v1",
       source: { provider: "RCSB PDB", accession: pdbId, sha256: createHash("sha256").update(pdbText, "utf8").digest("hex") },
       selected_chain: chosen.chain, target_sequence_compatibility: chosen.assessment,
+      experimental_structure: { resolution_angstrom: resolutionAngstrom, method: experimentalMethod, hetero_components: heteroComponentReview },
       preparation: { engine: prepared.preparation_engine || "Meeko", atom_count: prepared.atom_count, residue_count: prepared.residue_count },
       pocket: { ...pocketProvenance, box_size_angstrom: [20,20,20], requires_scientific_review: true },
       receptor_sha256: receptorHash, prepared_at: new Date().toISOString(), warnings: prepared.warnings || []
@@ -99,10 +124,10 @@ export async function POST(request: Request) {
     if (saved.error) return NextResponse.json({ error: "Receptor file was stored but target provenance could not be updated: " + saved.error.message }, { status: 502 });
     return NextResponse.json({
       status: "prepared", target_id: target.id, pdb_id: pdbId, chain: chosen.chain,
-      compatibility: chosen.assessment, reference_ligand: reference ? reference[0] : null, center, size: [20,20,20], pocket: pocketProvenance,
+      compatibility: chosen.assessment, structure_metadata: { resolution_angstrom: resolutionAngstrom, experimental_method: experimentalMethod, hetero_components: heteroComponentReview }, reference_ligand: reference ? reference[0] : null, center, size: [20,20,20], pocket: pocketProvenance,
       receptor_pdbqt: prepared.receptor_pdbqt, receptor_sha256: receptorHash, storage_path: storagePath, provenance: manifest,
       preparation_engine: prepared.preparation_engine, atom_count: prepared.atom_count, residue_count: prepared.residue_count,
-      warnings: [...(prepared.warnings || []), "The docking grid uses a 20 Å search box. Pocket selection and grid dimensions require scientific review; fpocket ranking is not proof of ligand binding."]
+      warnings: [...(prepared.warnings || []), ...(heteroComponentReview.length ? ["Non-solvent HETATM components were excluded from the prepared receptor and require identity/functional review: " + heteroComponentReview.map(item => item.residue_name + " (" + item.atom_count + " atoms)").join(", ") + "."] : ["No non-solvent HETATM components were present on the selected chain; verify whether this target requires a cofactor, metal or partner absent from this structure."]), "The docking grid uses a 20 Å search box. Pocket selection and grid dimensions require scientific review; fpocket ranking is not proof of ligand binding."]
     });
   } catch {
     return NextResponse.json({ error: "Automatic target receptor preparation timed out or the preparation service was unavailable." }, { status: 504 });
