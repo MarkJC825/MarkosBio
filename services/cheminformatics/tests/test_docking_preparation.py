@@ -6,9 +6,9 @@ from types import SimpleNamespace
 from app import docking
 
 
-def atom_line(serial: int, atom: str, altloc: str = " ", occupancy: float = 1.0, x: float = 0.0) -> str:
+def atom_line(serial: int, atom: str, altloc: str = " ", occupancy: float = 1.0, x: float = 0.0, residue_number: int = 1) -> str:
     return (
-        f"ATOM  {serial:5d} {atom:<4s}{altloc}ALA A{1:4d}    "
+        f"ATOM  {serial:5d} {atom:<4s}{altloc}ALA A{residue_number:4d}    "
         f"{x:8.3f}{0.0:8.3f}{0.0:8.3f}{occupancy:6.2f}{20.0:6.2f}          "
         f"{atom[0]:>2s}  "
     )
@@ -40,7 +40,7 @@ class ReceptorPreparationTests(unittest.TestCase):
         self.assertEqual(removed, 1)
 
     def test_fpocket_runs_in_isolated_directory_and_discovers_nested_output(self):
-        atoms = [atom_line(i + 1, "CA", x=float(i)) for i in range(35)]
+        atoms = [atom_line(i + 1, "CA", x=float(i), residue_number=i + 1) for i in range(35)]
         payload = docking.ReceptorPreparationRequest(pdb_id="1ABC", pdb_text="\n".join(atoms), chain="A")
         def fake_run(command, **kwargs):
             root = Path(kwargs["cwd"])
