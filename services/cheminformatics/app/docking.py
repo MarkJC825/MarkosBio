@@ -55,7 +55,7 @@ def _select_chain_atom_records(lines: list[str], chain: str) -> tuple[list[str],
     # Resolve alternate locations per atom deterministically. Blank altloc atoms
     # are shared by conformers and take precedence; otherwise choose the record
     # with the highest occupancy, then A, then lexical altloc as tie-breakers.
-    chosen: dict[tuple[str, str, str, str, str], tuple[tuple[float, int, str], str]] = {}
+    chosen: dict[tuple[str, str, str, str, str], tuple[tuple[float, float, int, str], str]] = {}
     residues: set[tuple[str, str, str]] = set()
     removed_alternates = 0
     for line in lines:
@@ -274,7 +274,7 @@ def create_docking_router(auth_dependency: Callable[..., Any]) -> APIRouter:
         if not executable:
             raise HTTPException(503, "fpocket is not installed in the chemistry worker image.")
         lines = payload.pdb_text.splitlines()
-        selected = [line for line in lines if line.startswith("ATOM  ") and len(line) >= 54 and line[21:22].strip() == payload.chain and line[16:17] in (" ", "A") and line[17:20].strip().upper() in STANDARD_AMINO_ACIDS]
+        selected, _, _ = _select_chain_atom_records(lines, payload.chain)
         if len(selected) < 30:
             raise HTTPException(422, "Selected chain has insufficient standard protein atoms for pocket detection.")
         try:
@@ -285,13 +285,15 @@ def create_docking_router(auth_dependency: Callable[..., Any]) -> APIRouter:
                 completed = subprocess.run([executable, "-f", str(pdb)], cwd=str(root), capture_output=True, text=True, timeout=120, check=False)
                 if completed.returncode != 0:
                     raise HTTPException(422, "fpocket failed: " + (completed.stderr or completed.stdout or "no diagnostic")[-1200:])
-                output = root / "target_out"
-                pocket_dir = output / "pockets"
-                info = output / "target_info.txt"
-                if not pocket_dir.is_dir():
-                    raise HTTPException(422, "fpocket produced no pocket directory.")
+                # fpocket writes <input_stem>_out relative to its working directory.
+                # Search the isolated temporary directory to support version-specific
+                # output nesting without ever reading another request's artifacts.
+                pocket_files = sorted(root.rglob("pocket*_atm.pdb"))
+                if not pocket_files:
+                    diagnostic = (completed.stderr or completed.stdout or "No pocket atom files were produced.")[-1000:]
+                    raise HTTPException(422, "fpocket completed but produced no pocket atom files. " + diagnostic)
                 pockets = []
-                for atom_file in sorted(pocket_dir.glob("pocket*_atm.pdb")):
+                for atom_file in pocket_files:
                     coords = []
                     for line in atom_file.read_text(encoding="utf-8", errors="replace").splitlines():
                         if line.startswith(("ATOM  ", "HETATM")) and len(line) >= 54:
