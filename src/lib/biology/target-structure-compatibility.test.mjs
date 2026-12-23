@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   assessTargetStructureCompatibility,
   extractPdbSeqres,
+  isEligibleAutomatedReceptorCoverage,
 } from "./target-structure-compatibility.ts";
 
 const alphabet = "ACDEFGHIKLMNPQRSTVWY";
@@ -66,4 +67,14 @@ test("rejects a construct with an internal insertion/deletion", () => {
   const result = assessTargetStructureCompatibility(target, altered);
   assert.equal(result.status, "mismatch");
   assert.equal(result.compatible, false);
+});
+
+
+test("blocks very short exact fragments from automated whole-target receptor preparation", () => {
+  assert.equal(isEligibleAutomatedReceptorCoverage(4.82), false);
+  assert.equal(isEligibleAutomatedReceptorCoverage(7.14), false);
+  assert.equal(isEligibleAutomatedReceptorCoverage(19.99), false);
+  assert.equal(isEligibleAutomatedReceptorCoverage(20), true);
+  assert.equal(isEligibleAutomatedReceptorCoverage(45.9), true);
+  assert.equal(isEligibleAutomatedReceptorCoverage(Number.NaN), false);
 });

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
-import { assessTargetStructureCompatibility, extractPdbSeqres } from "@/lib/biology/target-structure-compatibility";
+import { assessTargetStructureCompatibility, extractPdbSeqres, isEligibleAutomatedReceptorCoverage } from "@/lib/biology/target-structure-compatibility";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -40,8 +40,9 @@ export async function POST(request: Request) {
       .map(item => ({ ...item, assessment: assessTargetStructureCompatibility(String(target.protein_sequence), item.sequence) }))
       .filter(item => item.assessment.compatible)
       .sort((a,b) => b.sequence.length - a.sequence.length);
-    if (!compatible.length) return NextResponse.json({ error: "No polymer chain in the attached structure matches the registered target sequence. Receptor preparation was blocked.", chains: chains.map(chain => ({ chain, assessment: assessTargetStructureCompatibility(String(target.protein_sequence), extractPdbSeqres(pdbText, chain)) })) }, { status: 409 });
-    const chosen = compatible[0];
+    const eligible = compatible.filter(item => isEligibleAutomatedReceptorCoverage(item.assessment.target_sequence_coverage_percent));
+    if (!eligible.length) return NextResponse.json({ error: "Receptor preparation blocked: the matching structure represents less than 20% of the registered full target. Short fragments may be reviewed separately, but cannot be promoted as whole-target docking receptors. Register a biologically defined domain target if this fragment is intentionally being studied.", chains: chains.map(chain => ({ chain, assessment: assessTargetStructureCompatibility(String(target.protein_sequence), extractPdbSeqres(pdbText, chain)) })) }, { status: 409 });
+    const chosen = eligible[0];
     const solventNames = new Set(["HOH", "WAT", "DOD"]);
     const heteroComponents = new Map<string, { residue_name: string; residue_number: string; atom_count: number; center: number[] }>();
     for (const line of pdbText.split(/\r?\n/)) {
