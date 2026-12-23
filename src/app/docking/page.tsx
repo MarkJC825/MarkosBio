@@ -55,6 +55,15 @@ function DockingWorkbench(){
  const [targets,setTargets]=useState<Target[]>([]),[compounds,setCompounds]=useState<Compound[]>([]),[programmes,setProgrammes]=useState<{id:string;name:string}[]>([]),[loading,setLoading]=useState(true),[loadError,setLoadError]=useState("");
  const [preparedProgrammeTargets,setPreparedProgrammeTargets]=useState<Record<string,any>>({});
  useEffect(()=>{setPreparedProgrammeTargets({});},[activeProgrammeId]);
+ useEffect(()=>{
+  if(!programmeId)return;
+  let active=true;
+  fetch("/api/screening/programme-receptor-preparations?programme_id="+encodeURIComponent(programmeId),{cache:"no-store"})
+   .then(async response=>{const payload=await response.json();if(!response.ok)throw new Error(payload.error||"Could not load saved receptor preparations.");return payload;})
+   .then(payload=>{if(!active)return;const saved:Record<string,any>={};for(const item of payload.preparations||[])saved[item.target_id]={storage_path:item.storage_path,receptor_sha256:item.receptor_sha256,compatibility:item.compatibility,center:item.center,size:item.size,provenance:{pdb_id:item.pdb_id,chain:item.chain,prepared_at:item.prepared_at}};setPreparedProgrammeTargets(saved);})
+   .catch(()=>{});
+  return()=>{active=false;};
+ },[programmeId]);
  const [targetId,setTargetId]=useState(queryId),[compoundId,setCompoundId]=useState(""),[programmeId,setProgrammeId]=useState("");
  const [pdb,setPdb]=useState(queryPdb),[chain,setChain]=useState("A"),[receptor,setReceptor]=useState(""),[ligand,setLigand]=useState("");
  const [preparingReceptor,setPreparingReceptor]=useState(false),[preparingLigand,setPreparingLigand]=useState(false),[prepError,setPrepError]=useState(""),[receptorInfo,setReceptorInfo]=useState<ReceptorPreparation|null>(null),[pocketIndex,setPocketIndex]=useState("-1"),[prepWarnings,setPrepWarnings]=useState<string[]>([]);
