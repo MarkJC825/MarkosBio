@@ -75,6 +75,7 @@ export function ProgrammeScreeningPreparation({ programmeId, targets, compounds,
         form.set("file", new File([csv], "programme-compounds-" + target.id + ".csv", { type: "text/csv" }));
         form.set("target_id", target.id);
         form.set("programme_id", programmeId);
+        form.set("automated_programme_preparation", "true");
         form.set("receptor_pdbqt", prepared.receptor_pdbqt);
         form.set("center", JSON.stringify(prepared.center));
         form.set("size", JSON.stringify(prepared.size || [20,20,20]));

@@ -54,6 +54,7 @@ function DockingWorkbench(){
  const search=useSearchParams(),queryId=search.get("targetId")||"",queryName=search.get("targetName")||"",queryPdb=search.get("structureAccession")||"";
  const [targets,setTargets]=useState<Target[]>([]),[compounds,setCompounds]=useState<Compound[]>([]),[programmes,setProgrammes]=useState<{id:string;name:string}[]>([]),[loading,setLoading]=useState(true),[loadError,setLoadError]=useState("");
  const [preparedProgrammeTargets,setPreparedProgrammeTargets]=useState<Record<string,any>>({});
+ useEffect(()=>{setPreparedProgrammeTargets({});},[activeProgrammeId]);
  const [targetId,setTargetId]=useState(queryId),[compoundId,setCompoundId]=useState(""),[programmeId,setProgrammeId]=useState("");
  const [pdb,setPdb]=useState(queryPdb),[chain,setChain]=useState("A"),[receptor,setReceptor]=useState(""),[ligand,setLigand]=useState("");
  const [preparingReceptor,setPreparingReceptor]=useState(false),[preparingLigand,setPreparingLigand]=useState(false),[prepError,setPrepError]=useState(""),[receptorInfo,setReceptorInfo]=useState<ReceptorPreparation|null>(null),[pocketIndex,setPocketIndex]=useState("-1"),[prepWarnings,setPrepWarnings]=useState<string[]>([]);
