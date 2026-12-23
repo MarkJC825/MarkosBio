@@ -8,7 +8,7 @@ type Compound = { id: string; name: string; smiles: string; inchikey: string; so
 type Prepared = {
   pdb_id?: string; chain?: string; receptor_pdbqt?: string; storage_path?: string; receptor_sha256?: string; center: number[]; size?: number[];
   compatibility?: { target_sequence_coverage_percent?: number; identity_percent?: number };
-  provenance?: Record<string, unknown>; receptor_sha256?: string; warnings?: string[];
+  provenance?: Record<string, unknown>; warnings?: string[];
 };
 type Batch = { id: string; label: string; status: string; total_ligands: number; validated_ligands: number; completed_ligands: number; failed_ligands: number; target_id: string; created_at?: string };
 type Props = { programmeId: string; targets: Target[]; compounds: Compound[]; preparedTargets: Record<string, Prepared> };
