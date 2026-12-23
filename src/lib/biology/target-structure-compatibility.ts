@@ -1,3 +1,14 @@
+export const MIN_AUTOMATED_RECEPTOR_TARGET_COVERAGE_PERCENT = 20;
+
+/**
+ * Prevent exact local matches to tiny peptides/domains from being promoted as
+ * whole-target docking receptors. Sub-threshold fragments may be reviewed as
+ * domain constructs, but require an explicitly registered domain target.
+ */
+export function isEligibleAutomatedReceptorCoverage(targetCoveragePercent: number): boolean {
+  return Number.isFinite(targetCoveragePercent) && targetCoveragePercent >= MIN_AUTOMATED_RECEPTOR_TARGET_COVERAGE_PERCENT;
+}
+
 export type StructureCompatibility = {
   status: "compatible" | "mismatch" | "unresolved";
   compatible: boolean;
