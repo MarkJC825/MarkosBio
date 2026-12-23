@@ -34,7 +34,7 @@ export function ProgrammeScreeningPreparation({ programmeId, targets, compounds,
     const prepared = preparedTargets[target.id];
     const coverage = Number(prepared?.compatibility?.target_sequence_coverage_percent ?? 0);
     const centreValid = Array.isArray(prepared?.center) && prepared.center.length === 3 && prepared.center.every(Number.isFinite);
-    if (!prepared || typeof prepared.receptor_pdbqt !== "string" || prepared.receptor_pdbqt.length < 100 || !centreValid || coverage < 80) return [];
+    if (!prepared?.storage_path || !/^[a-f0-9]{64}$/i.test(prepared.receptor_sha256 || "") || !centreValid || coverage < 80) return [];
     return [{ target, prepared, coverage }];
   }), [targets, preparedTargets]);
 
@@ -60,14 +60,14 @@ export function ProgrammeScreeningPreparation({ programmeId, targets, compounds,
     const skipped = targets.filter(target => !eligibleTargets.some(item => item.target.id === target.id)).map(target => {
       const prepared = preparedTargets[target.id];
       const coverage = Number(prepared?.compatibility?.target_sequence_coverage_percent ?? 0);
-      return { name: target.name, reason: !prepared ? "No prepared receptor available." : coverage < 80 ? "Only " + coverage.toFixed(2) + "% of the registered full sequence is represented; domain-specific review is required before whole-target screening." : "Prepared receptor or pocket coordinates are incomplete." };
+      return { name: target.name, reason: !prepared?.storage_path ? "No persisted, integrity-checked receptor artifact is available. Run Find structures & prepare all targets." : coverage < 80 ? "Only " + coverage.toFixed(2) + "% of the registered full sequence is represented; domain-specific review is required before whole-target screening." : "The persisted receptor manifest or pocket coordinates are incomplete." };
     });
     setExcluded(skipped);
     const created: Batch[] = [];
     const failures: string[] = [];
     try {
       for (const item of eligibleTargets) {
-        const { target, prepared } = item;
+        const { target } = item;
         const header = ["name","smiles","compound_id","source_reference","inchi_key"];
         const rows = usableCompounds.map(compound => [compound.name, compound.smiles, compound.id, compound.sourceReference, compound.inchikey]);
         const csv = [header.join(","), ...rows.map(row => row.map(csvCell).join(","))].join("\r\n");
