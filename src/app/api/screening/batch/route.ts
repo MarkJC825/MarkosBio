@@ -27,10 +27,11 @@ export async function POST(request:Request){
  const db=(await createClient()) as any,{data:{user},error:authError}=await db.auth.getUser();if(authError||!user)return NextResponse.json({error:"Authentication required."},{status:401});
  const {data:members,error:memberError}=await db.from("organisation_memberships").select("organisation_id,role").eq("user_id",user.id);if(memberError||!members?.length)return NextResponse.json({error:"Workspace membership required."},{status:403});if(members.length!==1)return NextResponse.json({error:"Select one active workspace."},{status:409});
  const org=members[0].organisation_id;if(!["owner","admin","principal_investigator","researcher"].includes(members[0].role))return NextResponse.json({error:"Your role cannot submit screening batches."},{status:403});
- const form=await request.formData(),file=form.get("file"),targetId=String(form.get("target_id")||""),programmeId=String(form.get("programme_id")||""),receptor=String(form.get("receptor_pdbqt")||""),automatedProgrammePreparation=String(form.get("automated_programme_preparation")||"")==="true";
+ const form=await request.formData(),file=form.get("file"),targetId=String(form.get("target_id")||""),programmeId=String(form.get("programme_id")||""),automatedProgrammePreparation=String(form.get("automated_programme_preparation")||"")==="true";
+ let receptor=String(form.get("receptor_pdbqt")||"");
  if(!(file instanceof File)||!["csv","sdf"].includes(file.name.split(".").pop()?.toLowerCase()||""))return NextResponse.json({error:"Upload a CSV or SDF library."},{status:400});
  if(file.size===0||file.size>MAX_BYTES)return NextResponse.json({error:"Library must be between 1 byte and 20 MB."},{status:413});
- if(!targetId||!receptor.trim()||!form.get("center")||!form.get("size"))return NextResponse.json({error:"Target, prepared receptor PDBQT and grid centre/size are required."},{status:400});
+ if(!targetId||(!automatedProgrammePreparation&&(!receptor.trim()||!form.get("center")||!form.get("size"))))return NextResponse.json({error:"Target, prepared receptor PDBQT and grid centre/size are required."},{status:400});
  const [target,programme]=await Promise.all([db.from("targets").select("id,programme_id,structure_accession,prepared_receptor_storage_path,prepared_receptor_sha256,prepared_receptor_manifest").eq("id",targetId).eq("organisation_id",org).maybeSingle(),programmeId?db.from("programmes").select("id").eq("id",programmeId).eq("organisation_id",org).maybeSingle():Promise.resolve({data:null,error:null})]);
  if(target.error||!target.data)return NextResponse.json({error:"Target does not belong to this workspace."},{status:403});if(programmeId&&(programme.error||!programme.data))return NextResponse.json({error:"Programme does not belong to this workspace."},{status:403});if(automatedProgrammePreparation&&(!programmeId||target.data.programme_id!==programmeId))return NextResponse.json({error:"Automated screening preparation requires a target registered in the selected programme."},{status:409});
  const libraryId=String(form.get("library_id")||""),libraryVersionId=String(form.get("library_version_id")||""),libraryHash=String(form.get("library_membership_sha256")||"");
@@ -50,19 +51,30 @@ export async function POST(request:Request){
  }
  const raw=Buffer.from(await file.arrayBuffer()),checksum=createHash("sha256").update(raw).digest("hex"),format=file.name.toLowerCase().endsWith(".sdf")?"sdf":"csv",text=raw.toString("utf8");
  if(text.includes("\\u0000"))return NextResponse.json({error:"Library contains binary or malformed text."},{status:422});
- let centre:number[],box:number[];try{centre=JSON.parse(String(form.get("center")));box=JSON.parse(String(form.get("size")));}catch{return NextResponse.json({error:"Grid centre and box size must be valid JSON coordinate arrays."},{status:400});}
  const finite3=(v:unknown):v is number[]=>Array.isArray(v)&&v.length===3&&v.every(n=>typeof n==="number"&&Number.isFinite(n));
- if(!finite3(centre)||!finite3(box)||box.some(n=>n<=0||n>40))return NextResponse.json({error:"Grid centre requires three finite numbers and each box edge must be between 0 and 40 Å."},{status:400});
+ let centre:number[],box:number[];
  if(automatedProgrammePreparation){
   const manifest=target.data.prepared_receptor_manifest||{};
   const compatibility=manifest.target_sequence_compatibility||{};
   const coverage=Number(compatibility.target_sequence_coverage_percent??0);
   const expectedCentre=manifest.pocket?.center_angstrom;
-  const receptorHash=createHash("sha256").update(receptor,"utf8").digest("hex");
-  if(!target.data.prepared_receptor_storage_path||!target.data.prepared_receptor_sha256||receptorHash!==target.data.prepared_receptor_sha256)return NextResponse.json({error:"Automated screening requires the exact receptor artifact saved against this target. Re-run programme target preparation."},{status:409});
+  const expectedBox=manifest.pocket?.box_size_angstrom;
+  const storagePath=String(target.data.prepared_receptor_storage_path||"");
+  const expectedHash=String(target.data.prepared_receptor_sha256||"");
+  if(!storagePath||!/^[a-f0-9]{64}$/i.test(expectedHash))return NextResponse.json({error:"No persisted receptor artifact and integrity manifest are attached to this target. Run Find structures & prepare all targets again."},{status:409});
   if(coverage<80)return NextResponse.json({error:"Automated whole-target screening is blocked below 80% full-sequence coverage. Define and register a biological domain target for partial constructs."},{status:409});
-  if(!Array.isArray(expectedCentre)||expectedCentre.length!==3||!finite3(expectedCentre)||centre.some((value,index)=>Math.abs(value-expectedCentre[index])>0.05))return NextResponse.json({error:"The screening grid centre must match the saved, provenance-linked pocket suggestion. Scientific review is still required."},{status:409});
+  if(!finite3(expectedCentre)||!finite3(expectedBox)||expectedBox.some(n=>n<=0||n>40))return NextResponse.json({error:"The persisted target manifest has no valid provenance-linked pocket centre and grid dimensions. Re-run target preparation."},{status:409});
+  const {data:storedArtifact,error:storageError}=await db.storage.from("scientific-artifacts").download(storagePath);
+  if(storageError||!storedArtifact)return NextResponse.json({error:"The persisted receptor artifact could not be retrieved from private scientific storage. Re-run target preparation; no client-supplied receptor will be trusted."},{status:409});
+  receptor=await storedArtifact.text();
+  const receptorHash=createHash("sha256").update(receptor,"utf8").digest("hex");
+  if(receptor.length<100||!receptor.includes("ATOM")||receptorHash!==expectedHash)return NextResponse.json({error:"The persisted receptor artifact failed its SHA-256 integrity check. Re-run target preparation; no screening batch was created."},{status:409});
+  centre=expectedCentre;
+  box=expectedBox;
+ } else {
+  try{centre=JSON.parse(String(form.get("center")));box=JSON.parse(String(form.get("size")));}catch{return NextResponse.json({error:"Grid centre and box size must be valid JSON coordinate arrays."},{status:400});}
  }
+ if(!finite3(centre)||!finite3(box)||box.some(n=>n<=0||n>40))return NextResponse.json({error:"Grid centre requires three finite numbers and each box edge must be between 0 and 40 Å."},{status:400});
  const exhaustiveness=Number(form.get("exhaustiveness")||8),numModes=Number(form.get("num_modes")||9),energyRange=Number(form.get("energy_range")||3),seed=Number(form.get("seed")||2026);
  if(!Number.isInteger(exhaustiveness)||exhaustiveness<1||exhaustiveness>64||!Number.isInteger(numModes)||numModes<1||numModes>20||!Number.isFinite(energyRange)||energyRange<1||energyRange>10||!Number.isInteger(seed)||seed<1)return NextResponse.json({error:"Vina parameters are outside supported limits."},{status:400});
  const chemistry=getChemistryServiceConfig(process.env);if(!chemistry)return NextResponse.json({error:"RDKit cheminformatics service is not configured. Check CHEMINFORMATICS_SERVICE_URL and CHEMINFORMATICS_SERVICE_TOKEN."},{status:503});const base=chemistry.url,token=chemistry.token;
