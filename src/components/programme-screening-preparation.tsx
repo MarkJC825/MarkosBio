@@ -6,7 +6,7 @@ import { CheckCircle2, FlaskConical, LoaderCircle, ShieldAlert } from "lucide-re
 type Target = { id: string; name: string; structure: string; proteinSequence: string };
 type Compound = { id: string; name: string; smiles: string; inchikey: string; sourceReference: string };
 type Prepared = {
-  pdb_id: string; chain: string; receptor_pdbqt: string; center: number[]; size?: number[];
+  pdb_id?: string; chain?: string; receptor_pdbqt?: string; storage_path?: string; receptor_sha256?: string; center: number[]; size?: number[];
   compatibility?: { target_sequence_coverage_percent?: number; identity_percent?: number };
   provenance?: Record<string, unknown>; receptor_sha256?: string; warnings?: string[];
 };
