@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { assessTargetStructureCompatibility, extractPdbSeqres } from "@/lib/biology/target-structure-compatibility";
+import { assessTargetStructureCompatibility, extractPdbSeqres, isEligibleAutomatedReceptorCoverage } from "@/lib/biology/target-structure-compatibility";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -187,11 +187,17 @@ export async function POST(request: Request) {
         return a.resolution_angstrom - b.resolution_angstrom;
       });
       if (!candidates.length) return { target_id: target.id, target_name: target.preferred_name, status: "no_compatible_structure", message: "RCSB candidates were found, but none had an exact sequence match with enough resolved standard-protein coordinates for receptor preparation. No accession was attached.", candidates: [] };
-      const selected = candidates[0];
+      const eligibleCandidates = candidates.filter(candidate => isEligibleAutomatedReceptorCoverage(candidate.target_sequence_coverage_percent));
+      if (!eligibleCandidates.length) return {
+        target_id: target.id, target_name: target.preferred_name, status: "no_suitable_structure",
+        message: "Exact sequence matches were found, but all represent less than 20% of the registered full target. These may be short domain/peptide constructs; they are retained for review but are not attached or prepared as whole-target docking receptors. Register a biologically defined domain target if one is intended.",
+        candidates: candidates.slice(0, 10)
+      };
+      const selected = eligibleCandidates[0];
       const { error: updateError } = await db.from("targets").update({ structure_accession: selected.pdb_id })
         .eq("id", target.id).eq("organisation_id", memberships[0].organisation_id);
       if (updateError) return { target_id: target.id, target_name: target.preferred_name, status: "persistence_failed", message: "A compatible structure was found, but the accession could not be saved: " + updateError.message, candidates };
-      return { target_id: target.id, target_name: target.preferred_name, status: "structure_resolved", selected, candidates: candidates.slice(0, 10), message: "A sequence-compatible experimental structure was found and its accession saved. Receptor preparation and pocket review are still required." };
+      return { target_id: target.id, target_name: target.preferred_name, status: "structure_resolved", selected, candidates: candidates.slice(0, 10), message: "A sequence-compatible experimental structure above the minimum full-target coverage floor was found and its accession saved. Domain relevance, construct integrity and pocket review are still required." };
     } catch (error) {
       return { target_id: target.id, target_name: target.preferred_name, status: "search_failed", message: error instanceof Error ? error.message : "RCSB structure search failed.", candidates: [] };
     }
