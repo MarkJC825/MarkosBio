@@ -20,13 +20,14 @@ type Props = {
   targets: Target[];
   selectedTargetId: string;
   onPrepared: (targetId: string, prepared: Prepared) => void;
+  onTargetPrepared?: (targetId: string, prepared: Prepared) => void;
 };
 async function json(response: Response) {
   const raw = await response.text();
   try { return raw ? JSON.parse(raw) : {}; }
   catch { throw new Error("The server returned an unreadable response (HTTP " + response.status + ")."); }
 }
-export function AutomatedDockingReadiness({ programmeId, targets, selectedTargetId, onPrepared }: Props) {
+export function AutomatedDockingReadiness({ programmeId, targets, selectedTargetId, onPrepared, onTargetPrepared }: Props) {
   const [busy, setBusy] = useState(false);
   const [rows, setRows] = useState<ResultRow[]>([]);
   const [error, setError] = useState("");
@@ -76,6 +77,7 @@ export function AutomatedDockingReadiness({ programmeId, targets, selectedTarget
         setRows(current => current.map(item => item.target_id === row.target_id
           ? { ...item, status: "prepared_for_review", message: "Receptor prepared. Automated checks are complete; scientific review is still required.", review }
           : item));
+        onTargetPrepared?.(row.target_id, prepared);
         if (row.target_id === selectedTargetId) onPrepared(row.target_id, prepared);
       }
       setStage("Structure resolution and receptor preparation finished. Review each target's evidence and warnings before docking.");

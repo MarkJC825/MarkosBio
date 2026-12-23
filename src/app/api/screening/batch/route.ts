@@ -6,16 +6,33 @@ export const runtime="nodejs";
 export const maxDuration=60;
 const MAX_BYTES=20*1024*1024,MAX_LIGANDS=500;
 function csvRows(text:string){const rows:string[][]=[];let row:string[]=[],cell="",quoted=false;for(let i=0;i<text.length;i++){const ch=text[i];if(ch==='"'){if(quoted&&text[i+1]==='"'){cell+='"';i++}else quoted=!quoted}else if(ch===","&&!quoted){row.push(cell);cell=""}else if((ch==="\n"||ch==="\r")&&!quoted){if(ch==="\r"&&text[i+1]==="\n")i++;row.push(cell);if(row.some(x=>x.trim()))rows.push(row);row=[];cell=""}else cell+=ch}if(quoted)throw new Error("CSV contains an unterminated quoted field.");row.push(cell);if(row.some(x=>x.trim()))rows.push(row);if(!rows.length)throw new Error("CSV is empty.");const header=rows.shift()!.map(x=>x.trim().toLowerCase());const ni=header.findIndex(x=>["name","compound","ligand","id"].includes(x)),si=header.findIndex(x=>["smiles","canonical_smiles","isomeric_smiles"].includes(x));if(si<0)throw new Error("CSV requires a SMILES column.");const ci=header.indexOf("compound_id"),vi=header.indexOf("library_version_id"),hi=header.indexOf("library_membership_sha256"),ri=header.indexOf("source_reference"),ii=header.indexOf("inchi_key");return rows.map((r,i)=>({row_id:String(i+1),name:(r[ni]||"Ligand "+(i+1)).trim().slice(0,240),smiles:(r[si]||"").trim()||"INVALID_EMPTY_SMILES",compound_id:ci>=0?(r[ci]||"").trim():null,source_reference:ri>=0?(r[ri]||"").trim():null,inchi_key:ii>=0?(r[ii]||"").trim():null,library_version_id:vi>=0?(r[vi]||"").trim():null,library_membership_sha256:hi>=0?(r[hi]||"").trim():null}))}
+
+export async function GET(request: Request) {
+ const db=(await createClient()) as any;
+ const {data:{user},error:authError}=await db.auth.getUser();
+ if(authError||!user)return NextResponse.json({error:"Authentication required."},{status:401});
+ const {data:members,error:memberError}=await db.from("organisation_memberships").select("organisation_id").eq("user_id",user.id);
+ if(memberError||!members?.length)return NextResponse.json({error:"Workspace membership required."},{status:403});
+ if(members.length!==1)return NextResponse.json({error:"Select one active workspace."},{status:409});
+ const programmeId=new URL(request.url).searchParams.get("programme_id")||"";
+ if(!/^[0-9a-f-]{36}$/i.test(programmeId))return NextResponse.json({error:"A valid research programme is required."},{status:400});
+ const {data:programme,error:programmeError}=await db.from("programmes").select("id").eq("id",programmeId).eq("organisation_id",members[0].organisation_id).maybeSingle();
+ if(programmeError||!programme)return NextResponse.json({error:"Research programme not found in this workspace."},{status:404});
+ const {data,error}=await db.from("screening_batches").select("id,label,status,total_ligands,validated_ligands,completed_ligands,failed_ligands,target_id,created_at").eq("organisation_id",members[0].organisation_id).eq("programme_id",programmeId).order("created_at",{ascending:false}).limit(50);
+ if(error)return NextResponse.json({error:"Could not load saved screening batches: "+error.message},{status:500});
+ return NextResponse.json({batches:data||[]});
+}
+
 export async function POST(request:Request){
  const db=(await createClient()) as any,{data:{user},error:authError}=await db.auth.getUser();if(authError||!user)return NextResponse.json({error:"Authentication required."},{status:401});
  const {data:members,error:memberError}=await db.from("organisation_memberships").select("organisation_id,role").eq("user_id",user.id);if(memberError||!members?.length)return NextResponse.json({error:"Workspace membership required."},{status:403});if(members.length!==1)return NextResponse.json({error:"Select one active workspace."},{status:409});
  const org=members[0].organisation_id;if(!["owner","admin","principal_investigator","researcher"].includes(members[0].role))return NextResponse.json({error:"Your role cannot submit screening batches."},{status:403});
- const form=await request.formData(),file=form.get("file"),targetId=String(form.get("target_id")||""),programmeId=String(form.get("programme_id")||""),receptor=String(form.get("receptor_pdbqt")||"");
+ const form=await request.formData(),file=form.get("file"),targetId=String(form.get("target_id")||""),programmeId=String(form.get("programme_id")||""),receptor=String(form.get("receptor_pdbqt")||""),automatedProgrammePreparation=String(form.get("automated_programme_preparation")||"")==="true";
  if(!(file instanceof File)||!["csv","sdf"].includes(file.name.split(".").pop()?.toLowerCase()||""))return NextResponse.json({error:"Upload a CSV or SDF library."},{status:400});
  if(file.size===0||file.size>MAX_BYTES)return NextResponse.json({error:"Library must be between 1 byte and 20 MB."},{status:413});
  if(!targetId||!receptor.trim()||!form.get("center")||!form.get("size"))return NextResponse.json({error:"Target, prepared receptor PDBQT and grid centre/size are required."},{status:400});
- const [target,programme]=await Promise.all([db.from("targets").select("id,programme_id").eq("id",targetId).eq("organisation_id",org).maybeSingle(),programmeId?db.from("programmes").select("id").eq("id",programmeId).eq("organisation_id",org).maybeSingle():Promise.resolve({data:null,error:null})]);
- if(target.error||!target.data)return NextResponse.json({error:"Target does not belong to this workspace."},{status:403});if(programmeId&&(programme.error||!programme.data))return NextResponse.json({error:"Programme does not belong to this workspace."},{status:403});
+ const [target,programme]=await Promise.all([db.from("targets").select("id,programme_id,structure_accession,prepared_receptor_storage_path,prepared_receptor_sha256,prepared_receptor_manifest").eq("id",targetId).eq("organisation_id",org).maybeSingle(),programmeId?db.from("programmes").select("id").eq("id",programmeId).eq("organisation_id",org).maybeSingle():Promise.resolve({data:null,error:null})]);
+ if(target.error||!target.data)return NextResponse.json({error:"Target does not belong to this workspace."},{status:403});if(programmeId&&(programme.error||!programme.data))return NextResponse.json({error:"Programme does not belong to this workspace."},{status:403});if(automatedProgrammePreparation&&(!programmeId||target.data.programme_id!==programmeId))return NextResponse.json({error:"Automated screening preparation requires a target registered in the selected programme."},{status:409});
  const libraryId=String(form.get("library_id")||""),libraryVersionId=String(form.get("library_version_id")||""),libraryHash=String(form.get("library_membership_sha256")||"");
  let libraryProvenance:any=null,libraryMemberIds=new Set<string>();
  if(libraryId||libraryVersionId||libraryHash){
@@ -36,6 +53,16 @@ export async function POST(request:Request){
  let centre:number[],box:number[];try{centre=JSON.parse(String(form.get("center")));box=JSON.parse(String(form.get("size")));}catch{return NextResponse.json({error:"Grid centre and box size must be valid JSON coordinate arrays."},{status:400});}
  const finite3=(v:unknown):v is number[]=>Array.isArray(v)&&v.length===3&&v.every(n=>typeof n==="number"&&Number.isFinite(n));
  if(!finite3(centre)||!finite3(box)||box.some(n=>n<=0||n>40))return NextResponse.json({error:"Grid centre requires three finite numbers and each box edge must be between 0 and 40 Å."},{status:400});
+ if(automatedProgrammePreparation){
+  const manifest=target.data.prepared_receptor_manifest||{};
+  const compatibility=manifest.target_sequence_compatibility||{};
+  const coverage=Number(compatibility.target_sequence_coverage_percent??0);
+  const expectedCentre=manifest.pocket?.center_angstrom;
+  const receptorHash=createHash("sha256").update(receptor,"utf8").digest("hex");
+  if(!target.data.prepared_receptor_storage_path||!target.data.prepared_receptor_sha256||receptorHash!==target.data.prepared_receptor_sha256)return NextResponse.json({error:"Automated screening requires the exact receptor artifact saved against this target. Re-run programme target preparation."},{status:409});
+  if(coverage<80)return NextResponse.json({error:"Automated whole-target screening is blocked below 80% full-sequence coverage. Define and register a biological domain target for partial constructs."},{status:409});
+  if(!Array.isArray(expectedCentre)||expectedCentre.length!==3||!finite3(expectedCentre)||centre.some((value,index)=>Math.abs(value-expectedCentre[index])>0.05))return NextResponse.json({error:"The screening grid centre must match the saved, provenance-linked pocket suggestion. Scientific review is still required."},{status:409});
+ }
  const exhaustiveness=Number(form.get("exhaustiveness")||8),numModes=Number(form.get("num_modes")||9),energyRange=Number(form.get("energy_range")||3),seed=Number(form.get("seed")||2026);
  if(!Number.isInteger(exhaustiveness)||exhaustiveness<1||exhaustiveness>64||!Number.isInteger(numModes)||numModes<1||numModes>20||!Number.isFinite(energyRange)||energyRange<1||energyRange>10||!Number.isInteger(seed)||seed<1)return NextResponse.json({error:"Vina parameters are outside supported limits."},{status:400});
  const chemistry=getChemistryServiceConfig(process.env);if(!chemistry)return NextResponse.json({error:"RDKit cheminformatics service is not configured. Check CHEMINFORMATICS_SERVICE_URL and CHEMINFORMATICS_SERVICE_TOKEN."},{status:503});const base=chemistry.url,token=chemistry.token;
@@ -52,8 +79,15 @@ export async function POST(request:Request){
   if(seen.size!==structures.length)return NextResponse.json({error:"Frozen library manifest contains duplicate or missing compound identities."},{status:409});
  }
  if(format==="sdf"&&structures.length===0)return NextResponse.json({error:"SDF contains no valid molecule records."},{status:422});
- const existing=await db.from("compounds").select("id,inchikey,canonical_smiles").eq("organisation_id",org).limit(10000);
+ const existing=await db.from("compounds").select("id,inchikey,canonical_smiles,programme_id").eq("organisation_id",org).limit(10000);
  if(existing.error)return NextResponse.json({error:"Could not check existing compound identities."},{status:500});const existingCompoundIds=new Set<string>((existing.data||[]).map((row:any)=>String(row.id)));
+ if(automatedProgrammePreparation){
+  const submittedIds=structures.map((row:any)=>String(row.compound_id||"")).filter(Boolean);
+  const registryById=new Map((existing.data||[]).map((row:any)=>[String(row.id),row]));
+  const missing=submittedIds.filter((id:string)=>!registryById.has(id));
+  const wrongProgramme=submittedIds.filter((id:string)=>{const row:any=registryById.get(id);return row&&row.programme_id&&row.programme_id!==programmeId;});
+  if(missing.length||wrongProgramme.length)return NextResponse.json({error:"Automated screening input contains compound IDs missing from this workspace or assigned to another programme. No batch was created.",missing_compound_count:missing.length,wrong_programme_count:wrongProgramme.length},{status:409});
+ }
  const standard=await fetch(base+"/v1/ligands/batch-standardise",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({structures,existing:((existing.data||[]) as Array<{inchikey:string|null;canonical_smiles:string|null}>).map((x)=>({inchikey:x.inchikey||"",canonical_isomeric_smiles:x.canonical_smiles||""}))}),cache:"no-store",signal:AbortSignal.timeout(55000)});
  const result=await standard.json();if(!standard.ok)return NextResponse.json({error:result.detail||"RDKit validation failed."},{status:422});
  const batchId=randomUUID(),{error:batchError}=await db.from("screening_batches").insert({id:batchId,organisation_id:org,programme_id:programmeId||target.data.programme_id||null,target_id:targetId,label:file.name,input_format:format,input_filename:file.name,input_checksum_sha256:checksum,receptor_snapshot:{receptor_sha256:createHash("sha256").update(receptor).digest("hex"),receptor_pdbqt:receptor},parameters:{center:centre,size:box,exhaustiveness,num_modes:numModes,energy_range:energyRange,seed,...(libraryProvenance?{compound_library:libraryProvenance}:{})},status:"validating",total_ligands:structures.length,validated_ligands:result.valid_count,created_by:user.id});
