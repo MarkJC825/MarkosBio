@@ -52,7 +52,7 @@ export async function POST(request:Request){
  const raw=Buffer.from(await file.arrayBuffer()),checksum=createHash("sha256").update(raw).digest("hex"),format=file.name.toLowerCase().endsWith(".sdf")?"sdf":"csv",text=raw.toString("utf8");
  if(text.includes("\\u0000"))return NextResponse.json({error:"Library contains binary or malformed text."},{status:422});
  const finite3=(v:unknown):v is number[]=>Array.isArray(v)&&v.length===3&&v.every(n=>typeof n==="number"&&Number.isFinite(n));
- let centre:number[],box:number[];
+ let centre:number[],box:number[],receptorSha256="";
  if(automatedProgrammePreparation){
   const manifest=target.data.prepared_receptor_manifest||{};
   const compatibility=manifest.target_sequence_compatibility||{};
@@ -68,6 +68,7 @@ export async function POST(request:Request){
   if(storageError||!storedArtifact)return NextResponse.json({error:"The persisted receptor artifact could not be retrieved from private scientific storage. Re-run target preparation; no client-supplied receptor will be trusted."},{status:409});
   receptor=await storedArtifact.text();
   const receptorHash=createHash("sha256").update(receptor,"utf8").digest("hex");
+  receptorSha256=receptorHash;
   if(receptor.length<100||!receptor.includes("ATOM")||receptorHash!==expectedHash)return NextResponse.json({error:"The persisted receptor artifact failed its SHA-256 integrity check. Re-run target preparation; no screening batch was created."},{status:409});
   centre=expectedCentre;
   box=expectedBox;
@@ -75,6 +76,15 @@ export async function POST(request:Request){
   try{centre=JSON.parse(String(form.get("center")));box=JSON.parse(String(form.get("size")));}catch{return NextResponse.json({error:"Grid centre and box size must be valid JSON coordinate arrays."},{status:400});}
  }
  if(!finite3(centre)||!finite3(box)||box.some(n=>n<=0||n>40))return NextResponse.json({error:"Grid centre requires three finite numbers and each box edge must be between 0 and 40 Å."},{status:400});
+ if(automatedProgrammePreparation){
+  const {data:priorBatches,error:priorError}=await db.from("screening_batches")
+   .select("id,status,total_ligands,validated_ligands,completed_ligands,failed_ligands,receptor_snapshot,parameters")
+   .eq("organisation_id",org).eq("programme_id",programmeId).eq("target_id",targetId)
+   .eq("input_checksum_sha256",checksum).order("created_at",{ascending:false}).limit(20);
+  if(priorError)return NextResponse.json({error:"Could not check for an existing programme screening batch."},{status:500});
+  const prior=(priorBatches||[]).find((row:any)=>String(row.receptor_snapshot?.receptor_sha256||"")===receptorSha256);
+  if(prior)return NextResponse.json({ok:true,reused:true,batch_id:prior.id,submitted_count:prior.total_ligands,valid_count:prior.validated_ligands,invalid_count:Math.max(0,Number(prior.total_ligands||0)-Number(prior.validated_ligands||0)),duplicate_count:0,status:prior.status,message:"An identical target, compound-library input and receptor preparation already has a saved batch. The existing record was reused; no duplicate batch was created."},{status:200});
+ }
  const exhaustiveness=Number(form.get("exhaustiveness")||8),numModes=Number(form.get("num_modes")||9),energyRange=Number(form.get("energy_range")||3),seed=Number(form.get("seed")||2026);
  if(!Number.isInteger(exhaustiveness)||exhaustiveness<1||exhaustiveness>64||!Number.isInteger(numModes)||numModes<1||numModes>20||!Number.isFinite(energyRange)||energyRange<1||energyRange>10||!Number.isInteger(seed)||seed<1)return NextResponse.json({error:"Vina parameters are outside supported limits."},{status:400});
  const chemistry=getChemistryServiceConfig(process.env);if(!chemistry)return NextResponse.json({error:"RDKit cheminformatics service is not configured. Check CHEMINFORMATICS_SERVICE_URL and CHEMINFORMATICS_SERVICE_TOKEN."},{status:503});const base=chemistry.url,token=chemistry.token;
@@ -102,8 +112,16 @@ export async function POST(request:Request){
  }
  const standard=await fetch(base+"/v1/ligands/batch-standardise",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({structures,existing:((existing.data||[]) as Array<{inchikey:string|null;canonical_smiles:string|null}>).map((x)=>({inchikey:x.inchikey||"",canonical_isomeric_smiles:x.canonical_smiles||""}))}),cache:"no-store",signal:AbortSignal.timeout(55000)});
  const result=await standard.json();if(!standard.ok)return NextResponse.json({error:result.detail||"RDKit validation failed."},{status:422});
- const batchId=randomUUID(),{error:batchError}=await db.from("screening_batches").insert({id:batchId,organisation_id:org,programme_id:programmeId||target.data.programme_id||null,target_id:targetId,label:file.name,input_format:format,input_filename:file.name,input_checksum_sha256:checksum,receptor_snapshot:{receptor_sha256:createHash("sha256").update(receptor).digest("hex"),receptor_pdbqt:receptor},parameters:{center:centre,size:box,exhaustiveness,num_modes:numModes,energy_range:energyRange,seed,...(libraryProvenance?{compound_library:libraryProvenance}:{})},status:"validating",total_ligands:structures.length,validated_ligands:result.valid_count,created_by:user.id});
- if(batchError)return NextResponse.json({error:"Could not create batch record: "+batchError.message},{status:500});
+ const batchId=randomUUID(),{error:batchError}=await db.from("screening_batches").insert({id:batchId,organisation_id:org,programme_id:programmeId||target.data.programme_id||null,target_id:targetId,label:file.name,input_format:format,input_filename:file.name,input_checksum_sha256:checksum,receptor_snapshot:{receptor_sha256:createHash("sha256").update(receptor).digest("hex"),receptor_pdbqt:receptor},parameters:{center:centre,size:box,exhaustiveness,num_modes:numModes,energy_range:energyRange,seed,...(automatedProgrammePreparation?{preparation_mode:"automated_programme",receptor_sha256:receptorSha256}:{}),...(libraryProvenance?{compound_library:libraryProvenance}:{})},status:"validating",total_ligands:structures.length,validated_ligands:result.valid_count,created_by:user.id});
+ if(batchError){
+  if(automatedProgrammePreparation&&batchError.code==="23505"){
+   const {data:concurrent}=await db.from("screening_batches").select("id,status,total_ligands,validated_ligands,completed_ligands,failed_ligands")
+    .eq("organisation_id",org).eq("programme_id",programmeId).eq("target_id",targetId).eq("input_checksum_sha256",checksum)
+    .eq("parameters->>preparation_mode","automated_programme").eq("parameters->>receptor_sha256",receptorSha256).maybeSingle();
+   if(concurrent)return NextResponse.json({ok:true,reused:true,batch_id:concurrent.id,submitted_count:concurrent.total_ligands,valid_count:concurrent.validated_ligands,invalid_count:concurrent.failed_ligands||0,duplicate_count:0,status:concurrent.status,message:"A concurrent request already created this identical batch. The existing record was reused."},{status:200});
+  }
+  return NextResponse.json({error:"Could not create batch record: "+batchError.message},{status:500});
+ }
  const byId=new Map((result.results||[]).map((x:any)=>[String(x.row_id),x])),items=structures.map((x:any,i:number)=>{const v:any=byId.get(String(x.row_id));return{id:randomUUID(),organisation_id:org,batch_id:batchId,compound_id:x.compound_id&&existingCompoundIds.has(String(x.compound_id))?String(x.compound_id):null,ordinal:i+1,ligand_label:x.name,submitted_smiles:x.smiles,canonical_smiles:v?.canonical_isomeric_smiles||null,inchikey:v?.inchikey||null,molecular_formula:v?.formula||null,molecular_weight:v?.descriptors?.molecular_weight_g_mol??null,clogp:v?.descriptors?.clogp_rdkit??null,tpsa:v?.descriptors?.tpsa_angstrom2??null,validation_status:v?.status==="valid"?"valid":v?.status==="duplicate"?"duplicate":"invalid",validation_message:x.parse_error||v?.error||v?.duplicate_scope||null,execution_status:"pending",raw_record:{...(v||{}),source_compound_id:x.compound_id||null,source_reference:x.source_reference||null,submitted_inchikey:x.inchi_key||null,...(libraryProvenance?{compound_library:{...libraryProvenance,compound_id:x.compound_id}}:{})}}});
  const {error:itemError}=await db.from("screening_batch_items").insert(items);if(itemError)return NextResponse.json({error:"Could not persist batch ligand validation results: "+itemError.message,batch_id:batchId},{status:500});
  await db.from("screening_batches").update({status:"review_required"}).eq("id",batchId).eq("organisation_id",org);
