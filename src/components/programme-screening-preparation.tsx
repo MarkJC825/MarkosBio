@@ -25,6 +25,17 @@ export function ProgrammeScreeningPreparation({ programmeId, targets, compounds,
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [batches, setBatches] = useState<Batch[]>([]);
+  const groupedBatches = useMemo(() => {
+    const groups = new Map<string, Batch[]>();
+    for (const batch of batches) {
+      const key = batch.target_id || batch.id;
+      groups.set(key, [...(groups.get(key) || []), batch]);
+    }
+    return [...groups.entries()].map(([targetId, records]) => ({
+      targetId,
+      records: [...records].sort((a,b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))),
+    }));
+  }, [batches]);
   const [loading, setLoading] = useState(false);
   const [excluded, setExcluded] = useState<Array<{name:string;reason:string}>>([]);
 
@@ -63,7 +74,8 @@ export function ProgrammeScreeningPreparation({ programmeId, targets, compounds,
       return { name: target.name, reason: !prepared?.storage_path ? "No persisted, integrity-checked receptor artifact is available. Run Find structures & prepare all targets." : coverage < 80 ? "Only " + coverage.toFixed(2) + "% of the registered full sequence is represented; domain-specific review is required before whole-target screening." : "The persisted receptor manifest or pocket coordinates are incomplete." };
     });
     setExcluded(skipped);
-    const created: Batch[] = [];
+    const saved: Batch[] = [];
+    let reusedCount = 0;
     const failures: string[] = [];
     try {
       for (const item of eligibleTargets) {
@@ -79,16 +91,17 @@ export function ProgrammeScreeningPreparation({ programmeId, targets, compounds,
         const response = await fetch("/api/screening/batch", { method: "POST", body: form });
         const payload = await readJson(response);
         if (!response.ok) { failures.push(target.name + ": " + (payload.error || "Batch validation failed.")); continue; }
-        created.push({ id: payload.batch_id, label: target.name + " · programme compound library", status: "review_required", total_ligands: payload.submitted_count, validated_ligands: payload.valid_count, completed_ligands: 0, failed_ligands: payload.invalid_count + payload.duplicate_count, target_id: target.id });
+        if (payload.reused) reusedCount += 1;
+        saved.push({ id: payload.batch_id, label: target.name + " · programme compound library", status: payload.status || "review_required", total_ligands: payload.submitted_count, validated_ligands: payload.valid_count, completed_ligands: 0, failed_ligands: payload.invalid_count + payload.duplicate_count, target_id: target.id });
       }
       await refresh();
       setBatches(current => {
         const ids = new Set(current.map(item => item.id));
-        return [...created.filter(item => !ids.has(item.id)), ...current];
+        return [...saved.filter(item => !ids.has(item.id)), ...current];
       });
-      if (created.length) setNotice("Created " + created.length + " persistent target-specific review batch(es). RDKit validated " + created.reduce((sum,item)=>sum+item.validated_ligands,0) + " compound records. No Vina jobs were queued and no docking was run.");
+      if (saved.length) setNotice((saved.length - reusedCount) + " new persistent target-specific review batch(es) created" + (reusedCount ? "; " + reusedCount + " identical existing batch(es) safely reused" : "") + ". RDKit validated " + saved.reduce((sum,item)=>sum+item.validated_ligands,0) + " compound records across these results. No Vina jobs were queued and no docking was run.");
       if (failures.length) setError(failures.join(" "));
-      if (!created.length && !failures.length) setError("No review batches were created.");
+      if (!saved.length && !failures.length) setError("No review batches were created or reused.");
     } catch (e) { setError(e instanceof Error ? e.message : "Programme screening preparation failed."); }
     finally { setBusy(false); }
   }
@@ -107,10 +120,16 @@ export function ProgrammeScreeningPreparation({ programmeId, targets, compounds,
     {notice && <p role="status" className="dock-prep-meta"><CheckCircle2 size={14} className="inline"/> {notice}</p>}
     {error && <p role="alert" className="dock-error"><ShieldAlert size={14} className="inline"/> {error}</p>}
     {excluded.length > 0 && <details className="dock-optional-notes"><summary>Targets held for scientific review ({excluded.length})</summary>{excluded.map(item=><p key={item.name}><b>{item.name}:</b> {item.reason}</p>)}</details>}
-    {batches.length > 0 && <div className="dock-automation-results">{batches.map(batch=><article className="dock-history-item" key={batch.id}>
-      <div className="dock-history-summary"><span><b>{batch.label}</b><small>{batch.validated_ligands}/{batch.total_ligands} validated · {batch.status} · {batch.completed_ligands} completed · {batch.failed_ligands} invalid/failed</small></span><span className="dock-history-score">{batch.status.replaceAll("_"," ")}</span></div>
-      <p className="dock-muted">Saved batch ID: <code>{batch.id}</code></p>
-    </article>)}</div>}
+    {groupedBatches.length > 0 && <div className="dock-automation-results">{groupedBatches.map(group => {
+      const latest = group.records[0];
+      const targetName = targets.find(target => target.id === group.targetId)?.name || latest.label;
+      const older = group.records.slice(1);
+      return <article className="dock-history-item" key={group.targetId}>
+        <div className="dock-history-summary"><span><b>{targetName} · programme compound library</b><small>{latest.validated_ligands}/{latest.total_ligands} validated · {latest.status} · {latest.completed_ligands} completed · {latest.failed_ligands} invalid/failed</small></span><span className="dock-history-score">{latest.status.replaceAll("_"," ")}</span></div>
+        <p className="dock-muted">Current batch ID: <code>{latest.id}</code></p>
+        {older.length > 0 && <details className="dock-optional-notes"><summary>{older.length} earlier batch attempt(s) retained in history</summary>{older.map(batch => <p key={batch.id}><code>{batch.id}</code> · {batch.status} · {batch.validated_ligands}/{batch.total_ligands} validated{batch.created_at ? " · " + new Date(batch.created_at).toLocaleString() : ""}</p>)}</details>}
+      </article>;
+    })}</div>}
     <p className="dock-muted">Whole-target automation requires at least 80% of the registered protein sequence to be represented. Lower-coverage structures remain available for a separately defined domain investigation, not silently treated as full-target receptors. A sequence match, chemical similarity or Vina score does not establish disease-specific activity or binding. Every batch remains in review-required status until a researcher explicitly approves ligand preparation and execution.</p>
   </section>;
 }
