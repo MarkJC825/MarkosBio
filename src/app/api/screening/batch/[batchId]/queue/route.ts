@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 const PREPARATION_CONCURRENCY = 4;
 
-export async function POST(_request: Request, {params}: {params: Promise<{batchId: string}>}) {
+export async function POST(request: Request, {params}: {params: Promise<{batchId: string}>}) {
   const {batchId} = await params;
   const db = (await createClient()) as any;
   const {data: {user}, error: authError} = await db.auth.getUser();
@@ -26,6 +26,12 @@ export async function POST(_request: Request, {params}: {params: Promise<{batchI
     .eq("id", batchId).eq("organisation_id", organisationId).maybeSingle();
   if (batchError || !batch) return NextResponse.json({error: "Batch not found."}, {status: 404});
   if (batch.status !== "review_required") return NextResponse.json({error: "Batch must be validated and reviewed before queueing."}, {status: 409});
+  let approval: { approve_execution?: unknown };
+  try { approval = await request.json(); }
+  catch { return NextResponse.json({error: "Explicit researcher approval is required before ligand preparation and Vina queue submission."}, {status: 400}); }
+  if (approval?.approve_execution !== true) {
+    return NextResponse.json({error: "Explicit researcher approval is required before ligand preparation and Vina queue submission."}, {status: 400});
+  }
 
   const {data: items, error: itemsError} = await db.from("screening_batch_items").select("*")
     .eq("batch_id", batchId).eq("organisation_id", organisationId)
@@ -37,6 +43,20 @@ export async function POST(_request: Request, {params}: {params: Promise<{batchI
   if (!chemistry) return NextResponse.json({error: "Cheminformatics service is not configured. Check CHEMINFORMATICS_SERVICE_URL and CHEMINFORMATICS_SERVICE_TOKEN."}, {status: 503});
   const chemistryUrl = chemistry.url;
   const chemistryToken = chemistry.token;
+  const approvedAt = new Date().toISOString();
+  const approvedParameters = {
+    ...parameters,
+    researcher_approval: {
+      approved_by: user.id,
+      approved_at: approvedAt,
+      action: "prepare_ligands_and_queue_vina"
+    }
+  };
+  const {error: approvalError} = await db.from("screening_batches")
+    .update({parameters: approvedParameters})
+    .eq("id", batchId).eq("organisation_id", organisationId);
+  if (approvalError) return NextResponse.json({error: "Could not persist researcher approval before queueing. No jobs were submitted."}, {status: 500});
+
   const receptor = batch.receptor_snapshot?.receptor_pdbqt;
   const parameters = batch.parameters || {};
   if (typeof receptor !== "string" || !receptor.trim()) return NextResponse.json({error: "Prepared receptor PDBQT is missing."}, {status: 422});
