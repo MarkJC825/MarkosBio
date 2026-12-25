@@ -22,6 +22,8 @@ async function readJson(response: Response) {
 
 export function ProgrammeScreeningPreparation({ programmeId, targets, compounds, preparedTargets }: Props) {
   const [busy, setBusy] = useState(false);
+  const [queueingBatchId, setQueueingBatchId] = useState("");
+  const [batchActionMessages, setBatchActionMessages] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [batches, setBatches] = useState<Batch[]>([]);
@@ -62,6 +64,36 @@ export function ProgrammeScreeningPreparation({ programmeId, targets, compounds,
   }
 
   useEffect(() => { void refresh(); }, [programmeId]);
+
+  async function approveAndQueue(batch: Batch, targetName: string) {
+    if (batch.status !== "review_required") return;
+    const validCount = Number(batch.validated_ligands || 0);
+    if (!validCount) { setBatchActionMessages(current => ({ ...current, [batch.id]: "No RDKit-validated compounds are available to prepare." })); return; }
+    const approved = window.confirm(
+      "Approve ligand preparation and queue AutoDock Vina jobs for " + targetName + "?\\n\\n" +
+      validCount + " validated compounds will be prepared with RDKit/Meeko and submitted to the durable Vina worker queue. This is an execution step, not just validation. Review the target structure, pocket and compound identities before approving."
+    );
+    if (!approved) return;
+    setQueueingBatchId(batch.id);
+    setBatchActionMessages(current => ({ ...current, [batch.id]: "Preparing ligands and submitting approved jobs…" }));
+    try {
+      const response = await fetch("/api/screening/batch/" + encodeURIComponent(batch.id) + "/queue", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ approve_execution: true })
+      });
+      const payload = await readJson(response);
+      if (!response.ok && response.status !== 202) throw new Error(payload.error || "Could not prepare and queue this batch.");
+      const message = (payload.queued_count || 0) + " Vina job(s) queued; " + (payload.failed_count || 0) + " ligand preparation(s) failed." +
+        (Array.isArray(payload.failures) && payload.failures.length ? " First issue: " + payload.failures[0] : "");
+      setBatchActionMessages(current => ({ ...current, [batch.id]: message }));
+      await refresh();
+    } catch (e) {
+      setBatchActionMessages(current => ({ ...current, [batch.id]: e instanceof Error ? e.message : "Could not queue the approved batch." }));
+    } finally {
+      setQueueingBatchId("");
+    }
+  }
 
   async function createReviewBatches() {
     if (!programmeId) { setError("Select an active research programme first."); return; }
@@ -126,6 +158,13 @@ export function ProgrammeScreeningPreparation({ programmeId, targets, compounds,
       const older = group.records.slice(1);
       return <article className="dock-history-item" key={group.targetId}>
         <div className="dock-history-summary"><span><b>{targetName} · programme compound library</b><small>{latest.validated_ligands}/{latest.total_ligands} validated · {latest.status} · {latest.completed_ligands} completed · {latest.failed_ligands} invalid/failed</small></span><span className="dock-history-score">{latest.status.replaceAll("_"," ")}</span></div>
+        {latest.status === "review_required" && <div className="dock-actions">
+          <span className="dock-muted">RDKit validation is complete. No ligand preparation or docking has run yet. Review the target and pocket above before approving this target's batch.</span>
+          <button type="button" disabled={Boolean(queueingBatchId) || Number(latest.validated_ligands) < 1} onClick={() => void approveAndQueue(latest, targetName)}>
+            {queueingBatchId === latest.id ? "Preparing ligands…" : "Approve & prepare ligands / queue Vina"}
+          </button>
+        </div>}
+        {batchActionMessages[latest.id] && <p role="status" className="dock-prep-meta">{batchActionMessages[latest.id]}</p>}
         <p className="dock-muted">Current batch ID: <code>{latest.id}</code></p>
         {older.length > 0 && <details className="dock-optional-notes"><summary>{older.length} earlier batch attempt(s) retained in history</summary>{older.map(batch => <p key={batch.id}><code>{batch.id}</code> · {batch.status} · {batch.validated_ligands}/{batch.total_ligands} validated{batch.created_at ? " · " + new Date(batch.created_at).toLocaleString() : ""}</p>)}</details>}
       </article>;
