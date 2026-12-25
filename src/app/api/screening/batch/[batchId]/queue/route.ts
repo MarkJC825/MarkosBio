@@ -43,6 +43,9 @@ export async function POST(request: Request, {params}: {params: Promise<{batchId
   if (!chemistry) return NextResponse.json({error: "Cheminformatics service is not configured. Check CHEMINFORMATICS_SERVICE_URL and CHEMINFORMATICS_SERVICE_TOKEN."}, {status: 503});
   const chemistryUrl = chemistry.url;
   const chemistryToken = chemistry.token;
+  const receptor = batch.receptor_snapshot?.receptor_pdbqt;
+  const parameters = batch.parameters || {};
+  if (typeof receptor !== "string" || !receptor.trim()) return NextResponse.json({error: "Prepared receptor PDBQT is missing."}, {status: 422});
   const approvedAt = new Date().toISOString();
   const approvedParameters = {
     ...parameters,
@@ -56,10 +59,6 @@ export async function POST(request: Request, {params}: {params: Promise<{batchId
     .update({parameters: approvedParameters})
     .eq("id", batchId).eq("organisation_id", organisationId);
   if (approvalError) return NextResponse.json({error: "Could not persist researcher approval before queueing. No jobs were submitted."}, {status: 500});
-
-  const receptor = batch.receptor_snapshot?.receptor_pdbqt;
-  const parameters = batch.parameters || {};
-  if (typeof receptor !== "string" || !receptor.trim()) return NextResponse.json({error: "Prepared receptor PDBQT is missing."}, {status: 422});
 
   let queued = 0;
   const failures: string[] = [];
