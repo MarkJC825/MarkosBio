@@ -87,7 +87,7 @@ export async function POST(request: Request, {params}: {params: Promise<{batchId
   }
 
   const submittedAt = new Date().toISOString();
-  const retryAttempt = batch.status === "failed" ? randomUUID() : "initial";
+  const retryAttempt = randomUUID();
   const jobs = items.map((item: any) => ({
     organisation_id: organisationId,
     programme_id: batch.programme_id,
