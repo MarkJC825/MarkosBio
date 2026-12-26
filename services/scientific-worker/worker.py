@@ -267,6 +267,10 @@ def execute(job):
         pdbqt = docking.get("pdbqt")
         prepared_ligand_pdbqt = pdbqt
         if pdbqt:
+            pdbqt_lines = pdbqt.splitlines()
+            atom_lines = [line for line in pdbqt_lines if line.startswith(("ATOM  ", "HETATM"))]
+            if not atom_lines or "ROOT" not in pdbqt_lines or "ENDROOT" not in pdbqt_lines or not any(line.startswith("TORSDOF ") for line in pdbqt_lines):
+                raise RuntimeError("Meeko returned an incomplete PDBQT: expected atom records, ROOT/ENDROOT and TORSDOF.")
             files.append(store(job, "ligand-prepared.pdbqt", pdbqt.encode(), "chemical/x-pdbqt",
                 "ligand_pdbqt", "Meeko-prepared ligand PDBQT", {
                     "engine": "Meeko", "input": result.get("input"),
