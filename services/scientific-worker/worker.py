@@ -133,6 +133,7 @@ def enqueue_vina_after_ligand_preparation(job, ligand_pdbqt, preparation_metadat
              + urllib.parse.quote(idempotency_key) + "&select=id&limit=1")
     existing = json.loads(request(BASE + "/rest/v1/scientific_engine_jobs" + query,
                                   headers=headers(), timeout=30))
+    created_new = False
     if existing:
         vina_job_id = existing[0]["id"]
     else:
@@ -190,6 +191,7 @@ def enqueue_vina_after_ligand_preparation(job, ligand_pdbqt, preparation_metadat
             vina_job_id = existing[0]["id"]
         else:
             vina_job_id = created[0]["id"]
+            created_new = True
 
     patch = {
         "scientific_engine_job_id": vina_job_id,
@@ -197,11 +199,20 @@ def enqueue_vina_after_ligand_preparation(job, ligand_pdbqt, preparation_metadat
         "worker_error": None,
         "completed_at": None,
     }
-    request(BASE + "/rest/v1/screening_batch_items?id=eq."
-            + urllib.parse.quote(str(item_id))
-            + "&organisation_id=eq." + urllib.parse.quote(str(organisation_id)),
-            "PATCH", patch,
-            headers({"Content-Type": "application/json", "Prefer": "return=minimal"}), 30)
+    try:
+        request(BASE + "/rest/v1/screening_batch_items?id=eq."
+                + urllib.parse.quote(str(item_id))
+                + "&organisation_id=eq." + urllib.parse.quote(str(organisation_id)),
+                "PATCH", patch,
+                headers({"Content-Type": "application/json", "Prefer": "return=minimal"}), 30)
+    except Exception:
+        if created_new:
+            request(BASE + "/rest/v1/scientific_engine_jobs?id=eq."
+                    + urllib.parse.quote(str(vina_job_id))
+                    + "&organisation_id=eq." + urllib.parse.quote(str(organisation_id)),
+                    "PATCH", {"status": "cancelled"},
+                    headers({"Content-Type": "application/json", "Prefer": "return=minimal"}), 30)
+        raise
     return vina_job_id
 
 
