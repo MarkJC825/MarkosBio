@@ -112,7 +112,7 @@ export async function POST(request:Request){
  }
  const standard=await fetch(base+"/v1/ligands/batch-standardise",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({structures,existing:((existing.data||[]) as Array<{inchikey:string|null;canonical_smiles:string|null}>).map((x)=>({inchikey:x.inchikey||"",canonical_isomeric_smiles:x.canonical_smiles||""}))}),cache:"no-store",signal:AbortSignal.timeout(55000)});
  const result=await standard.json();if(!standard.ok)return NextResponse.json({error:result.detail||"RDKit validation failed."},{status:422});
- const batchId=randomUUID(),{error:batchError}=await db.from("screening_batches").insert({id:batchId,organisation_id:org,programme_id:programmeId||target.data.programme_id||null,target_id:targetId,label:file.name,input_format:format,input_filename:file.name,input_checksum_sha256:checksum,receptor_snapshot:{receptor_sha256:createHash("sha256").update(receptor).digest("hex"),receptor_pdbqt:receptor},parameters:{center:centre,size:box,exhaustiveness,num_modes:numModes,energy_range:energyRange,seed,...(automatedProgrammePreparation?{preparation_mode:"automated_programme",receptor_sha256:receptorSha256}:{}),...(libraryProvenance?{compound_library:libraryProvenance}:{})},status:"validating",total_ligands:structures.length,validated_ligands:acceptedCount,failed_ligands:invalidCount+duplicateCount,created_by:user.id});
+ const batchId=randomUUID();
  if(batchError){
   if(automatedProgrammePreparation&&batchError.code==="23505"){
    const {data:concurrent}=await db.from("screening_batches").select("id,status,total_ligands,validated_ligands,completed_ligands,failed_ligands")
@@ -161,6 +161,17 @@ export async function POST(request:Request){
  const acceptedCount=items.filter((item:any)=>item.validation_status==="valid").length;
  const invalidCount=items.filter((item:any)=>item.validation_status==="invalid").length;
  const duplicateCount=items.filter((item:any)=>item.validation_status==="duplicate").length;
+ const {error:batchError}=await db.from("screening_batches").insert({
+  id:batchId,organisation_id:org,programme_id:programmeId||target.data.programme_id||null,
+  target_id:targetId,label:file.name,input_format:format,input_filename:file.name,
+  input_checksum_sha256:checksum,
+  receptor_snapshot:{receptor_sha256:createHash("sha256").update(receptor,"utf8").digest("hex"),receptor_pdbqt:receptor},
+  parameters:{center:centre,size:box,exhaustiveness,numModes,energy_range:energyRange,seed,
+   ...(automatedProgrammePreparation?{preparation_mode:"automated_programme",receptor_sha256:receptorSha256}:{}),
+   ...(libraryProvenance?{compound_library:libraryProvenance}:{})},
+  status:"validating",total_ligands:structures.length,validated_ligands:acceptedCount,
+  failed_ligands:invalidCount+duplicateCount,created_by:user.id
+ });
  const {error:itemError}=await db.from("screening_batch_items").insert(items);if(itemError)return NextResponse.json({error:"Could not persist batch ligand validation results: "+itemError.message,batch_id:batchId},{status:500});
  await db.from("screening_batches").update({status:"review_required"}).eq("id",batchId).eq("organisation_id",org);
  return NextResponse.json({ok:true,batch_id:batchId,submitted_count:structures.length,valid_count:acceptedCount,invalid_count:invalidCount,duplicate_count:duplicateCount,items:items.map(({id,ordinal,ligand_label,validation_status,validation_message})=>({id,ordinal,ligand_label,validation_status,validation_message})),message:"RDKit validation completed. Review the validated list and submit eligible ligands for sequential Vina execution."},{status:201});
