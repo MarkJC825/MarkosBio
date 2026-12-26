@@ -85,6 +85,67 @@ class ScientificWorkerExecutionTests(unittest.TestCase):
         self.assertTrue(completed[0][2]["docking_preparation"]["pdbqt_generated"])
 
 
+
+    def test_prepared_ligand_creates_one_idempotent_vina_job_and_links_batch_item(self):
+        self.job["engine_key"] = "ligand_preparation"
+        self.job["input_snapshot"] = {
+            "screening_batch_id": "00000000-0000-4000-8000-000000000006",
+            "screening_batch_item_id": "00000000-0000-4000-8000-000000000007",
+            "compound_id": "00000000-0000-4000-8000-000000000008",
+            "receptor_pdbqt": "ATOM receptor coordinates",
+            "receptor_sha256": __import__("hashlib").sha256(b"ATOM receptor coordinates").hexdigest(),
+            "center": [1.0, 2.0, 3.0],
+            "size": [20.0, 20.0, 20.0],
+        }
+        self.job["parameters"] = {"exhaustiveness": 12, "num_modes": 5, "energy_range": 3, "seed": 2026}
+        calls = []
+        def fake_request(url, method="GET", body=None, headers=None, timeout=90):
+            calls.append({"url": url, "method": method, "body": body, "headers": headers or {}})
+            if method == "GET":
+                return b"[]"
+            if method == "POST":
+                return json.dumps([{"id": "00000000-0000-4000-8000-000000000009"}]).encode()
+            return b""
+        with patch.object(worker, "request", side_effect=fake_request):
+            job_id = worker.enqueue_vina_after_ligand_preparation(
+                self.job,
+                "ROOT\\nATOM ligand\\nENDROOT\\nTORSDOF 0\\n",
+                {"engine": "Meeko", "rdkit_version": "test", "ligand_pdbqt_sha256": "b" * 64},
+            )
+        self.assertEqual(job_id, "00000000-0000-4000-8000-000000000009")
+        insert = next(call for call in calls if call["method"] == "POST")
+        row = insert["body"]
+        self.assertEqual(row["engine_key"], "autodock_vina")
+        self.assertEqual(row["status"], "queued")
+        self.assertEqual(row["input_snapshot"]["screening_batch_item_id"], self.job["input_snapshot"]["screening_batch_item_id"])
+        self.assertEqual(row["input_snapshot"]["ligand_pdbqt"], "ROOT\\nATOM ligand\\nENDROOT\\nTORSDOF 0\\n")
+        self.assertIn("autodock-vina", row["idempotency_key"])
+        patch_call = next(call for call in calls if call["method"] == "PATCH")
+        self.assertEqual(patch_call["body"]["scientific_engine_job_id"], job_id)
+        self.assertEqual(patch_call["body"]["execution_status"], "queued")
+
+    def test_prepared_ligand_reuses_existing_vina_job_on_worker_retry(self):
+        self.job["input_snapshot"] = {
+            "screening_batch_id": "batch-1",
+            "screening_batch_item_id": "item-1",
+            "receptor_pdbqt": "ATOM receptor",
+            "receptor_sha256": __import__("hashlib").sha256(b"ATOM receptor").hexdigest(),
+            "center": [1, 2, 3],
+            "size": [20, 20, 20],
+        }
+        calls = []
+        def fake_request(url, method="GET", body=None, headers=None, timeout=90):
+            calls.append(method)
+            if method == "GET":
+                return b'[{"id":"existing-vina-job"}]'
+            return b""
+        with patch.object(worker, "request", side_effect=fake_request):
+            job_id = worker.enqueue_vina_after_ligand_preparation(
+                self.job, "ROOT\\nATOM\\nTORSDOF 0\\n", {"engine": "Meeko"}
+            )
+        self.assertEqual(job_id, "existing-vina-job")
+        self.assertNotIn("POST", calls)
+
     def test_artifact_storage_is_idempotent_and_scoped_to_worker_attempt(self):
         self.job["attempt_count"] = 2
         calls = []
