@@ -76,10 +76,15 @@ export async function POST(request: Request, {params}: {params: Promise<{batchId
       action: "prepare_ligands_and_queue_vina"
     }
   };
-  const {error: approvalError} = await db.from("screening_batches")
-    .update({parameters: approvedParameters})
-    .eq("id", batchId).eq("organisation_id", organisationId);
-  if (approvalError) return NextResponse.json({error: "Could not persist researcher approval. No jobs were submitted."}, {status: 500});
+  // Claim the batch with a compare-and-set transition so two browser tabs
+  // cannot enqueue duplicate preparation jobs for the same approval.
+  const {data: claimedBatch, error: approvalError} = await db.from("screening_batches")
+    .update({parameters: approvedParameters, status: "running", started_at: approvedAt})
+    .eq("id", batchId).eq("organisation_id", organisationId).eq("status", batch.status)
+    .select("id").maybeSingle();
+  if (approvalError || !claimedBatch) {
+    return NextResponse.json({error: "This batch was already approved or changed by another request. Refresh the page before retrying."}, {status: 409});
+  }
 
   const submittedAt = new Date().toISOString();
   const retryAttempt = batch.status === "failed" ? randomUUID() : "initial";
@@ -116,6 +121,8 @@ export async function POST(request: Request, {params}: {params: Promise<{batchId
   }));
   const {data: createdJobs, error: jobsError} = await db.from("scientific_engine_jobs").insert(jobs).select("id");
   if (jobsError || !createdJobs || createdJobs.length !== items.length) {
+    await db.from("screening_batches").update({status: batch.status, started_at: null})
+      .eq("id", batchId).eq("organisation_id", organisationId).eq("status", "running");
     return NextResponse.json({
       error: "Could not create the durable ligand-preparation jobs. No docking was started.",
       detail: jobsError?.message || "The database did not confirm every preparation job."
@@ -129,21 +136,9 @@ export async function POST(request: Request, {params}: {params: Promise<{batchId
   if (linkError) {
     await db.from("scientific_engine_jobs").update({status: "cancelled"})
       .eq("organisation_id", organisationId).in("id", createdJobs.map((job: any) => job.id));
+    await db.from("screening_batches").update({status: batch.status, started_at: null})
+      .eq("id", batchId).eq("organisation_id", organisationId).eq("status", "running");
     return NextResponse.json({error: "Preparation jobs were created but could not be linked to the batch items. They were cancelled; no Vina jobs were submitted."}, {status: 500});
-  }
-
-  const {error: batchUpdateError} = await db.from("screening_batches").update({
-    status: "running",
-    started_at: submittedAt,
-    validated_ligands: items.length,
-    failed_ligands: 0
-  }).eq("id", batchId).eq("organisation_id", organisationId);
-  if (batchUpdateError) {
-    await db.from("scientific_engine_jobs").update({status: "cancelled"})
-      .eq("organisation_id", organisationId).in("id", createdJobs.map((job: any) => job.id));
-    await db.from("screening_batch_items").update({execution_status: "pending"})
-      .eq("batch_id", batchId).eq("organisation_id", organisationId).in("id", itemIds);
-    return NextResponse.json({error: "Could not mark the approved batch as running. Preparation jobs were cancelled."}, {status: 500});
   }
 
   return NextResponse.json({
