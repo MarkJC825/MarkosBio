@@ -1,4 +1,5 @@
 import {NextResponse} from "next/server";
+import {randomUUID} from "node:crypto";
 import {createClient} from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -28,7 +29,7 @@ export async function POST(request: Request, {params}: {params: Promise<{batchId
   const {data: batch, error: batchError} = await db.from("screening_batches").select("*")
     .eq("id", batchId).eq("organisation_id", organisationId).maybeSingle();
   if (batchError || !batch) return NextResponse.json({error: "Batch not found."}, {status: 404});
-  if (batch.status !== "review_required") return NextResponse.json({error: "Batch must be validated and reviewed before queueing."}, {status: 409});
+  if (!["review_required","failed"].includes(batch.status)) return NextResponse.json({error: "Batch must be validated and reviewed before queueing or retrying failed ligand preparation."}, {status: 409});
 
   let approval: { approve_execution?: unknown };
   try { approval = await request.json(); }
@@ -37,9 +38,17 @@ export async function POST(request: Request, {params}: {params: Promise<{batchId
     return NextResponse.json({error: "Explicit researcher approval is required before ligand preparation and Vina queue submission."}, {status: 400});
   }
 
-  const {data: items, error: itemsError} = await db.from("screening_batch_items").select("*")
+  let itemQuery = db.from("screening_batch_items").select("*")
     .eq("batch_id", batchId).eq("organisation_id", organisationId)
-    .eq("validation_status", "valid").eq("execution_status", "pending").order("ordinal");
+    .eq("validation_status", "valid");
+  // Recovery is limited to failed/pending records that have no linked Vina
+  // job. Completed or already-submitted compounds are never duplicated.
+  if (batch.status === "failed") {
+    itemQuery = itemQuery.in("execution_status", ["pending","failed"]).is("scientific_engine_job_id", null);
+  } else {
+    itemQuery = itemQuery.eq("execution_status", "pending");
+  }
+  const {data: items, error: itemsError} = await itemQuery.order("ordinal");
   if (itemsError) return NextResponse.json({error: "Could not load validated ligands."}, {status: 500});
   if (!items?.length) return NextResponse.json({error: "No validated ligands remain."}, {status: 422});
 
@@ -73,13 +82,14 @@ export async function POST(request: Request, {params}: {params: Promise<{batchId
   if (approvalError) return NextResponse.json({error: "Could not persist researcher approval. No jobs were submitted."}, {status: 500});
 
   const submittedAt = new Date().toISOString();
+  const retryAttempt = batch.status === "failed" ? randomUUID() : "initial";
   const jobs = items.map((item: any) => ({
     organisation_id: organisationId,
     programme_id: batch.programme_id,
     engine_key: "ligand_preparation",
     status: "queued",
     priority: 100,
-    idempotency_key: "screening-batch:" + batchId + ":item:" + item.id + ":ligand-preparation",
+    idempotency_key: "screening-batch:" + batchId + ":item:" + item.id + ":ligand-preparation:" + retryAttempt,
     input_snapshot: {
       smiles: item.canonical_smiles,
       generate_3d: true,
