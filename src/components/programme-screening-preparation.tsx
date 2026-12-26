@@ -65,13 +65,21 @@ export function ProgrammeScreeningPreparation({ programmeId, targets, compounds,
 
   useEffect(() => { void refresh(); }, [programmeId]);
 
+  // Long-running ligand preparation and Vina execution happen in the durable
+  // worker queue, so refresh progress while any saved batch is still running.
+  useEffect(() => {
+    if (!batches.some(batch => batch.status === "running")) return;
+    const timer = window.setInterval(() => { void refresh(); }, 8000);
+    return () => window.clearInterval(timer);
+  }, [batches, programmeId]);
+
   async function approveAndQueue(batch: Batch, targetName: string) {
     if (batch.status !== "review_required") return;
     const validCount = Number(batch.validated_ligands || 0);
     if (!validCount) { setBatchActionMessages(current => ({ ...current, [batch.id]: "No RDKit-validated compounds are available to prepare." })); return; }
     const approved = window.confirm(
-      "Approve ligand preparation and queue AutoDock Vina jobs for " + targetName + "?\\n\\n" +
-      validCount + " validated compounds will be prepared with RDKit/Meeko and submitted to the durable Vina worker queue. This is an execution step, not just validation. Review the target structure, pocket and compound identities before approving."
+      "Approve ligand preparation and AutoDock Vina screening for " + targetName + "?\\n\\n" +
+      validCount + " validated compounds will be submitted as durable background jobs. The worker will prepare each ligand with RDKit/Meeko and create its Vina job only after a valid PDBQT is produced. This is an execution step, not just validation. Review the target structure, pocket and compound identities before approving."
     );
     if (!approved) return;
     setQueueingBatchId(batch.id);
@@ -84,8 +92,7 @@ export function ProgrammeScreeningPreparation({ programmeId, targets, compounds,
       });
       const payload = await readJson(response);
       if (!response.ok && response.status !== 202) throw new Error(payload.error || "Could not prepare and queue this batch.");
-      const message = (payload.queued_count || 0) + " Vina job(s) queued; " + (payload.failed_count || 0) + " ligand preparation(s) failed." +
-        (Array.isArray(payload.failures) && payload.failures.length ? " First issue: " + payload.failures[0] : "");
+      const message = (payload.preparation_jobs_queued || 0) + " durable ligand-preparation job(s) queued. Vina jobs will be created only after RDKit/Meeko preparation succeeds.";
       setBatchActionMessages(current => ({ ...current, [batch.id]: message }));
       await refresh();
     } catch (e) {
@@ -158,6 +165,7 @@ export function ProgrammeScreeningPreparation({ programmeId, targets, compounds,
       const older = group.records.slice(1);
       return <article className="dock-history-item" key={group.targetId}>
         <div className="dock-history-summary"><span><b>{targetName} · programme compound library</b><small>{latest.validated_ligands}/{latest.total_ligands} validated · {latest.status} · {latest.completed_ligands} completed · {latest.failed_ligands} invalid/failed</small></span><span className="dock-history-score">{latest.status.replaceAll("_"," ")}</span></div>
+        {latest.status === "running" && <p className="dock-prep-meta" role="status">Ligand preparation and/or AutoDock Vina execution is running in the background. This page refreshes progress automatically.</p>}
         {latest.status === "review_required" && <div className="dock-actions">
           <span className="dock-muted">RDKit validation is complete. No ligand preparation or docking has run yet. Review the target and pocket above before approving this target's batch.</span>
           <button type="button" disabled={Boolean(queueingBatchId) || Number(latest.validated_ligands) < 1} onClick={() => void approveAndQueue(latest, targetName)}>
