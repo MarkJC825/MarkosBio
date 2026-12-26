@@ -157,12 +157,12 @@ export async function POST(request:Request){
   target_id:targetId,label:file.name,input_format:format,input_filename:file.name,
   input_checksum_sha256:checksum,
   receptor_snapshot:{receptor_sha256:createHash("sha256").update(receptor,"utf8").digest("hex"),receptor_pdbqt:receptor},
-  parameters:{center:centre,size:box,exhaustiveness,numModes,energy_range:energyRange,seed,
+  parameters:{center:centre,size:box,exhaustiveness,num_modes:numModes,energy_range:energyRange,seed,
    ...(automatedProgrammePreparation?{preparation_mode:"automated_programme",receptor_sha256:receptorSha256}:{}),
    ...(libraryProvenance?{compound_library:libraryProvenance}:{})},
   status:"validating",total_ligands:structures.length,validated_ligands:acceptedCount,
   failed_ligands:invalidCount+duplicateCount,created_by:user.id
- })
+ });
  if(batchError){
   if(automatedProgrammePreparation&&batchError.code==="23505"){
    const {data:concurrent}=await db.from("screening_batches").select("id,status,total_ligands,validated_ligands,completed_ligands,failed_ligands")
