@@ -103,11 +103,114 @@ def finish(job, outcome, metadata, files, warnings, reason=None):
     if ok is not True:
         raise RuntimeError("Job completion rejected because lease is no longer valid.")
 
+def enqueue_vina_after_ligand_preparation(job, ligand_pdbqt, preparation_metadata):
+    """Create the durable Vina job only after Meeko has produced a valid PDBQT."""
+    snap = job.get("input_snapshot") or {}
+    batch_id = snap.get("screening_batch_id")
+    item_id = snap.get("screening_batch_item_id")
+    if not batch_id or not item_id:
+        return None
+    receptor = snap.get("receptor_pdbqt")
+    centre = snap.get("center")
+    size = snap.get("size")
+    if not isinstance(receptor, str) or not receptor.strip():
+        raise ValueError("Prepared receptor PDBQT is missing from the approved batch snapshot.")
+    expected_receptor_hash = str(snap.get("receptor_sha256") or "")
+    actual_receptor_hash = hashlib.sha256(receptor.encode("utf-8")).hexdigest()
+    if expected_receptor_hash != actual_receptor_hash:
+        raise ValueError("Saved receptor PDBQT failed its SHA-256 integrity check.")
+    if not isinstance(ligand_pdbqt, str) or not ligand_pdbqt.strip():
+        raise ValueError("Meeko did not produce a ligand PDBQT.")
+    if not isinstance(centre, list) or len(centre) != 3 or not all(isinstance(v, (int, float)) for v in centre):
+        raise ValueError("Approved docking centre is invalid.")
+    if not isinstance(size, list) or len(size) != 3 or not all(isinstance(v, (int, float)) and 0 < v <= 40 for v in size):
+        raise ValueError("Approved docking box dimensions are invalid.")
+
+    organisation_id = job["organisation_id"]
+    idempotency_key = "screening-batch:" + str(batch_id) + ":item:" + str(item_id) + ":autodock-vina"
+    query = ("?organisation_id=eq." + urllib.parse.quote(str(organisation_id))
+             + "&engine_key=eq.autodock_vina&idempotency_key=eq."
+             + urllib.parse.quote(idempotency_key) + "&select=id&limit=1")
+    existing = json.loads(request(BASE + "/rest/v1/scientific_engine_jobs" + query,
+                                  headers=headers(), timeout=30))
+    if existing:
+        vina_job_id = existing[0]["id"]
+    else:
+        params = job.get("parameters") or {}
+        row = {
+            "organisation_id": organisation_id,
+            "programme_id": job.get("programme_id"),
+            "project_id": job.get("project_id"),
+            "workflow_step_id": job.get("workflow_step_id"),
+            "engine_key": "autodock_vina",
+            "status": "queued",
+            "priority": 100,
+            "idempotency_key": idempotency_key,
+            "input_snapshot": {
+                "receptor_pdbqt": receptor,
+                "ligand_pdbqt": ligand_pdbqt,
+                "center": centre,
+                "size": size,
+                "screening_batch_id": batch_id,
+                "screening_batch_item_id": item_id,
+                "compound_id": snap.get("compound_id"),
+                "ligand_preparation": preparation_metadata,
+            },
+            "parameters": {
+                "center": centre,
+                "size": size,
+                "exhaustiveness": params.get("exhaustiveness", 8),
+                "num_modes": params.get("num_modes", 9),
+                "energy_range": params.get("energy_range", 3),
+                "seed": params.get("seed", 2026),
+                "ligand_preparation": {
+                    "engine": preparation_metadata.get("engine"),
+                    "rdkit_version": preparation_metadata.get("rdkit_version"),
+                    "force_field": preparation_metadata.get("force_field"),
+                    "random_seed": preparation_metadata.get("random_seed"),
+                    "ligand_pdbqt_sha256": preparation_metadata.get("ligand_pdbqt_sha256"),
+                },
+            },
+            "created_by": job.get("created_by"),
+            "submitted_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        }
+        created = json.loads(request(
+            BASE + "/rest/v1/scientific_engine_jobs",
+            "POST", row,
+            headers({"Content-Type": "application/json", "Prefer": "return=representation"}),
+            30,
+        ))
+        if not created:
+            # A retry may race with a worker attempt that already inserted the
+            # idempotent Vina job. Read it back rather than creating a duplicate.
+            existing = json.loads(request(BASE + "/rest/v1/scientific_engine_jobs" + query,
+                                          headers=headers(), timeout=30))
+            if not existing:
+                raise RuntimeError("Could not create or recover the durable AutoDock Vina job.")
+            vina_job_id = existing[0]["id"]
+        else:
+            vina_job_id = created[0]["id"]
+
+    patch = {
+        "scientific_engine_job_id": vina_job_id,
+        "execution_status": "queued",
+        "worker_error": None,
+        "completed_at": None,
+    }
+    request(BASE + "/rest/v1/screening_batch_items?id=eq."
+            + urllib.parse.quote(str(item_id))
+            + "&organisation_id=eq." + urllib.parse.quote(str(organisation_id)),
+            "PATCH", patch,
+            headers({"Content-Type": "application/json", "Prefer": "return=minimal"}), 30)
+    return vina_job_id
+
+
 def execute(job):
     engine = job["engine_key"]
     snap = job.get("input_snapshot") or {}
     params = job.get("parameters") or {}
     files, warnings = [], []
+    prepared_ligand_pdbqt = None
     heartbeat(job, 5, "Worker accepted job")
 
     if engine == "alphafold_retrieval":
@@ -162,6 +265,7 @@ def execute(job):
                 "input": result.get("input"), "random_seed": conformer.get("random_seed")}))
         docking = result.get("docking_preparation") or {}
         pdbqt = docking.get("pdbqt")
+        prepared_ligand_pdbqt = pdbqt
         if pdbqt:
             files.append(store(job, "ligand-prepared.pdbqt", pdbqt.encode(), "chemical/x-pdbqt",
                 "ligand_pdbqt", "Meeko-prepared ligand PDBQT", {
@@ -367,6 +471,19 @@ def execute(job):
                [], ["Not executed. A dedicated validated engine worker is required."])
         return
 
+    if engine == "ligand_preparation" and snap.get("screening_batch_id"):
+        if not prepared_ligand_pdbqt:
+            raise RuntimeError("RDKit/Meeko did not produce a docking-ready ligand PDBQT; Vina was not queued.")
+        preparation = {
+            "engine": (metadata.get("docking_preparation") or {}).get("preparation_engine") or "Meeko",
+            "rdkit_version": (metadata.get("software") or {}).get("version"),
+            "force_field": (metadata.get("three_dimensional_conformer") or {}).get("force_field"),
+            "random_seed": (metadata.get("docking_preparation") or {}).get("random_seed"),
+            "ligand_pdbqt_sha256": hashlib.sha256(prepared_ligand_pdbqt.encode("utf-8")).hexdigest(),
+            "conformer_generated": bool((metadata.get("three_dimensional_conformer") or {}).get("generated")),
+        }
+        vina_job_id = enqueue_vina_after_ligand_preparation(job, prepared_ligand_pdbqt, preparation)
+        metadata["autodock_vina_job_id"] = vina_job_id
     finish(job, "succeeded", metadata, files, warnings)
     batch_id = snap.get("screening_batch_id")
     batch_item_id = snap.get("screening_batch_item_id")
