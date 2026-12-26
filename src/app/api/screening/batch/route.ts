@@ -113,15 +113,6 @@ export async function POST(request:Request){
  const standard=await fetch(base+"/v1/ligands/batch-standardise",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({structures,existing:((existing.data||[]) as Array<{inchikey:string|null;canonical_smiles:string|null}>).map((x)=>({inchikey:x.inchikey||"",canonical_isomeric_smiles:x.canonical_smiles||""}))}),cache:"no-store",signal:AbortSignal.timeout(55000)});
  const result=await standard.json();if(!standard.ok)return NextResponse.json({error:result.detail||"RDKit validation failed."},{status:422});
  const batchId=randomUUID();
- if(batchError){
-  if(automatedProgrammePreparation&&batchError.code==="23505"){
-   const {data:concurrent}=await db.from("screening_batches").select("id,status,total_ligands,validated_ligands,completed_ligands,failed_ligands")
-    .eq("organisation_id",org).eq("programme_id",programmeId).eq("target_id",targetId).eq("input_checksum_sha256",checksum)
-    .eq("parameters->>preparation_mode","automated_programme").eq("parameters->>receptor_sha256",receptorSha256).maybeSingle();
-   if(concurrent)return NextResponse.json({ok:true,reused:true,batch_id:concurrent.id,submitted_count:concurrent.total_ligands,valid_count:concurrent.validated_ligands,invalid_count:concurrent.failed_ligands||0,duplicate_count:0,status:concurrent.status,message:"A concurrent request already created this identical batch. The existing record was reused."},{status:200});
-  }
-  return NextResponse.json({error:"Could not create batch record: "+batchError.message},{status:500});
- }
  const registryById=new Map((existing.data||[]).map((row:any)=>[String(row.id),row]));
  const byId=new Map((result.results||[]).map((x:any)=>[String(x.row_id),x]));
  const items=structures.map((x:any,i:number)=>{
@@ -171,7 +162,16 @@ export async function POST(request:Request){
    ...(libraryProvenance?{compound_library:libraryProvenance}:{})},
   status:"validating",total_ligands:structures.length,validated_ligands:acceptedCount,
   failed_ligands:invalidCount+duplicateCount,created_by:user.id
- });
+ })
+ if(batchError){
+  if(automatedProgrammePreparation&&batchError.code==="23505"){
+   const {data:concurrent}=await db.from("screening_batches").select("id,status,total_ligands,validated_ligands,completed_ligands,failed_ligands")
+    .eq("organisation_id",org).eq("programme_id",programmeId).eq("target_id",targetId).eq("input_checksum_sha256",checksum)
+    .eq("parameters->>preparation_mode","automated_programme").eq("parameters->>receptor_sha256",receptorSha256).maybeSingle();
+   if(concurrent)return NextResponse.json({ok:true,reused:true,batch_id:concurrent.id,submitted_count:concurrent.total_ligands,valid_count:concurrent.validated_ligands,invalid_count:concurrent.failed_ligands||0,duplicate_count:0,status:concurrent.status,message:"A concurrent request already created this identical batch. The existing record was reused."},{status:200});
+  }
+  return NextResponse.json({error:"Could not create batch record: "+batchError.message},{status:500});
+ };
  const {error:itemError}=await db.from("screening_batch_items").insert(items);if(itemError)return NextResponse.json({error:"Could not persist batch ligand validation results: "+itemError.message,batch_id:batchId},{status:500});
  await db.from("screening_batches").update({status:"review_required"}).eq("id",batchId).eq("organisation_id",org);
  return NextResponse.json({ok:true,batch_id:batchId,submitted_count:structures.length,valid_count:acceptedCount,invalid_count:invalidCount,duplicate_count:duplicateCount,items:items.map(({id,ordinal,ligand_label,validation_status,validation_message})=>({id,ordinal,ligand_label,validation_status,validation_message})),message:"RDKit validation completed. Review the validated list and submit eligible ligands for sequential Vina execution."},{status:201});
