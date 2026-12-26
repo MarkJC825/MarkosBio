@@ -74,7 +74,7 @@ export function ProgrammeScreeningPreparation({ programmeId, targets, compounds,
   }, [batches, programmeId]);
 
   async function approveAndQueue(batch: Batch, targetName: string) {
-    if (batch.status !== "review_required") return;
+    if (!["review_required","failed"].includes(batch.status)) return;
     const validCount = Number(batch.validated_ligands || 0);
     if (!validCount) { setBatchActionMessages(current => ({ ...current, [batch.id]: "No RDKit-validated compounds are available to prepare." })); return; }
     const approved = window.confirm(
@@ -166,10 +166,10 @@ export function ProgrammeScreeningPreparation({ programmeId, targets, compounds,
       return <article className="dock-history-item" key={group.targetId}>
         <div className="dock-history-summary"><span><b>{targetName} · programme compound library</b><small>{latest.validated_ligands}/{latest.total_ligands} validated · {latest.status} · {latest.completed_ligands} completed · {latest.failed_ligands} invalid/failed</small></span><span className="dock-history-score">{latest.status.replaceAll("_"," ")}</span></div>
         {latest.status === "running" && <p className="dock-prep-meta" role="status">Ligand preparation and/or AutoDock Vina execution is running in the background. This page refreshes progress automatically.</p>}
-        {latest.status === "review_required" && <div className="dock-actions">
+        {["review_required","failed"].includes(latest.status) && <div className="dock-actions">
           <span className="dock-muted">RDKit validation is complete. No ligand preparation or docking has run yet. Review the target and pocket above before approving this target's batch.</span>
           <button type="button" disabled={Boolean(queueingBatchId) || Number(latest.validated_ligands) < 1} onClick={() => void approveAndQueue(latest, targetName)}>
-            {queueingBatchId === latest.id ? "Preparing ligands…" : "Approve & prepare ligands / queue Vina"}
+            {queueingBatchId === latest.id ? "Submitting background jobs…" : latest.status === "failed" ? "Retry failed ligand preparations" : "Approve & prepare ligands / queue Vina"}
           </button>
         </div>}
         {batchActionMessages[latest.id] && <p role="status" className="dock-prep-meta">{batchActionMessages[latest.id]}</p>}
