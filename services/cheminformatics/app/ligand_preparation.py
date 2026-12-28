@@ -21,12 +21,22 @@ class LigandPreparation:
 
 
 def _optimise_conformers(molecule: Chem.Mol) -> tuple[str | None, list[tuple[int, float]], bool]:
-    """Optimise all embedded conformers and return a ranked energy list."""
+    """Optimise all embedded conformers, falling back from MMFF94 to UFF."""
     if AllChem.MMFFHasAllMoleculeParams(molecule):
-        results = AllChem.MMFFOptimizeMoleculeConfs(
+        mmff = AllChem.MMFFOptimizeMoleculeConfs(
             molecule, numThreads=1, maxIters=1000, mmffVariant="MMFF94"
         )
-        return "MMFF94", [(int(status), float(energy)) for status, energy in results], True
+        mmff_results = [(int(status), float(energy)) for status, energy in mmff]
+        if any(status == 0 for status, _ in mmff_results):
+            return "MMFF94", mmff_results, True
+        if AllChem.UFFHasAllMoleculeParams(molecule):
+            uff = AllChem.UFFOptimizeMoleculeConfs(
+                molecule, numThreads=1, maxIters=1000
+            )
+            uff_results = [(int(status), float(energy)) for status, energy in uff]
+            if any(status == 0 for status, _ in uff_results):
+                return "UFF", uff_results, True
+        return "MMFF94", mmff_results, True
     if AllChem.UFFHasAllMoleculeParams(molecule):
         results = AllChem.UFFOptimizeMoleculeConfs(
             molecule, numThreads=1, maxIters=1000
