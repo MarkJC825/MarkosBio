@@ -91,7 +91,7 @@ export function ProgrammeScreeningPreparation({ programmeId, targets, compounds,
         body: JSON.stringify({ approve_execution: true })
       });
       const payload = await readJson(response);
-      if (!response.ok && response.status !== 202) throw new Error(payload.error || "Could not prepare and queue this batch.");
+      if (!response.ok && response.status !== 202) throw new Error([payload.error, payload.detail].filter(Boolean).join(" — ") || "Could not prepare and queue this batch.");
       const message = (payload.preparation_jobs_queued || 0) + " durable ligand-preparation job(s) queued. Vina jobs will be created only after RDKit/Meeko preparation succeeds.";
       setBatchActionMessages(current => ({ ...current, [batch.id]: message }));
       await refresh();
@@ -167,7 +167,7 @@ export function ProgrammeScreeningPreparation({ programmeId, targets, compounds,
         <div className="dock-history-summary"><span><b>{targetName} · programme compound library</b><small>{latest.validated_ligands}/{latest.total_ligands} validated · {latest.status} · {latest.completed_ligands} completed · {latest.failed_ligands} invalid/failed</small></span><span className="dock-history-score">{latest.status.replaceAll("_"," ")}</span></div>
         {latest.status === "running" && <p className="dock-prep-meta" role="status">Ligand preparation and/or AutoDock Vina execution is running in the background. This page refreshes progress automatically.</p>}
         {["review_required","failed"].includes(latest.status) && <div className="dock-actions">
-          <span className="dock-muted">RDKit validation is complete. No ligand preparation or docking has run yet. Review the target and pocket above before approving this target's batch.</span>
+          <span className="dock-muted">{latest.status === "failed" ? "A previous preparation attempt failed. Retry will submit only compounds without a linked Vina job; earlier attempts remain in history." : "RDKit validation is complete. No ligand preparation or docking has run yet. Review the target and pocket above before approving this target's batch."}</span>
           <button type="button" disabled={Boolean(queueingBatchId) || Number(latest.validated_ligands) < 1} onClick={() => void approveAndQueue(latest, targetName)}>
             {queueingBatchId === latest.id ? "Submitting background jobs…" : latest.status === "failed" ? "Retry failed ligand preparations" : "Approve & prepare ligands / queue Vina"}
           </button>
