@@ -109,7 +109,7 @@ def load_approved_receptor(snapshot):
     if isinstance(receptor, str) and receptor.strip():
         expected = str(snapshot.get("receptor_sha256") or "")
         actual = hashlib.sha256(receptor.encode("utf-8")).hexdigest()
-        if expected != actual:
+        if expected and expected != actual:
             raise ValueError("Saved receptor PDBQT failed its SHA-256 integrity check.")
         return receptor
     storage_path = str(snapshot.get("receptor_storage_path") or "").strip()
@@ -171,6 +171,7 @@ def enqueue_vina_after_ligand_preparation(job, ligand_pdbqt, preparation_metadat
             "idempotency_key": idempotency_key,
             "input_snapshot": {
                 "receptor_pdbqt": receptor,
+                "receptor_sha256": hashlib.sha256(receptor.encode("utf-8")).hexdigest(),
                 "ligand_pdbqt": ligand_pdbqt,
                 "center": centre,
                 "size": size,
@@ -285,8 +286,9 @@ def execute(job):
         smiles = snap.get("smiles")
         if not isinstance(smiles, str) or not smiles.strip():
             raise ValueError("input_snapshot.smiles is required.")
+        heartbeat(job, 15, "Generating 3D conformers and preparing ligand with RDKit/Meeko")
         raw = request(url + "/v1/ligands/analyse", "POST",
-                      {"smiles": smiles, "generate_3d": True, "include_2d": False, "random_seed": 2026},
+                      {"smiles": smiles, "generate_3d": True, "include_2d": False, "random_seed": int(params.get("seed") or snap.get("random_seed") or 2026)},
                       {"Authorization": "Bearer " + token}, 120)
         result = json.loads(raw)
         conformer = result.get("three_dimensional_conformer") or {}
@@ -312,12 +314,14 @@ def execute(job):
                 }))
         warnings = list(result.get("limitations") or [])
         if not pdbqt:
-            warnings.append(docking.get("preparation_warning") or "Meeko did not produce a docking-ready ligand PDBQT.")
+            diagnostic = docking.get("preparation_warning") or (conformer.get("warning") if conformer else None)
+            raise RuntimeError(str(diagnostic or "Meeko did not produce a docking-ready ligand PDBQT.")[:1800])
         warnings.append("The receptor must still be independently prepared and reviewed; ligand PDBQT alone is not sufficient for docking.")
         metadata = {"software": result.get("software"), "identifiers": result.get("identifiers"),
                     "descriptors": result.get("descriptors"),
                     "three_dimensional_conformer": {"generated": bool(mol),
-                    "force_field": conformer.get("force_field"), "warning": conformer.get("warning")},
+                    "force_field": conformer.get("force_field"), "warning": conformer.get("warning"),
+                    "preparation": conformer.get("preparation")},
                     "docking_preparation": {"pdbqt_generated": bool(pdbqt),
                     "preparation_engine": docking.get("preparation_engine"),
                     "preparation_warning": docking.get("preparation_warning")}}
