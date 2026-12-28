@@ -146,6 +146,21 @@ class ScientificWorkerExecutionTests(unittest.TestCase):
         self.assertEqual(job_id, "existing-vina-job")
         self.assertNotIn("POST", calls)
 
+    def test_receptor_is_loaded_from_private_storage_and_checksum_verified(self):
+        import hashlib
+        receptor = b"ATOM      1 C    ALA A   1       0.000   0.000   0.000  1.00  0.00           C\n"
+        snapshot = {
+            "receptor_storage_path": "org/programme/target/receptor.pdbqt",
+            "receptor_sha256": hashlib.sha256(receptor).hexdigest(),
+        }
+        with patch.object(worker, "request", return_value=receptor) as fetch:
+            text = worker.load_approved_receptor(snapshot)
+        self.assertIn("ATOM", text)
+        self.assertIn("/storage/v1/object/scientific-artifacts/org/programme/target/receptor.pdbqt", fetch.call_args.args[0])
+        with patch.object(worker, "request", return_value=receptor + b"tampered"):
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                worker.load_approved_receptor(snapshot)
+
     def test_artifact_storage_is_idempotent_and_scoped_to_worker_attempt(self):
         self.job["attempt_count"] = 2
         calls = []
