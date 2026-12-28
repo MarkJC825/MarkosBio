@@ -172,7 +172,8 @@ def enqueue_vina_after_ligand_preparation(job, ligand_pdbqt, preparation_metadat
             "priority": 100,
             "idempotency_key": idempotency_key,
             "input_snapshot": {
-                "receptor_pdbqt": receptor,
+                "receptor_storage_path": snap.get("receptor_storage_path"),
+                "receptor_pdbqt": None if snap.get("receptor_storage_path") else receptor,
                 "receptor_sha256": hashlib.sha256(receptor.encode("utf-8")).hexdigest(),
                 "ligand_pdbqt": ligand_pdbqt,
                 "center": centre,
