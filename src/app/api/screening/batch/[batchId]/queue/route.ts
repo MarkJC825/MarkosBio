@@ -74,6 +74,7 @@ export async function POST(request: Request, {params}: {params: Promise<{batchId
     .eq("id", batch.target_id).eq("organisation_id", organisationId).maybeSingle();
   const receptorStoragePath = String(targetArtifact?.prepared_receptor_storage_path || "");
   if (targetArtifactError || !targetArtifact || !receptorStoragePath ||
+      !receptorStoragePath.startsWith(organisationId + "/") ||
       String(targetArtifact.prepared_receptor_sha256 || "") !== receptorHash) {
     return NextResponse.json({
       error: "The target's private receptor artifact is missing or no longer matches the reviewed batch. Re-run target preparation before queueing.",
