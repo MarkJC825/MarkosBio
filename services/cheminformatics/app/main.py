@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 from rdkit import Chem, DataStructs, rdBase
-from meeko import MoleculePreparation, PDBQTWriterLegacy
+from .ligand_preparation import prepare_ligand
 from rdkit.Chem import (
     AllChem,
     Crippen,
@@ -372,40 +372,24 @@ def analyse_ligand(
     force_field = None
     ligand_pdbqt = None
     pdbqt_warning = None
+    preparation_metadata: dict[str, Any] = {}
     if payload.generate_3d:
-        hydrogenated = Chem.AddHs(molecule)
-        parameters = AllChem.ETKDGv3()
-        parameters.randomSeed = payload.random_seed
-        embed_status = AllChem.EmbedMolecule(hydrogenated, parameters)
-        if embed_status == 0:
-            if AllChem.MMFFHasAllMoleculeParams(hydrogenated):
-                optimisation_status = AllChem.MMFFOptimizeMolecule(
-                    hydrogenated, mmffVariant="MMFF94"
-                )
-                force_field = "MMFF94"
-                if optimisation_status != 0:
-                    conformer_warning = (
-                        "A 3D conformer was generated, but MMFF94 optimisation "
-                        "did not converge within the configured iteration limit."
-                    )
-            else:
-                conformer_warning = (
-                    "A 3D conformer was generated, but MMFF94 parameters were "
-                    "unavailable; the geometry was not force-field optimised."
-                )
-            conformer_block = Chem.MolToMolBlock(hydrogenated)
-            try:
-                prepared = MoleculePreparation().prepare(hydrogenated)
-                if not prepared:
-                    raise ValueError("Meeko produced no prepared ligand setup.")
-                pdbqt_text, is_ok, error_message = PDBQTWriterLegacy.write_string(prepared[0])
-                if not is_ok or not pdbqt_text:
-                    raise ValueError(str(error_message or "Meeko could not serialise PDBQT."))
-                ligand_pdbqt = pdbqt_text
-            except Exception as exc:
-                pdbqt_warning = ("RDKit generated a conformer, but Meeko could not produce PDBQT: " + type(exc).__name__ + ". Review the ligand chemistry and preparation.")
-        else:
-            conformer_warning = "RDKit could not generate a 3D conformer for this structure."
+        try:
+            prepared = prepare_ligand(molecule, payload.random_seed)
+            conformer_block = prepared.mol_block
+            force_field = prepared.force_field
+            ligand_pdbqt = prepared.pdbqt
+            preparation_metadata = {
+                "conformer_id": prepared.conformer_id,
+                "force_field_energy": prepared.energy,
+                "optimisation_converged": prepared.optimisation_converged,
+                "attempts": prepared.attempts,
+                "warnings": prepared.warnings,
+            }
+            if prepared.warnings:
+                conformer_warning = " ".join(prepared.warnings)
+        except Exception as exc:
+            pdbqt_warning = f"{type(exc).__name__}: {str(exc)[:1200]}"
 
     return {
         "status": "analysed",
@@ -444,6 +428,7 @@ def analyse_ligand(
             "random_seed": payload.random_seed if conformer_block else None,
             "force_field": force_field,
             "warning": conformer_warning,
+            "preparation": preparation_metadata,
         },
         "docking_preparation": {
             "pdbqt_generated": ligand_pdbqt is not None,
@@ -452,6 +437,7 @@ def analyse_ligand(
             "preparation_engine": "Meeko" if ligand_pdbqt else None,
             "preparation_warning": pdbqt_warning,
             "random_seed": payload.random_seed if ligand_pdbqt else None,
+            "preparation": preparation_metadata,
         },
         "limitations": [
             "Descriptors and fingerprints are calculated from the submitted molecular graph; they do not predict efficacy or safety.",

@@ -119,6 +119,7 @@ class ScientificWorkerExecutionTests(unittest.TestCase):
         self.assertEqual(row["status"], "queued")
         self.assertEqual(row["input_snapshot"]["screening_batch_item_id"], self.job["input_snapshot"]["screening_batch_item_id"])
         self.assertEqual(row["input_snapshot"]["ligand_pdbqt"], "ROOT\\nATOM ligand\\nENDROOT\\nTORSDOF 0\\n")
+        self.assertEqual(row["input_snapshot"]["receptor_sha256"], self.job["input_snapshot"]["receptor_sha256"])
         self.assertIn("autodock-vina", row["idempotency_key"])
         patch_call = next(call for call in calls if call["method"] == "PATCH")
         self.assertEqual(patch_call["body"]["scientific_engine_job_id"], job_id)
@@ -145,6 +146,21 @@ class ScientificWorkerExecutionTests(unittest.TestCase):
             )
         self.assertEqual(job_id, "existing-vina-job")
         self.assertNotIn("POST", calls)
+
+    def test_receptor_is_loaded_from_private_storage_and_checksum_verified(self):
+        import hashlib
+        receptor = b"ATOM      1 C    ALA A   1       0.000   0.000   0.000  1.00  0.00           C\n"
+        snapshot = {
+            "receptor_storage_path": "00000000-0000-4000-8000-000000000002/programme/target/receptor.pdbqt",
+            "receptor_sha256": hashlib.sha256(receptor).hexdigest(),
+        }
+        with patch.object(worker, "request", return_value=receptor) as fetch:
+            text = worker.load_approved_receptor(snapshot, self.job["organisation_id"])
+        self.assertIn("ATOM", text)
+        self.assertIn("/storage/v1/object/scientific-artifacts/00000000-0000-4000-8000-000000000002/programme/target/receptor.pdbqt", fetch.call_args.args[0])
+        with patch.object(worker, "request", return_value=receptor + b"tampered"):
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                worker.load_approved_receptor(snapshot, self.job["organisation_id"])
 
     def test_artifact_storage_is_idempotent_and_scoped_to_worker_attempt(self):
         self.job["attempt_count"] = 2

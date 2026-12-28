@@ -67,6 +67,21 @@ export async function POST(request: Request, {params}: {params: Promise<{batchId
     return NextResponse.json({error: "The saved binding-site centre or search-box dimensions are invalid. Re-run target preparation and review the pocket."}, {status: 422});
   }
 
+  // Keep receptor coordinates in private object storage. Do not duplicate a
+  // 100–300 KB PDBQT payload into every ligand job in a 62+ compound batch.
+  const {data: targetArtifact, error: targetArtifactError} = await db.from("targets")
+    .select("prepared_receptor_storage_path,prepared_receptor_sha256")
+    .eq("id", batch.target_id).eq("organisation_id", organisationId).maybeSingle();
+  const receptorStoragePath = String(targetArtifact?.prepared_receptor_storage_path || "");
+  if (targetArtifactError || !targetArtifact || !receptorStoragePath ||
+      !receptorStoragePath.startsWith(organisationId + "/") ||
+      String(targetArtifact.prepared_receptor_sha256 || "") !== receptorHash) {
+    return NextResponse.json({
+      error: "The target's private receptor artifact is missing or no longer matches the reviewed batch. Re-run target preparation before queueing.",
+      detail: targetArtifactError?.message || "Target receptor storage path/checksum does not match the batch snapshot."
+    }, {status: 409});
+  }
+
   const approvedAt = new Date().toISOString();
   const approvedParameters = {
     ...parameters,
@@ -100,7 +115,7 @@ export async function POST(request: Request, {params}: {params: Promise<{batchId
       generate_3d: true,
       include_2d: false,
       random_seed: parameters.seed || 2026,
-      receptor_pdbqt: receptor,
+      receptor_storage_path: receptorStoragePath,
       receptor_sha256: receptorHash,
       center: parameters.center,
       size: parameters.size,
@@ -125,7 +140,9 @@ export async function POST(request: Request, {params}: {params: Promise<{batchId
       .eq("id", batchId).eq("organisation_id", organisationId).eq("status", "running");
     return NextResponse.json({
       error: "Could not create the durable ligand-preparation jobs. No docking was started.",
-      detail: jobsError?.message || "The database did not confirm every preparation job."
+      detail: jobsError?.message || "The database did not confirm every preparation job.",
+      submitted_job_count: createdJobs?.length || 0,
+      expected_job_count: items.length
     }, {status: 500});
   }
 

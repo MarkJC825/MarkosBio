@@ -103,6 +103,36 @@ def finish(job, outcome, metadata, files, warnings, reason=None):
     if ok is not True:
         raise RuntimeError("Job completion rejected because lease is no longer valid.")
 
+def load_approved_receptor(snapshot, organisation_id=None):
+    """Load a receptor from the immutable private artifact, or support legacy snapshots."""
+    receptor = snapshot.get("receptor_pdbqt")
+    if isinstance(receptor, str) and receptor.strip():
+        expected = str(snapshot.get("receptor_sha256") or "")
+        actual = hashlib.sha256(receptor.encode("utf-8")).hexdigest()
+        if expected and expected != actual:
+            raise ValueError("Saved receptor PDBQT failed its SHA-256 integrity check.")
+        return receptor
+    storage_path = str(snapshot.get("receptor_storage_path") or "").strip()
+    expected = str(snapshot.get("receptor_sha256") or "").strip()
+    if not storage_path or not expected:
+        raise ValueError("Approved batch has no receptor content or private storage reference.")
+    if organisation_id and not storage_path.startswith(str(organisation_id) + "/"):
+        raise ValueError("Private receptor storage path is outside the job organisation.")
+    encoded = urllib.parse.quote(storage_path, safe="/")
+    raw = request(BASE + "/storage/v1/object/" + BUCKET + "/" + encoded,
+                  headers=headers(), timeout=90)
+    actual = hashlib.sha256(raw).hexdigest()
+    if actual != expected:
+        raise ValueError("Private receptor artifact failed its SHA-256 integrity check.")
+    try:
+        receptor = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ValueError("Private receptor artifact is not valid UTF-8 PDBQT.") from None
+    if not receptor.strip() or not any(line.startswith(("ATOM  ", "HETATM")) for line in receptor.splitlines()):
+        raise ValueError("Private receptor artifact contains no PDBQT atom records.")
+    return receptor
+
+
 def enqueue_vina_after_ligand_preparation(job, ligand_pdbqt, preparation_metadata):
     """Create the durable Vina job only after Meeko has produced a valid PDBQT."""
     snap = job.get("input_snapshot") or {}
@@ -110,15 +140,9 @@ def enqueue_vina_after_ligand_preparation(job, ligand_pdbqt, preparation_metadat
     item_id = snap.get("screening_batch_item_id")
     if not batch_id or not item_id:
         return None
-    receptor = snap.get("receptor_pdbqt")
+    receptor = load_approved_receptor(snap, job.get("organisation_id"))
     centre = snap.get("center")
     size = snap.get("size")
-    if not isinstance(receptor, str) or not receptor.strip():
-        raise ValueError("Prepared receptor PDBQT is missing from the approved batch snapshot.")
-    expected_receptor_hash = str(snap.get("receptor_sha256") or "")
-    actual_receptor_hash = hashlib.sha256(receptor.encode("utf-8")).hexdigest()
-    if expected_receptor_hash != actual_receptor_hash:
-        raise ValueError("Saved receptor PDBQT failed its SHA-256 integrity check.")
     if not isinstance(ligand_pdbqt, str) or not ligand_pdbqt.strip():
         raise ValueError("Meeko did not produce a ligand PDBQT.")
     if not isinstance(centre, list) or len(centre) != 3 or not all(isinstance(v, (int, float)) for v in centre):
@@ -148,7 +172,9 @@ def enqueue_vina_after_ligand_preparation(job, ligand_pdbqt, preparation_metadat
             "priority": 100,
             "idempotency_key": idempotency_key,
             "input_snapshot": {
-                "receptor_pdbqt": receptor,
+                "receptor_storage_path": snap.get("receptor_storage_path"),
+                "receptor_pdbqt": None if snap.get("receptor_storage_path") else receptor,
+                "receptor_sha256": hashlib.sha256(receptor.encode("utf-8")).hexdigest(),
                 "ligand_pdbqt": ligand_pdbqt,
                 "center": centre,
                 "size": size,
@@ -263,8 +289,9 @@ def execute(job):
         smiles = snap.get("smiles")
         if not isinstance(smiles, str) or not smiles.strip():
             raise ValueError("input_snapshot.smiles is required.")
+        heartbeat(job, 15, "Generating 3D conformers and preparing ligand with RDKit/Meeko")
         raw = request(url + "/v1/ligands/analyse", "POST",
-                      {"smiles": smiles, "generate_3d": True, "include_2d": False, "random_seed": 2026},
+                      {"smiles": smiles, "generate_3d": True, "include_2d": False, "random_seed": int(params.get("seed") or snap.get("random_seed") or 2026)},
                       {"Authorization": "Bearer " + token}, 120)
         result = json.loads(raw)
         conformer = result.get("three_dimensional_conformer") or {}
@@ -290,12 +317,14 @@ def execute(job):
                 }))
         warnings = list(result.get("limitations") or [])
         if not pdbqt:
-            warnings.append(docking.get("preparation_warning") or "Meeko did not produce a docking-ready ligand PDBQT.")
+            diagnostic = docking.get("preparation_warning") or (conformer.get("warning") if conformer else None)
+            raise RuntimeError(str(diagnostic or "Meeko did not produce a docking-ready ligand PDBQT.")[:1800])
         warnings.append("The receptor must still be independently prepared and reviewed; ligand PDBQT alone is not sufficient for docking.")
         metadata = {"software": result.get("software"), "identifiers": result.get("identifiers"),
                     "descriptors": result.get("descriptors"),
                     "three_dimensional_conformer": {"generated": bool(mol),
-                    "force_field": conformer.get("force_field"), "warning": conformer.get("warning")},
+                    "force_field": conformer.get("force_field"), "warning": conformer.get("warning"),
+                    "preparation": conformer.get("preparation")},
                     "docking_preparation": {"pdbqt_generated": bool(pdbqt),
                     "preparation_engine": docking.get("preparation_engine"),
                     "preparation_warning": docking.get("preparation_warning")}}
@@ -306,7 +335,8 @@ def execute(job):
         token = os.getenv("MARKOS_DOCKING_TOKEN", "")
         if not url or not token:
             raise RuntimeError("VINA_DOCKING_SERVICE_URL and MARKOS_DOCKING_TOKEN are required.")
-        payload = {"receptor_pdbqt": snap.get("receptor_pdbqt"), "ligand_pdbqt": snap.get("ligand_pdbqt"),
+        receptor = load_approved_receptor(snap, job.get("organisation_id"))
+        payload = {"receptor_pdbqt": receptor, "ligand_pdbqt": snap.get("ligand_pdbqt"),
                    "center": params.get("center", snap.get("center")), "size": params.get("size", snap.get("size")),
                    "exhaustiveness": params.get("exhaustiveness", 8), "num_modes": params.get("num_modes", 9),
                    "energy_range": params.get("energy_range", 3), "seed": params.get("seed", 2026),
