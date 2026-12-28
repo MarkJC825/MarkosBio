@@ -119,6 +119,7 @@ class ScientificWorkerExecutionTests(unittest.TestCase):
         self.assertEqual(row["status"], "queued")
         self.assertEqual(row["input_snapshot"]["screening_batch_item_id"], self.job["input_snapshot"]["screening_batch_item_id"])
         self.assertEqual(row["input_snapshot"]["ligand_pdbqt"], "ROOT\\nATOM ligand\\nENDROOT\\nTORSDOF 0\\n")
+        self.assertEqual(row["input_snapshot"]["receptor_sha256"], self.job["input_snapshot"]["receptor_sha256"])
         self.assertIn("autodock-vina", row["idempotency_key"])
         patch_call = next(call for call in calls if call["method"] == "PATCH")
         self.assertEqual(patch_call["body"]["scientific_engine_job_id"], job_id)
