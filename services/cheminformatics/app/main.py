@@ -9,7 +9,6 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 from rdkit import Chem, DataStructs, rdBase
-from meeko import MoleculePreparation, PDBQTWriterLegacy
 from .ligand_preparation import prepare_ligand
 from rdkit.Chem import (
     AllChem,
