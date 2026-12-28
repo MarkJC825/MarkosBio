@@ -103,7 +103,7 @@ def finish(job, outcome, metadata, files, warnings, reason=None):
     if ok is not True:
         raise RuntimeError("Job completion rejected because lease is no longer valid.")
 
-def load_approved_receptor(snapshot):
+def load_approved_receptor(snapshot, organisation_id=None):
     """Load a receptor from the immutable private artifact, or support legacy snapshots."""
     receptor = snapshot.get("receptor_pdbqt")
     if isinstance(receptor, str) and receptor.strip():
@@ -116,6 +116,8 @@ def load_approved_receptor(snapshot):
     expected = str(snapshot.get("receptor_sha256") or "").strip()
     if not storage_path or not expected:
         raise ValueError("Approved batch has no receptor content or private storage reference.")
+    if organisation_id and not storage_path.startswith(str(organisation_id) + "/"):
+        raise ValueError("Private receptor storage path is outside the job organisation.")
     encoded = urllib.parse.quote(storage_path, safe="/")
     raw = request(BASE + "/storage/v1/object/" + BUCKET + "/" + encoded,
                   headers=headers(), timeout=90)
@@ -138,7 +140,7 @@ def enqueue_vina_after_ligand_preparation(job, ligand_pdbqt, preparation_metadat
     item_id = snap.get("screening_batch_item_id")
     if not batch_id or not item_id:
         return None
-    receptor = load_approved_receptor(snap)
+    receptor = load_approved_receptor(snap, job.get("organisation_id"))
     centre = snap.get("center")
     size = snap.get("size")
     if not isinstance(ligand_pdbqt, str) or not ligand_pdbqt.strip():
@@ -332,7 +334,7 @@ def execute(job):
         token = os.getenv("MARKOS_DOCKING_TOKEN", "")
         if not url or not token:
             raise RuntimeError("VINA_DOCKING_SERVICE_URL and MARKOS_DOCKING_TOKEN are required.")
-        receptor = load_approved_receptor(snap)
+        receptor = load_approved_receptor(snap, job.get("organisation_id"))
         payload = {"receptor_pdbqt": receptor, "ligand_pdbqt": snap.get("ligand_pdbqt"),
                    "center": params.get("center", snap.get("center")), "size": params.get("size", snap.get("size")),
                    "exhaustiveness": params.get("exhaustiveness", 8), "num_modes": params.get("num_modes", 9),
