@@ -157,7 +157,7 @@ class ScientificWorkerExecutionTests(unittest.TestCase):
         with patch.object(worker, "request", return_value=receptor) as fetch:
             text = worker.load_approved_receptor(snapshot, self.job["organisation_id"])
         self.assertIn("ATOM", text)
-        self.assertIn("/storage/v1/object/scientific-artifacts/org/programme/target/receptor.pdbqt", fetch.call_args.args[0])
+        self.assertIn("/storage/v1/object/scientific-artifacts/00000000-0000-4000-8000-000000000002/programme/target/receptor.pdbqt", fetch.call_args.args[0])
         with patch.object(worker, "request", return_value=receptor + b"tampered"):
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 worker.load_approved_receptor(snapshot, self.job["organisation_id"])
